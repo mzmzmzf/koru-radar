@@ -307,8 +307,14 @@ function computeBreakout33AndSmc(candles) {
         latestSignalText = `🛡️ 共振过滤生效 · 已屏蔽 ${filteredOutCount} 个逆势/背离信号`;
     }
 
-    const supplyBlocks = allSupplyBlocks.filter(b => !b.mitigated).slice(-5);
-    const demandBlocks = allDemandBlocks.filter(b => !b.mitigated).slice(-5);
+    const refClose = enriched[n - 1]?.close || 0;
+    const pickNearestActive = (list, limit) => list
+        .filter(b => !b.mitigated)
+        .sort((a, b) => Math.abs(((a.top + a.bottom) / 2) - refClose) - Math.abs(((b.top + b.bottom) / 2) - refClose))
+        .slice(0, limit)
+        .sort((a, b) => a.startTime - b.startTime);
+    const supplyBlocks = pickNearestActive(allSupplyBlocks, 3);
+    const demandBlocks = pickNearestActive(allDemandBlocks, 3);
     const recentStructures = structureLines.slice(-14);
 
     // 1. 为活跃供需订单块统计块内买盘/卖盘成交量与占比（Volumetric Order Blocks）
@@ -360,7 +366,7 @@ function computeBreakout33AndSmc(candles) {
             }
         }
     }
-    const fvgBlocks = rawFvgs.filter(f => !f.mitigated && (f.top - f.bottom) >= minFvgGap * 0.35).slice(-8);
+    const fvgBlocks = rawFvgs.filter(f => !f.mitigated && (f.top - f.bottom) >= minFvgGap * 0.35).slice(-5);
 
     // 3. 检测等高顶 (EQH) / 等低底 (EQL) 流动性池
     const liquidityLines = [];
