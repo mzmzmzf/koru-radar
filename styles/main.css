@@ -135,6 +135,21 @@ body.chart-tab-active {
     cursor: pointer;
     vertical-align: middle;
 }
+.om-draw-shortcut-pill {
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.om-draw-shortcut-pill:hover,
+.om-draw-shortcut-pill.active {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: var(--neon-cyan);
+    color: var(--neon-cyan);
+}
+body.light-theme .om-draw-shortcut-pill:hover,
+body.light-theme .om-draw-shortcut-pill.active {
+    background: rgba(2, 132, 199, 0.12);
+    border-color: #0284c7;
+    color: #0284c7;
+}
 .om-ticker-row2 {
     display: flex;
     align-items: center;
