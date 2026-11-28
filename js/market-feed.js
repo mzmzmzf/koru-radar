@@ -501,3 +501,198 @@ async function fetchUsEquityCandlesForSymbol(symObj, interval) {
     return [];
 }
 
+// 本地只读实盘仓位与挂单同步客户端（仅向本机只读服务发 GET 请求）
+(function initLiveReadonlyBridgeClient() {
+    const LS_ENABLED = "quant_live_readonly_enabled";
+    const LS_BRIDGE_URL = "quant_readonly_bridge_url";
+    const DEFAULT_BRIDGE_URL = "http://localhost:8787";
+
+    let enabled = localStorage.getItem(LS_ENABLED) === "true";
+    let pollTimer = null;
+    let lastSnapshot = null;
+    let lastOnline = false;
+    let lastErrorToastTs = 0;
+
+    function getBridgeBaseUrl() {
+        const saved = (localStorage.getItem(LS_BRIDGE_URL) || "").trim().replace(/\/+$/, "");
+        return saved || DEFAULT_BRIDGE_URL;
+    }
+
+    function syncReadonlyButtonUI() {
+        const btn = document.getElementById("btnToggleLiveReadonly");
+        if (!btn) return;
+        btn.classList.toggle("active", enabled);
+        if (!enabled) {
+            btn.textContent = "🔌 实盘仓位";
+        } else if (lastOnline) {
+            const bnCnt = (lastSnapshot?.binance?.positions || []).length;
+            const okxCnt = (lastSnapshot?.okx?.positions || []).length;
+            const total = bnCnt + okxCnt;
+            btn.textContent = total > 0 ? `🔌 实盘仓位(${total})` : "🔌 实盘:在线";
+        } else {
+            btn.textContent = "🔌 实盘:待连";
+        }
+    }
+
+    async function pollLiveReadonlySnapshot(manualTrigger = false) {
+        if (!enabled) return null;
+        const baseUrl = getBridgeBaseUrl();
+        try {
+            const ctrl = new AbortController();
+            const tid = setTimeout(() => ctrl.abort(), 4500);
+            const resp = await fetch(`${baseUrl}/api/readonly/snapshot`, {
+                method: "GET",
+                cache: "no-store",
+                signal: ctrl.signal
+            });
+            clearTimeout(tid);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const data = await resp.json();
+            if (!data || !data.ok) throw new Error("Invalid bridge payload");
+            lastSnapshot = data;
+            lastOnline = true;
+            syncReadonlyButtonUI();
+            if (typeof renderAllLwPriceLines === "function") renderAllLwPriceLines();
+            if (manualTrigger && typeof showToast === "function") {
+                const bnCfg = data.binance?.configured;
+                const okxCfg = data.okx?.configured;
+                const posCnt = (data.binance?.positions?.length || 0) + (data.okx?.positions?.length || 0);
+                const ordCnt = (data.binance?.orders?.length || 0) + (data.okx?.orders?.length || 0);
+                if (!bnCfg && !okxCfg) {
+                    showToast("🔌 本地桥已连通，请在配置文件中填入币安或 OKX 只读凭证");
+                } else {
+                    const errs = [data.binance?.error, data.okx?.error].filter(Boolean);
+                    if (errs.length) {
+                        showToast(`⚠️ 只读同步部分异常: ${errs[0].slice(0, 48)}`);
+                    } else {
+                        showToast(`🔌 实盘只读已同步：${posCnt} 个持仓 · ${ordCnt} 笔挂单`);
+                    }
+                }
+            }
+            return data;
+        } catch (err) {
+            lastOnline = false;
+            syncReadonlyButtonUI();
+            const now = Date.now();
+            if ((manualTrigger || now - lastErrorToastTs > 60000) && typeof showToast === "function") {
+                lastErrorToastTs = now;
+                showToast("🔌 未检测到本地只读桥，请先在 Mac 终端启动本地只读服务");
+            }
+            return null;
+        }
+    }
+
+    function stopPolling() {
+        if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+        }
+    }
+
+    function startPolling() {
+        stopPolling();
+        pollLiveReadonlySnapshot(true);
+        pollTimer = setInterval(() => {
+            if (document.visibilityState === "visible" && enabled) {
+                pollLiveReadonlySnapshot(false);
+            }
+        }, 10000);
+    }
+
+    function toggleLiveReadonlyPositions(forceState) {
+        enabled = typeof forceState === "boolean" ? forceState : !enabled;
+        try { localStorage.setItem(LS_ENABLED, enabled ? "true" : "false"); } catch (e) {}
+        if (enabled) {
+            startPolling();
+        } else {
+            stopPolling();
+            lastOnline = false;
+            if (typeof showToast === "function") showToast("已关闭实盘只读仓位线");
+        }
+        syncReadonlyButtonUI();
+        if (typeof renderAllLwPriceLines === "function") renderAllLwPriceLines();
+    }
+
+    function matchActiveSymbol(row, symObj) {
+        if (!row || !symObj) return false;
+        const rowSym = String(row.symbol || "").toUpperCase();
+        if (symObj.market === "BN" && row.exchange === "BN") {
+            const target = String(symObj.bnSymbol || symObj.ticker || "").toUpperCase();
+            return rowSym === target;
+        }
+        if (symObj.market === "OKX" && row.exchange === "OKX") {
+            const target = String(symObj.okxInstId || `${symObj.ticker}-USDT-SWAP`).toUpperCase();
+            return rowSym === target;
+        }
+        return false;
+    }
+
+    function getLiveReadonlyChartLines(symObj) {
+        if (!enabled || !lastSnapshot || !symObj) return [];
+        const bucket = symObj.market === "BN" ? lastSnapshot.binance : (symObj.market === "OKX" ? lastSnapshot.okx : null);
+        if (!bucket) return [];
+
+        const lines = [];
+        const positions = (bucket.positions || []).filter(p => matchActiveSymbol(p, symObj));
+        const orders = (bucket.orders || []).filter(o => matchActiveSymbol(o, symObj));
+
+        positions.forEach(pos => {
+            const isLong = pos.side === "LONG";
+            const pnl = Number(pos.unrealizedPnl || 0);
+            const pnlStr = `${pnl >= 0 ? "+" : "-"}$${Math.abs(pnl).toFixed(1)}`;
+            const levStr = pos.leverage > 0 ? `${Math.round(pos.leverage)}x ` : "";
+            if (isFinite(pos.entryPrice) && pos.entryPrice > 0) {
+                lines.push({
+                    price: pos.entryPrice,
+                    color: isLong ? "#10b981" : "#ef4444",
+                    lineWidth: 2,
+                    style: "solid",
+                    title: `${isLong ? "🟢实盘多" : "🔴实盘空"} ${levStr}${pnlStr}`
+                });
+            }
+            if (isFinite(pos.liqPrice) && pos.liqPrice > 0) {
+                lines.push({
+                    price: pos.liqPrice,
+                    color: "#f97316",
+                    lineWidth: 1,
+                    style: "dashed",
+                    title: "☠️实盘强平"
+                });
+            }
+        });
+
+        orders.slice(0, 8).forEach(ord => {
+            if (!isFinite(ord.price) || ord.price <= 0) return;
+            const t = String(ord.type || "").toUpperCase();
+            const isSl = t.includes("STOP") && !t.includes("TAKE_PROFIT");
+            const isTp = t.includes("TAKE_PROFIT");
+            const isBuy = String(ord.side || "").toUpperCase() === "BUY";
+            let title = isBuy ? "📥实盘买单" : "📤实盘卖单";
+            let color = isBuy ? "#34d399" : "#fb7185";
+            if (isSl) { title = "🛑实盘止损"; color = "#ef4444"; }
+            else if (isTp) { title = "🎯实盘止盈"; color = "#10b981"; }
+            lines.push({
+                price: ord.price,
+                color,
+                lineWidth: 1,
+                style: "dotted",
+                title
+            });
+        });
+
+        return lines;
+    }
+
+    window.toggleLiveReadonlyPositions = toggleLiveReadonlyPositions;
+    window.pollLiveReadonlySnapshot = pollLiveReadonlySnapshot;
+    window.getLiveReadonlyChartLines = getLiveReadonlyChartLines;
+    window.syncReadonlyButtonUI = syncReadonlyButtonUI;
+
+    document.addEventListener("DOMContentLoaded", () => {
+        syncReadonlyButtonUI();
+        if (enabled) {
+            setTimeout(() => startPolling(), 900);
+        }
+    });
+})();
+
