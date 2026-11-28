@@ -5901,9 +5901,22 @@ export default {
             return merged;
         }
 
+        function getCleanBlockRightEdge(plotW) {
+            const lastBarTime = (Array.isArray(lwLastDataCache) && lwLastDataCache.length)
+                ? lwLastDataCache[lwLastDataCache.length - 1].time
+                : null;
+            const xLastBar = lastBarTime !== null ? timeToOverlayX(lastBarTime) : null;
+            const maxSafeRight = Math.max(40, plotW - 76);
+            if (xLastBar !== null && isFinite(xLastBar)) {
+                return Math.min(maxSafeRight, Math.max(24, xLastBar + 10));
+            }
+            return maxSafeRight;
+        }
+
         function drawFvgZones(ctx, dec, isDark, plotW) {
             const fvgs = (lwLastSmcSnapshot && Array.isArray(lwLastSmcSnapshot.fvgBlocks)) ? lwLastSmcSnapshot.fvgBlocks : [];
             if (!fvgs.length) return;
+            const rightEdge = getCleanBlockRightEdge(plotW);
             ctx.save();
             fvgs.forEach(fvg => {
                 const xStart = timeToOverlayX(fvg.startTime);
@@ -5911,25 +5924,26 @@ export default {
                 const yBot = priceToOverlayY(fvg.bottom);
                 if (xStart === null || yTop === null || yBot === null) return;
                 const left = Math.max(0, xStart);
-                const rw = Math.max(8, plotW - left);
+                if (left >= rightEdge - 6) return;
+                const rw = Math.max(8, rightEdge - left);
                 const top = Math.min(yTop, yBot);
                 const rh = Math.max(3, Math.abs(yBot - yTop));
                 const isBull = fvg.side === "bull";
                 ctx.fillStyle = isBull
-                    ? (isDark ? "rgba(16, 185, 129, 0.11)" : "rgba(16, 185, 129, 0.12)")
-                    : (isDark ? "rgba(245, 158, 11, 0.11)" : "rgba(245, 158, 11, 0.13)");
+                    ? (isDark ? "rgba(16, 185, 129, 0.08)" : "rgba(16, 185, 129, 0.09)")
+                    : (isDark ? "rgba(245, 158, 11, 0.08)" : "rgba(245, 158, 11, 0.09)");
                 ctx.fillRect(left, top, rw, rh);
                 ctx.strokeStyle = isBull
-                    ? (isDark ? "rgba(16, 185, 129, 0.36)" : "rgba(5, 150, 105, 0.34)")
-                    : (isDark ? "rgba(245, 158, 11, 0.38)" : "rgba(217, 119, 6, 0.34)");
+                    ? (isDark ? "rgba(16, 185, 129, 0.26)" : "rgba(5, 150, 105, 0.24)")
+                    : (isDark ? "rgba(245, 158, 11, 0.28)" : "rgba(217, 119, 6, 0.24)");
                 ctx.lineWidth = 1;
                 ctx.setLineDash([2, 2]);
                 ctx.strokeRect(left, top, rw, rh);
                 if (rh >= 10) {
                     ctx.font = "700 8.5px monospace";
                     ctx.fillStyle = isBull
-                        ? (isDark ? "rgba(110, 231, 183, 0.85)" : "rgba(4, 120, 87, 0.82)")
-                        : (isDark ? "rgba(252, 211, 77, 0.85)" : "rgba(180, 83, 9, 0.82)");
+                        ? (isDark ? "rgba(110, 231, 183, 0.78)" : "rgba(4, 120, 87, 0.76)")
+                        : (isDark ? "rgba(252, 211, 77, 0.78)" : "rgba(180, 83, 9, 0.76)");
                     const txt = isBull ? "FVG↑" : "FVG↓";
                     ctx.fillText(txt, left + 4, top + rh / 2 + 3);
                 }
@@ -5986,6 +6000,7 @@ export default {
                 return true;
             };
 
+            const rightEdge = getCleanBlockRightEdge(plotW);
             const allMergedObs = supplyBlocks.concat(demandBlocks);
             const totalAllObVol = allMergedObs.reduce((acc, ob) => acc + (Number(ob.totalVol) || 0), 0);
 
@@ -5996,56 +6011,55 @@ export default {
                 if (xStart === null || yTop === null || yBot === null) return;
 
                 const left = Math.max(0, xStart);
-                const rw = Math.max(10, plotW - left);
+                if (left >= rightEdge - 6) return;
+                const rw = Math.max(10, rightEdge - left);
                 const top = Math.min(yTop, yBot);
                 const rh = Math.max(6, Math.abs(yBot - yTop));
                 const midY = top + rh / 2;
 
-                // 1. 订单块底色 + 上下边框 + 中轴虚线
+                // 1. 订单块极简半透明底色（止步于最新 K 线右缘，不拉满到价格轴）
                 ctx.fillStyle = isSupply
-                    ? (isDark ? "rgba(244, 63, 94, 0.13)" : "rgba(244, 114, 114, 0.15)")
-                    : (isDark ? "rgba(56, 189, 248, 0.13)" : "rgba(59, 130, 246, 0.14)");
+                    ? (isDark ? "rgba(244, 63, 94, 0.11)" : "rgba(244, 114, 114, 0.12)")
+                    : (isDark ? "rgba(56, 189, 248, 0.11)" : "rgba(59, 130, 246, 0.11)");
                 ctx.fillRect(left, top, rw, rh);
 
-                // 2. 内嵌红绿多空量能双进度条（绿=买盘承接，红=卖盘压制）
+                // 2. 内嵌红绿多空量能双进度条（按相对占比缩放至块宽 78% 以内，保持右侧留白呼吸感）
                 const bVol = Number(ob.buyVol) || 0;
                 const sVol = Number(ob.sellVol) || 0;
                 const tVol = bVol + sVol;
                 const maxSide = Math.max(bVol, sVol, 1e-9);
-                if (tVol > 0 && rw >= 36 && rh >= 8) {
-                    const maxBarW = Math.max(12, Math.min(rw * 0.74, rw - 74));
-                    const halfH = Math.max(2.5, (rh - 3) / 2);
+                if (tVol > 0 && rw >= 24 && rh >= 8) {
+                    const maxBarW = Math.max(8, rw * 0.78);
+                    const halfH = Math.max(2, (rh - 4) / 2);
                     const buyW = Math.max(3, maxBarW * (bVol / maxSide));
                     const sellW = Math.max(3, maxBarW * (sVol / maxSide));
 
-                    ctx.fillStyle = isDark ? "rgba(16, 185, 129, 0.50)" : "rgba(16, 185, 129, 0.34)";
-                    ctx.fillRect(left + 1, top + 1, buyW, halfH);
+                    ctx.fillStyle = isDark ? "rgba(16, 185, 129, 0.44)" : "rgba(16, 185, 129, 0.30)";
+                    ctx.fillRect(left + 1, top + 1.5, buyW, halfH);
 
-                    ctx.fillStyle = isDark ? "rgba(225, 29, 72, 0.52)" : "rgba(225, 29, 72, 0.34)";
+                    ctx.fillStyle = isDark ? "rgba(225, 29, 72, 0.46)" : "rgba(225, 29, 72, 0.30)";
                     ctx.fillRect(left + 1, midY + 0.5, sellW, halfH);
                 }
 
+                // 四周细边框 + 块内中轴虚线
                 ctx.strokeStyle = isSupply
-                    ? (isDark ? "rgba(251, 113, 133, 0.38)" : "rgba(225, 29, 72, 0.30)")
-                    : (isDark ? "rgba(56, 189, 248, 0.40)" : "rgba(37, 99, 235, 0.32)");
+                    ? (isDark ? "rgba(251, 113, 133, 0.32)" : "rgba(225, 29, 72, 0.25)")
+                    : (isDark ? "rgba(56, 189, 248, 0.34)" : "rgba(37, 99, 235, 0.26)");
                 ctx.lineWidth = 1;
                 ctx.setLineDash([]);
-                ctx.beginPath();
-                ctx.moveTo(left, top); ctx.lineTo(plotW, top);
-                ctx.moveTo(left, top + rh); ctx.lineTo(plotW, top + rh);
-                ctx.stroke();
+                ctx.strokeRect(left, top, rw, rh);
 
                 if (rh >= 12) {
-                    ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.24)" : "rgba(71, 85, 105, 0.20)";
+                    ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.22)" : "rgba(71, 85, 105, 0.18)";
                     ctx.setLineDash([3, 3]);
                     ctx.beginPath();
-                    ctx.moveTo(left, midY); ctx.lineTo(plotW, midY);
+                    ctx.moveTo(left, midY); ctx.lineTo(rightEdge, midY);
                     ctx.stroke();
                 }
 
-                // 3. 右侧成交量 + 占比% 标签（如 67.4K (29%)）
+                // 3. 标签挂在订单块右侧留白区外缘（紧贴 rightEdge + 7px，清爽对齐）
                 const lblY = midY + 3;
-                if (rh >= 11 && canPlaceLabelAtY(lblY)) {
+                if (rh >= 10 && canPlaceLabelAtY(lblY)) {
                     ctx.font = "700 9.5px monospace";
                     ctx.fillStyle = isSupply
                         ? (isDark ? "rgba(251, 146, 60, 0.92)" : "rgba(190, 18, 60, 0.85)")
@@ -6055,7 +6069,8 @@ export default {
                         ? `${formatCompactUnsigned(tVol)} (${pct}%)`
                         : `${Number(ob.bottom).toFixed(dec)}-${Number(ob.top).toFixed(dec)}`;
                     const tw = ctx.measureText(lbl).width;
-                    ctx.fillText(lbl, Math.max(left + 4, plotW - tw - 6), lblY);
+                    const lx = Math.min(plotW - tw - 4, rightEdge + 7);
+                    ctx.fillText(lbl, Math.max(left + 4, lx), lblY);
                 }
             };
 
