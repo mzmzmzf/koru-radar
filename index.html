@@ -178,6 +178,10 @@
                             <span id="omHeaderCbNum">0/4</span>
                             <span style="opacity:0.7;">⌄</span>
                         </button>
+                        <button type="button" class="om-cb-pill om-draw-shortcut-pill" id="btnTopLeftDraw" onclick="toggleDrawToolsDirect()" title="快捷调出/收起画图工具栏">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/></svg>
+                            <span>画图</span>
+                        </button>
                     </div>
                     <div class="om-ticker-row2">
                         <span id="omHeader24hRange">24h 高:-- 低:--</span>
@@ -683,31 +687,7 @@
                 </div>
             </div>
 
-            <!-- 5. 底部极简 4 键毛玻璃工具坞（自选 | 品种胶囊 | 指标 | 画线） -->
-            <div class="om-bottom-dock" id="omBottomDock">
-                <button type="button" class="om-dock-item" id="btnOmDockWatchlist" onclick="toggleOmDrawer('watchlist')">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
-                    <span>自选</span>
-                </button>
-
-                <button type="button" class="om-center-symbol-pill" id="btnOmCenterSymbol" onclick="toggleOmDrawer('watchlist')" title="点击切换自选品种">
-                    <span class="om-sym-avatar" id="omCenterAvatar">K</span>
-                    <div style="display:flex; flex-direction:column; line-height:1.2;">
-                        <span id="omCenterPairText" style="font-size:12px; font-weight:800;">KORU<span style="opacity:0.65; font-weight:600;">/USDT</span></span>
-                        <span id="omCenterSubText" style="font-size:10px; color:var(--text-muted);">1h · OKX 永续</span>
-                    </div>
-                </button>
-
-                <button type="button" class="om-dock-item" id="btnOmDockIndicators" onclick="toggleOmDrawer('indicators')">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                    <span>指标</span>
-                </button>
-
-                <button type="button" class="om-dock-item" id="btnOmDockDraw" onclick="toggleDrawToolsDirect()" title="直接调出/收起画线工具">
-                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/></svg>
-                    <span>画线</span>
-                </button>
-            </div>        </div>
+        </div>
     </main>
 
     <!-- ========================================================================= -->
@@ -8851,8 +8831,8 @@ export default {
             const nextState = !(isDrawingToolbarOpen || isFloatingDrawDockOpen);
             toggleFloatingDrawDock(nextState);
             toggleDrawingToolbar(nextState);
-            const dockBtn = document.getElementById("btnOmDockDraw");
-            if (dockBtn) dockBtn.classList.toggle("active", nextState);
+            const topBtn = document.getElementById("btnTopLeftDraw");
+            if (topBtn) topBtn.classList.toggle("active", nextState);
         }
 
         function applyTvFullscreenUIState(active) {
