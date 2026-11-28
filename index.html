@@ -270,7 +270,7 @@
                         </div>
                         <button type="button" class="btn-sm active" id="btnToggleSmcBlocks" onclick="toggleSmcBlocks()" title="独立开关：SMC 量能订单块（内嵌红绿多空量能条 + 占比%）与 BOS/CHoCH 结构线">🧱 SMC量能块</button>
                         <button type="button" class="btn-sm" id="btnToggleFvgZones" onclick="toggleFvgZones()" title="独立开关：FVG 公允价值失衡缺口（未完全回补的急拉/急砸真空带）">⚡ FVG缺口</button>
-                        <button type="button" class="btn-sm" id="btnToggleLiquidityLines" onclick="toggleLiquidityLines()" title="独立开关：EQH/EQL 等高顶与等低底流动性止损密集线">💧 EQH/EQL</button>
+                        <button type="button" class="btn-sm" id="btnToggleLiquidityLines" onclick="toggleLiquidityLines()" title="独立开关：未扫流动性磁铁线（EQH/EQL 等高顶底 + BSL/SSL 关键波段高低点）">💧 流动性</button>
                         <button type="button" class="btn-sm active" id="btnTogglePyrLines" onclick="togglePyramidPositionLines()" title="独立开关：将 BTC / KORU 滚仓底仓、均价、新BEP、新止损与浮动R倍数投射到 K 线主图">📌 滚仓持仓线</button>
                         <button type="button" class="btn-sm" id="btnToggleRollingNav15m" onclick="toggleRollingNav15m()" title="独立开关：专属《15m 滚仓导航指标》，含三段式状态机、+1/5缩量回踩信号、假突破猎杀预警、15EMA±0.5ATR追踪防线与安全垫HUD">🧭 15m滚仓导航</button>
                         <button type="button" class="btn-sm" id="btnToggleAdaptiveTrail" onclick="toggleAdaptiveTrail()" title="独立开关：ATR 自适应趋势追踪丝带（绿多/橙空移动防守带）">🎗️ 追踪丝带</button>
@@ -5954,33 +5954,40 @@ export default {
         function drawLiquidityLines(ctx, dec, isDark, plotW) {
             const lines = (lwLastSmcSnapshot && Array.isArray(lwLastSmcSnapshot.liquidityLines)) ? lwLastSmcSnapshot.liquidityLines : [];
             if (!lines.length) return;
+            const rightEdge = getCleanBlockRightEdge(plotW);
+            const usedYs = [];
             ctx.save();
-            ctx.font = "700 9px monospace";
+            ctx.font = "700 9.5px monospace";
             lines.forEach(item => {
+                if (item.swept) return;
                 const x1 = timeToOverlayX(item.startTime);
-                const x2 = timeToOverlayX(item.endTime);
                 const y = priceToOverlayY(item.price);
-                if (x1 === null || x2 === null || y === null) return;
-                const left = Math.max(0, Math.min(x1, x2));
-                const right = Math.min(plotW, Math.max(x1, x2));
-                if (right < 0 || left > plotW) return;
-                const isEqh = item.type === "EQH";
-                const alpha = item.swept ? 0.45 : 0.9;
-                const col = isEqh
+                if (x1 === null || y === null) return;
+                const left = Math.max(0, x1);
+                const right = Math.max(left + 18, Math.min(plotW, rightEdge));
+                if (left > plotW) return;
+                const isUpper = item.type === "EQH" || item.type === "BSL";
+                const isEqualPair = item.type === "EQH" || item.type === "EQL";
+                const alpha = isEqualPair ? 0.92 : 0.72;
+                const col = isUpper
                     ? (isDark ? `rgba(251, 146, 60, ${alpha})` : `rgba(234, 88, 12, ${alpha})`)
                     : (isDark ? `rgba(56, 189, 248, ${alpha})` : `rgba(2, 132, 199, ${alpha})`);
                 ctx.strokeStyle = col;
-                ctx.lineWidth = item.swept ? 1 : 1.3;
-                ctx.setLineDash([4, 3]);
+                ctx.lineWidth = isEqualPair ? 1.4 : 1.1;
+                ctx.setLineDash(isEqualPair ? [5, 3] : [3, 3]);
                 ctx.beginPath();
                 ctx.moveTo(left, y);
                 ctx.lineTo(right, y);
                 ctx.stroke();
-                const lbl = item.swept ? `${item.type}·已扫` : `${item.type} ${Number(item.price).toFixed(dec)}`;
+                const lbl = `${item.type} ${Number(item.price).toFixed(dec)}`;
                 const tw = ctx.measureText(lbl).width;
-                const lx = Math.max(left + 3, Math.min(plotW - tw - 4, (left + right) / 2 - tw / 2));
-                ctx.fillStyle = col;
-                ctx.fillText(lbl, lx, isEqh ? y - 4 : y + 10);
+                const lx = Math.max(left + 4, Math.min(plotW - tw - 4, right - tw - 4));
+                const ly = isUpper ? y - 4 : y + 10;
+                if (!usedYs.some(py => Math.abs(py - ly) < 11)) {
+                    usedYs.push(ly);
+                    ctx.fillStyle = col;
+                    ctx.fillText(lbl, lx, ly);
+                }
             });
             ctx.restore();
         }
@@ -8034,7 +8041,7 @@ export default {
             localStorage.setItem("quant_show_liquidity_lines", showLiquidityLines ? "true" : "false");
             syncChartControlButtons();
             if (chartEngineMode === "STRAT") renderDrawOverlay();
-            showToast(showLiquidityLines ? "💧 已开启 EQH/EQL 等高顶/等低底流动性止损线" : "已隐藏 EQH/EQL 流动性线");
+            showToast(showLiquidityLines ? "💧 已开启未扫流动性线（EQH/EQL + BSL/SSL）" : "已隐藏流动性线");
         }
 
         function togglePyramidPositionLines() {

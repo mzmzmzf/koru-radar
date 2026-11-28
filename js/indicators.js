@@ -368,57 +368,95 @@ function computeBreakout33AndSmc(candles) {
     }
     const fvgBlocks = rawFvgs.filter(f => !f.mitigated && (f.top - f.bottom) >= minFvgGap * 0.35).slice(-5);
 
-    // 3. 检测等高顶 (EQH) / 等低底 (EQL) 流动性池
-    const liquidityLines = [];
+    // 3. 检测未扫的等高顶 (EQH) / 等低底 (EQL) 与单点关键波段流动性 (BSL / SSL)
+    const unsweptUpper = [];
+    const unsweptLower = [];
     const lastBar = enriched[n - 1];
-    const eqTol = (price) => Math.max(atr200 * 0.25, price * 0.0018);
-    for (let a = Math.max(0, swingHighs.length - 18); a < swingHighs.length - 1; a++) {
+    const eqTol = (price) => Math.max(atr200 * 0.4, price * 0.003);
+    const hasNearbyLevel = (arr, price) => arr.some(item => Math.abs(item.price - price) <= eqTol(price));
+
+    // 3A. 未扫 EQH（双点等高顶）
+    for (let a = Math.max(0, swingHighs.length - 30); a < swingHighs.length - 1; a++) {
         const h1 = swingHighs[a];
         for (let b = a + 1; b < swingHighs.length; b++) {
             const h2 = swingHighs[b];
-            if (h2.idx - h1.idx < 3 || h2.idx - h1.idx > 80) continue;
+            if (h2.idx - h1.idx < 3 || h2.idx - h1.idx > 100) continue;
             if (Math.abs(h2.price - h1.price) <= eqTol(h2.price)) {
                 const lvl = Math.max(h1.price, h2.price);
+                if (lvl <= refClose) continue;
                 let brokenBetween = false;
                 for (let k = h1.idx + 1; k < h2.idx; k++) {
                     if (enriched[k].close > lvl * 1.001) { brokenBetween = true; break; }
                 }
                 if (!brokenBetween) {
                     let swept = false;
-                    let endTime = lastBar.time;
                     for (let k = h2.idx + 1; k < n; k++) {
-                        if (enriched[k].high > lvl * 1.0005) { swept = true; endTime = enriched[k].time; break; }
+                        if (enriched[k].high > lvl * 1.0005) { swept = true; break; }
                     }
-                    liquidityLines.push({ type: "EQH", startTime: h1.time, endTime, price: lvl, swept });
+                    if (!swept && !hasNearbyLevel(unsweptUpper, lvl)) {
+                        unsweptUpper.push({ type: "EQH", startTime: h1.time, endTime: lastBar.time, price: lvl, swept: false, priority: 1 });
+                    }
                     break;
                 }
             }
         }
     }
-    for (let a = Math.max(0, swingLows.length - 18); a < swingLows.length - 1; a++) {
+
+    // 3B. 未扫 EQL（双点等低底）
+    for (let a = Math.max(0, swingLows.length - 30); a < swingLows.length - 1; a++) {
         const l1 = swingLows[a];
         for (let b = a + 1; b < swingLows.length; b++) {
             const l2 = swingLows[b];
-            if (l2.idx - l1.idx < 3 || l2.idx - l1.idx > 80) continue;
+            if (l2.idx - l1.idx < 3 || l2.idx - l1.idx > 100) continue;
             if (Math.abs(l2.price - l1.price) <= eqTol(l2.price)) {
                 const lvl = Math.min(l1.price, l2.price);
+                if (lvl >= refClose) continue;
                 let brokenBetween = false;
                 for (let k = l1.idx + 1; k < l2.idx; k++) {
                     if (enriched[k].close < lvl * 0.999) { brokenBetween = true; break; }
                 }
                 if (!brokenBetween) {
                     let swept = false;
-                    let endTime = lastBar.time;
                     for (let k = l2.idx + 1; k < n; k++) {
-                        if (enriched[k].low < lvl * 0.9995) { swept = true; endTime = enriched[k].time; break; }
+                        if (enriched[k].low < lvl * 0.9995) { swept = true; break; }
                     }
-                    liquidityLines.push({ type: "EQL", startTime: l1.time, endTime, price: lvl, swept });
+                    if (!swept && !hasNearbyLevel(unsweptLower, lvl)) {
+                        unsweptLower.push({ type: "EQL", startTime: l1.time, endTime: lastBar.time, price: lvl, swept: false, priority: 1 });
+                    }
                     break;
                 }
             }
         }
     }
-    const recentLiquidity = liquidityLines.slice(-10);
+
+    // 3C. 未扫单点关键波段高点 (BSL 上方流动性) 与低点 (SSL 下方流动性)
+    for (let a = swingHighs.length - 1; a >= Math.max(0, swingHighs.length - 30); a--) {
+        const h = swingHighs[a];
+        if (h.price <= refClose) continue;
+        let swept = false;
+        for (let k = h.idx + 1; k < n; k++) {
+            if (enriched[k].high > h.price * 1.0005) { swept = true; break; }
+        }
+        if (!swept && !hasNearbyLevel(unsweptUpper, h.price)) {
+            unsweptUpper.push({ type: "BSL", startTime: h.time, endTime: lastBar.time, price: h.price, swept: false, priority: 2 });
+        }
+    }
+    for (let a = swingLows.length - 1; a >= Math.max(0, swingLows.length - 30); a--) {
+        const l = swingLows[a];
+        if (l.price >= refClose) continue;
+        let swept = false;
+        for (let k = l.idx + 1; k < n; k++) {
+            if (enriched[k].low < l.price * 0.9995) { swept = true; break; }
+        }
+        if (!swept && !hasNearbyLevel(unsweptLower, l.price)) {
+            unsweptLower.push({ type: "SSL", startTime: l.time, endTime: lastBar.time, price: l.price, swept: false, priority: 2 });
+        }
+    }
+
+    const pickTopLiquidity = (list, limit) => list
+        .sort((a, b) => (a.priority - b.priority) || (Math.abs(a.price - refClose) - Math.abs(b.price - refClose)))
+        .slice(0, limit);
+    const recentLiquidity = pickTopLiquidity(unsweptUpper, 3).concat(pickTopLiquidity(unsweptLower, 3));
 
     const lastSH = swingHighs[swingHighs.length - 1];
     const lastSL = swingLows[swingLows.length - 1];
