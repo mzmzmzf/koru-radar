@@ -118,6 +118,7 @@ function computeBreakout33AndSmc(candles) {
             allDemandBlocks.push({
                 side: "demand",
                 startTime: enriched[bestIdx].time,
+                originIdx: bestIdx,
                 createdIdx: idx,
                 top: parsedHighs[bestIdx],
                 bottom: parsedLows[bestIdx],
@@ -155,6 +156,7 @@ function computeBreakout33AndSmc(candles) {
                         allDemandBlocks.push({
                             side: "demand",
                             startTime: obOrigin.time,
+                            originIdx: originIdx,
                             createdIdx: idx,
                             top: Math.max(obOrigin.open, obOrigin.close),
                             bottom: obOrigin.low,
@@ -190,6 +192,7 @@ function computeBreakout33AndSmc(candles) {
             allSupplyBlocks.push({
                 side: "supply",
                 startTime: enriched[bestIdx].time,
+                originIdx: bestIdx,
                 createdIdx: idx,
                 top: parsedHighs[bestIdx],
                 bottom: parsedLows[bestIdx],
@@ -308,9 +311,111 @@ function computeBreakout33AndSmc(candles) {
     const demandBlocks = allDemandBlocks.filter(b => !b.mitigated).slice(-5);
     const recentStructures = structureLines.slice(-14);
 
+    // 1. 为活跃供需订单块统计块内买盘/卖盘成交量与占比（Volumetric Order Blocks）
+    const activeObs = supplyBlocks.concat(demandBlocks);
+    let sumObVol = 0;
+    activeObs.forEach(ob => {
+        const startI = Math.max(0, Number.isFinite(ob.originIdx) ? ob.originIdx : (ob.createdIdx || 0));
+        let bVol = 0;
+        let sVol = 0;
+        for (let k = startI; k < n; k++) {
+            const bar = enriched[k];
+            if (bar.high < ob.bottom || bar.low > ob.top) continue;
+            const vol = Number(bar.vol) || 0;
+            const rng = bar.high - bar.low;
+            const buyShare = rng > 0 ? Math.max(0, Math.min(1, (bar.close - bar.low) / rng)) : 0.5;
+            bVol += vol * buyShare;
+            sVol += vol * (1 - buyShare);
+        }
+        ob.buyVol = bVol;
+        ob.sellVol = sVol;
+        ob.totalVol = bVol + sVol;
+        sumObVol += ob.totalVol;
+    });
+    activeObs.forEach(ob => {
+        ob.volPct = sumObVol > 0 ? (ob.totalVol / sumObVol) * 100 : 0;
+    });
+
+    // 2. 检测未完全回补的 FVG 失衡缺口 (Fair Value Gaps / Imbalances)
+    const rawFvgs = [];
+    const minFvgGap = Math.max(atr200 * 0.15, (enriched[n - 1]?.close || 1) * 0.0004);
+    for (let i = 2; i < n; i++) {
+        const c0 = enriched[i - 2];
+        const c1 = enriched[i - 1];
+        const c2 = enriched[i];
+        if (c2.low > c0.high && (c2.low - c0.high) >= minFvgGap) {
+            rawFvgs.push({ side: "bull", startTime: c1.time, createdIdx: i, bottom: c0.high, top: c2.low, mitigated: false });
+        } else if (c2.high < c0.low && (c0.low - c2.high) >= minFvgGap) {
+            rawFvgs.push({ side: "bear", startTime: c1.time, createdIdx: i, bottom: c2.high, top: c0.low, mitigated: false });
+        }
+        for (let f = 0; f < rawFvgs.length; f++) {
+            const fvg = rawFvgs[f];
+            if (fvg.mitigated || i <= fvg.createdIdx) continue;
+            if (fvg.side === "bull") {
+                if (c2.low <= fvg.bottom) fvg.mitigated = true;
+                else if (c2.low < fvg.top) fvg.top = c2.low;
+            } else {
+                if (c2.high >= fvg.top) fvg.mitigated = true;
+                else if (c2.high > fvg.bottom) fvg.bottom = c2.high;
+            }
+        }
+    }
+    const fvgBlocks = rawFvgs.filter(f => !f.mitigated && (f.top - f.bottom) >= minFvgGap * 0.35).slice(-8);
+
+    // 3. 检测等高顶 (EQH) / 等低底 (EQL) 流动性池
+    const liquidityLines = [];
+    const lastBar = enriched[n - 1];
+    const eqTol = (price) => Math.max(atr200 * 0.25, price * 0.0018);
+    for (let a = Math.max(0, swingHighs.length - 18); a < swingHighs.length - 1; a++) {
+        const h1 = swingHighs[a];
+        for (let b = a + 1; b < swingHighs.length; b++) {
+            const h2 = swingHighs[b];
+            if (h2.idx - h1.idx < 3 || h2.idx - h1.idx > 80) continue;
+            if (Math.abs(h2.price - h1.price) <= eqTol(h2.price)) {
+                const lvl = Math.max(h1.price, h2.price);
+                let brokenBetween = false;
+                for (let k = h1.idx + 1; k < h2.idx; k++) {
+                    if (enriched[k].close > lvl * 1.001) { brokenBetween = true; break; }
+                }
+                if (!brokenBetween) {
+                    let swept = false;
+                    let endTime = lastBar.time;
+                    for (let k = h2.idx + 1; k < n; k++) {
+                        if (enriched[k].high > lvl * 1.0005) { swept = true; endTime = enriched[k].time; break; }
+                    }
+                    liquidityLines.push({ type: "EQH", startTime: h1.time, endTime, price: lvl, swept });
+                    break;
+                }
+            }
+        }
+    }
+    for (let a = Math.max(0, swingLows.length - 18); a < swingLows.length - 1; a++) {
+        const l1 = swingLows[a];
+        for (let b = a + 1; b < swingLows.length; b++) {
+            const l2 = swingLows[b];
+            if (l2.idx - l1.idx < 3 || l2.idx - l1.idx > 80) continue;
+            if (Math.abs(l2.price - l1.price) <= eqTol(l2.price)) {
+                const lvl = Math.min(l1.price, l2.price);
+                let brokenBetween = false;
+                for (let k = l1.idx + 1; k < l2.idx; k++) {
+                    if (enriched[k].close < lvl * 0.999) { brokenBetween = true; break; }
+                }
+                if (!brokenBetween) {
+                    let swept = false;
+                    let endTime = lastBar.time;
+                    for (let k = l2.idx + 1; k < n; k++) {
+                        if (enriched[k].low < lvl * 0.9995) { swept = true; endTime = enriched[k].time; break; }
+                    }
+                    liquidityLines.push({ type: "EQL", startTime: l1.time, endTime, price: lvl, swept });
+                    break;
+                }
+            }
+        }
+    }
+    const recentLiquidity = liquidityLines.slice(-10);
+
     const lastSH = swingHighs[swingHighs.length - 1];
     const lastSL = swingLows[swingLows.length - 1];
-    const lastBar = enriched[n - 1];
     const nearestSupply = supplyBlocks[supplyBlocks.length - 1];
     const nearestDemand = demandBlocks[demandBlocks.length - 1];
 
@@ -343,6 +448,8 @@ function computeBreakout33AndSmc(candles) {
         supplyBlocks,
         demandBlocks,
         structureLines: recentStructures,
+        fvgBlocks,
+        liquidityLines: recentLiquidity,
         marketBias
     };
 }

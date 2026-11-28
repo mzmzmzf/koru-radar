@@ -268,7 +268,9 @@
                             <button type="button" class="btn-sm active" id="btnEngineStrat" onclick="switchChartEngine('STRAT', this)">⚔️ 破阵3.3 + SMC</button>
                             <button type="button" class="btn-sm" id="btnEngineTv" onclick="switchChartEngine('TV', this)">📺 TV原版</button>
                         </div>
-                        <button type="button" class="btn-sm active" id="btnToggleSmcBlocks" onclick="toggleSmcBlocks()" title="独立开关：SMC 供需订单块与 BOS/CHoCH 结构线">🧱 SMC色块</button>
+                        <button type="button" class="btn-sm active" id="btnToggleSmcBlocks" onclick="toggleSmcBlocks()" title="独立开关：SMC 量能订单块（内嵌红绿多空量能条 + 占比%）与 BOS/CHoCH 结构线">🧱 SMC量能块</button>
+                        <button type="button" class="btn-sm" id="btnToggleFvgZones" onclick="toggleFvgZones()" title="独立开关：FVG 公允价值失衡缺口（未完全回补的急拉/急砸真空带）">⚡ FVG缺口</button>
+                        <button type="button" class="btn-sm" id="btnToggleLiquidityLines" onclick="toggleLiquidityLines()" title="独立开关：EQH/EQL 等高顶与等低底流动性止损密集线">💧 EQH/EQL</button>
                         <button type="button" class="btn-sm active" id="btnTogglePyrLines" onclick="togglePyramidPositionLines()" title="独立开关：将 BTC / KORU 滚仓底仓、均价、新BEP、新止损与浮动R倍数投射到 K 线主图">📌 滚仓持仓线</button>
                         <button type="button" class="btn-sm" id="btnToggleRollingNav15m" onclick="toggleRollingNav15m()" title="独立开关：专属《15m 滚仓导航指标》，含三段式状态机、+1/5缩量回踩信号、假突破猎杀预警、15EMA±0.5ATR追踪防线与安全垫HUD">🧭 15m滚仓导航</button>
                         <button type="button" class="btn-sm" id="btnToggleAdaptiveTrail" onclick="toggleAdaptiveTrail()" title="独立开关：ATR 自适应趋势追踪丝带（绿多/橙空移动防守带）">🎗️ 追踪丝带</button>
@@ -3469,7 +3471,9 @@ export default {
         let lwVolSeries = null;
         let lwPriceLines = [];
         let lwLastDataCache = [];
-        let lwLastSmcSnapshot = { lastSH: null, lastSL: null, supplyBlocks: [], demandBlocks: [], structureLines: [], marketBias: 0 };
+        let showFvgZones = localStorage.getItem("quant_show_fvg_zones") === "true";
+        let showLiquidityLines = localStorage.getItem("quant_show_liquidity_lines") === "true";
+        let lwLastSmcSnapshot = { lastSH: null, lastSL: null, supplyBlocks: [], demandBlocks: [], structureLines: [], fvgBlocks: [], liquidityLines: [], marketBias: 0 };
 
         let lwCvdChart = null;
         let lwCvdLineSeries = null;
@@ -3835,7 +3839,7 @@ export default {
             selectedDrawingId = null;
             activeRulerMeasurement = null;
             lwLastDataCache = [];
-            lwLastSmcSnapshot = { lastSH: null, lastSL: null, supplyBlocks: [], demandBlocks: [], structureLines: [], marketBias: 0 };
+            lwLastSmcSnapshot = { lastSH: null, lastSL: null, supplyBlocks: [], demandBlocks: [], structureLines: [], fvgBlocks: [], liquidityLines: [], marketBias: 0 };
             saveWatchlistToStorage();
             renderWatchlistBar();
             renderDrawingToolbarState();
@@ -4506,6 +4510,14 @@ export default {
             if (smcBlockBtn) {
                 smcBlockBtn.classList.toggle("active", showSmcBlocks);
             }
+            const fvgBtn = document.getElementById("btnToggleFvgZones");
+            if (fvgBtn) {
+                fvgBtn.classList.toggle("active", showFvgZones);
+            }
+            const liqBtn = document.getElementById("btnToggleLiquidityLines");
+            if (liqBtn) {
+                liqBtn.classList.toggle("active", showLiquidityLines);
+            }
             const pyrLinesBtn = document.getElementById("btnTogglePyrLines");
             if (pyrLinesBtn) {
                 pyrLinesBtn.classList.toggle("active", showPyramidPositionLines);
@@ -4978,12 +4990,12 @@ export default {
                 const combinedRaw = older.concat(
                     lwLastDataCache.map(x => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close, vol: x.vol }))
                 );
-                const { enriched, markers, lastSH, lastSL, supplyBlocks, demandBlocks, structureLines, marketBias } = computeBreakout33AndSmc(combinedRaw);
+                const { enriched, markers, lastSH, lastSL, supplyBlocks, demandBlocks, structureLines, fvgBlocks, liquidityLines, marketBias } = computeBreakout33AndSmc(combinedRaw);
                 const addedCount = enriched.length - lwLastDataCache.length;
                 if (addedCount <= 0) return;
 
                 lwLastDataCache = enriched;
-                lwLastSmcSnapshot = { lastSH, lastSL, supplyBlocks, demandBlocks, structureLines, marketBias };
+                lwLastSmcSnapshot = { lastSH, lastSL, supplyBlocks, demandBlocks, structureLines, fvgBlocks: fvgBlocks || [], liquidityLines: liquidityLines || [], marketBias };
 
                 const p = getChartPalette();
                 lwCandleSeries.setData(enriched.map(x => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close })));
@@ -5104,6 +5116,8 @@ export default {
                     supplyBlocks,
                     demandBlocks,
                     structureLines,
+                    fvgBlocks,
+                    liquidityLines,
                     marketBias
                 } = computeBreakout33AndSmc(candles);
                 const prevCache = Array.isArray(lwLastDataCache) ? lwLastDataCache : [];
@@ -5121,7 +5135,7 @@ export default {
                 const canIncrementalUpdate = canSameBarUpdate || canTailAppendUpdate;
 
                 lwLastDataCache = enriched;
-                lwLastSmcSnapshot = { lastSH, lastSL, supplyBlocks, demandBlocks, structureLines, marketBias };
+                lwLastSmcSnapshot = { lastSH, lastSL, supplyBlocks, demandBlocks, structureLines, fvgBlocks: fvgBlocks || [], liquidityLines: liquidityLines || [], marketBias };
 
                 const p = getChartPalette();
                 let targetViewportRange = null;
@@ -5729,8 +5743,14 @@ export default {
             if (showAdaptiveTrail) {
                 drawAdaptiveTrailRibbon(ctx, dec, isDark, plotW);
             }
+            if (showFvgZones) {
+                drawFvgZones(ctx, dec, isDark, plotW);
+            }
             if (showSmcBlocks) {
                 drawSmcBlocksAndStructures(ctx, dec, isDark, plotW);
+            }
+            if (showLiquidityLines) {
+                drawLiquidityLines(ctx, dec, isDark, plotW);
             }
             if (showRollingNav15m) {
                 draw15mRollingNavigatorOverlay(ctx, dec, isDark, plotW, h);
@@ -5870,12 +5890,85 @@ export default {
                         last.top = Math.max(last.top, ob.top);
                         last.bottom = Math.min(last.bottom, ob.bottom);
                         last.startTime = Math.min(last.startTime, ob.startTime);
+                        last.buyVol = (Number(last.buyVol) || 0) + (Number(ob.buyVol) || 0);
+                        last.sellVol = (Number(last.sellVol) || 0) + (Number(ob.sellVol) || 0);
+                        last.totalVol = last.buyVol + last.sellVol;
                         continue;
                     }
                 }
                 merged.push({ ...ob });
             }
             return merged;
+        }
+
+        function drawFvgZones(ctx, dec, isDark, plotW) {
+            const fvgs = (lwLastSmcSnapshot && Array.isArray(lwLastSmcSnapshot.fvgBlocks)) ? lwLastSmcSnapshot.fvgBlocks : [];
+            if (!fvgs.length) return;
+            ctx.save();
+            fvgs.forEach(fvg => {
+                const xStart = timeToOverlayX(fvg.startTime);
+                const yTop = priceToOverlayY(fvg.top);
+                const yBot = priceToOverlayY(fvg.bottom);
+                if (xStart === null || yTop === null || yBot === null) return;
+                const left = Math.max(0, xStart);
+                const rw = Math.max(8, plotW - left);
+                const top = Math.min(yTop, yBot);
+                const rh = Math.max(3, Math.abs(yBot - yTop));
+                const isBull = fvg.side === "bull";
+                ctx.fillStyle = isBull
+                    ? (isDark ? "rgba(16, 185, 129, 0.11)" : "rgba(16, 185, 129, 0.12)")
+                    : (isDark ? "rgba(245, 158, 11, 0.11)" : "rgba(245, 158, 11, 0.13)");
+                ctx.fillRect(left, top, rw, rh);
+                ctx.strokeStyle = isBull
+                    ? (isDark ? "rgba(16, 185, 129, 0.36)" : "rgba(5, 150, 105, 0.34)")
+                    : (isDark ? "rgba(245, 158, 11, 0.38)" : "rgba(217, 119, 6, 0.34)");
+                ctx.lineWidth = 1;
+                ctx.setLineDash([2, 2]);
+                ctx.strokeRect(left, top, rw, rh);
+                if (rh >= 10) {
+                    ctx.font = "700 8.5px monospace";
+                    ctx.fillStyle = isBull
+                        ? (isDark ? "rgba(110, 231, 183, 0.85)" : "rgba(4, 120, 87, 0.82)")
+                        : (isDark ? "rgba(252, 211, 77, 0.85)" : "rgba(180, 83, 9, 0.82)");
+                    const txt = isBull ? "FVG↑" : "FVG↓";
+                    ctx.fillText(txt, left + 4, top + rh / 2 + 3);
+                }
+            });
+            ctx.restore();
+        }
+
+        function drawLiquidityLines(ctx, dec, isDark, plotW) {
+            const lines = (lwLastSmcSnapshot && Array.isArray(lwLastSmcSnapshot.liquidityLines)) ? lwLastSmcSnapshot.liquidityLines : [];
+            if (!lines.length) return;
+            ctx.save();
+            ctx.font = "700 9px monospace";
+            lines.forEach(item => {
+                const x1 = timeToOverlayX(item.startTime);
+                const x2 = timeToOverlayX(item.endTime);
+                const y = priceToOverlayY(item.price);
+                if (x1 === null || x2 === null || y === null) return;
+                const left = Math.max(0, Math.min(x1, x2));
+                const right = Math.min(plotW, Math.max(x1, x2));
+                if (right < 0 || left > plotW) return;
+                const isEqh = item.type === "EQH";
+                const alpha = item.swept ? 0.45 : 0.9;
+                const col = isEqh
+                    ? (isDark ? `rgba(251, 146, 60, ${alpha})` : `rgba(234, 88, 12, ${alpha})`)
+                    : (isDark ? `rgba(56, 189, 248, ${alpha})` : `rgba(2, 132, 199, ${alpha})`);
+                ctx.strokeStyle = col;
+                ctx.lineWidth = item.swept ? 1 : 1.3;
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath();
+                ctx.moveTo(left, y);
+                ctx.lineTo(right, y);
+                ctx.stroke();
+                const lbl = item.swept ? `${item.type}·已扫` : `${item.type} ${Number(item.price).toFixed(dec)}`;
+                const tw = ctx.measureText(lbl).width;
+                const lx = Math.max(left + 3, Math.min(plotW - tw - 4, (left + right) / 2 - tw / 2));
+                ctx.fillStyle = col;
+                ctx.fillText(lbl, lx, isEqh ? y - 4 : y + 10);
+            });
+            ctx.restore();
         }
 
         function drawSmcBlocksAndStructures(ctx, dec, isDark, plotW) {
@@ -5893,73 +5986,86 @@ export default {
                 return true;
             };
 
+            const allMergedObs = supplyBlocks.concat(demandBlocks);
+            const totalAllObVol = allMergedObs.reduce((acc, ob) => acc + (Number(ob.totalVol) || 0), 0);
+
+            const renderVolumetricOb = (ob, isSupply) => {
+                const xStart = timeToOverlayX(ob.startTime);
+                const yTop = priceToOverlayY(ob.top);
+                const yBot = priceToOverlayY(ob.bottom);
+                if (xStart === null || yTop === null || yBot === null) return;
+
+                const left = Math.max(0, xStart);
+                const rw = Math.max(10, plotW - left);
+                const top = Math.min(yTop, yBot);
+                const rh = Math.max(6, Math.abs(yBot - yTop));
+                const midY = top + rh / 2;
+
+                // 1. 订单块底色 + 上下边框 + 中轴虚线
+                ctx.fillStyle = isSupply
+                    ? (isDark ? "rgba(244, 63, 94, 0.13)" : "rgba(244, 114, 114, 0.15)")
+                    : (isDark ? "rgba(56, 189, 248, 0.13)" : "rgba(59, 130, 246, 0.14)");
+                ctx.fillRect(left, top, rw, rh);
+
+                // 2. 内嵌红绿多空量能双进度条（绿=买盘承接，红=卖盘压制）
+                const bVol = Number(ob.buyVol) || 0;
+                const sVol = Number(ob.sellVol) || 0;
+                const tVol = bVol + sVol;
+                const maxSide = Math.max(bVol, sVol, 1e-9);
+                if (tVol > 0 && rw >= 36 && rh >= 8) {
+                    const maxBarW = Math.max(12, Math.min(rw * 0.74, rw - 74));
+                    const halfH = Math.max(2.5, (rh - 3) / 2);
+                    const buyW = Math.max(3, maxBarW * (bVol / maxSide));
+                    const sellW = Math.max(3, maxBarW * (sVol / maxSide));
+
+                    ctx.fillStyle = isDark ? "rgba(16, 185, 129, 0.50)" : "rgba(16, 185, 129, 0.34)";
+                    ctx.fillRect(left + 1, top + 1, buyW, halfH);
+
+                    ctx.fillStyle = isDark ? "rgba(225, 29, 72, 0.52)" : "rgba(225, 29, 72, 0.34)";
+                    ctx.fillRect(left + 1, midY + 0.5, sellW, halfH);
+                }
+
+                ctx.strokeStyle = isSupply
+                    ? (isDark ? "rgba(251, 113, 133, 0.38)" : "rgba(225, 29, 72, 0.30)")
+                    : (isDark ? "rgba(56, 189, 248, 0.40)" : "rgba(37, 99, 235, 0.32)");
+                ctx.lineWidth = 1;
+                ctx.setLineDash([]);
+                ctx.beginPath();
+                ctx.moveTo(left, top); ctx.lineTo(plotW, top);
+                ctx.moveTo(left, top + rh); ctx.lineTo(plotW, top + rh);
+                ctx.stroke();
+
+                if (rh >= 12) {
+                    ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.24)" : "rgba(71, 85, 105, 0.20)";
+                    ctx.setLineDash([3, 3]);
+                    ctx.beginPath();
+                    ctx.moveTo(left, midY); ctx.lineTo(plotW, midY);
+                    ctx.stroke();
+                }
+
+                // 3. 右侧成交量 + 占比% 标签（如 67.4K (29%)）
+                const lblY = midY + 3;
+                if (rh >= 11 && canPlaceLabelAtY(lblY)) {
+                    ctx.font = "700 9.5px monospace";
+                    ctx.fillStyle = isSupply
+                        ? (isDark ? "rgba(251, 146, 60, 0.92)" : "rgba(190, 18, 60, 0.85)")
+                        : (isDark ? "rgba(125, 211, 252, 0.92)" : "rgba(29, 78, 216, 0.85)");
+                    const pct = totalAllObVol > 0 ? Math.round((tVol / totalAllObVol) * 100) : 0;
+                    const lbl = tVol > 0
+                        ? `${formatCompactUnsigned(tVol)} (${pct}%)`
+                        : `${Number(ob.bottom).toFixed(dec)}-${Number(ob.top).toFixed(dec)}`;
+                    const tw = ctx.measureText(lbl).width;
+                    ctx.fillText(lbl, Math.max(left + 4, plotW - tw - 6), lblY);
+                }
+            };
+
             ctx.save();
 
-            // 1. 绘制未消化粉色供给订单块 (Supply Order Blocks)
-            supplyBlocks.forEach(ob => {
-                const xStart = timeToOverlayX(ob.startTime);
-                const yTop = priceToOverlayY(ob.top);
-                const yBot = priceToOverlayY(ob.bottom);
-                if (xStart === null || yTop === null || yBot === null) return;
+            // 1. 绘制未消化量能供给订单块 (Volumetric Supply Order Blocks)
+            supplyBlocks.forEach(ob => renderVolumetricOb(ob, true));
 
-                const left = Math.max(0, xStart);
-                const rw = Math.max(8, plotW - left);
-                const top = Math.min(yTop, yBot);
-                const rh = Math.max(4, Math.abs(yBot - yTop));
-
-                ctx.fillStyle = isDark ? "rgba(244, 63, 94, 0.16)" : "rgba(244, 114, 114, 0.19)";
-                ctx.fillRect(left, top, rw, rh);
-
-                ctx.strokeStyle = isDark ? "rgba(251, 113, 133, 0.34)" : "rgba(225, 29, 72, 0.28)";
-                ctx.lineWidth = 1;
-                ctx.setLineDash([]);
-                ctx.beginPath();
-                ctx.moveTo(left, top); ctx.lineTo(plotW, top);
-                ctx.moveTo(left, top + rh); ctx.lineTo(plotW, top + rh);
-                ctx.stroke();
-
-                const lblY = top + rh / 2 + 3;
-                if (rh >= 12 && canPlaceLabelAtY(lblY)) {
-                    ctx.font = "600 9px monospace";
-                    ctx.fillStyle = isDark ? "rgba(253, 164, 175, 0.8)" : "rgba(190, 18, 60, 0.72)";
-                    const lbl = `${Number(ob.bottom).toFixed(dec)}-${Number(ob.top).toFixed(dec)}`;
-                    const tw = ctx.measureText(lbl).width;
-                    ctx.fillText(lbl, Math.max(left + 4, plotW - tw - 6), lblY);
-                }
-            });
-
-            // 2. 绘制未消化蓝色需求订单块 (Demand Order Blocks)
-            demandBlocks.forEach(ob => {
-                const xStart = timeToOverlayX(ob.startTime);
-                const yTop = priceToOverlayY(ob.top);
-                const yBot = priceToOverlayY(ob.bottom);
-                if (xStart === null || yTop === null || yBot === null) return;
-
-                const left = Math.max(0, xStart);
-                const rw = Math.max(8, plotW - left);
-                const top = Math.min(yTop, yBot);
-                const rh = Math.max(4, Math.abs(yBot - yTop));
-
-                ctx.fillStyle = isDark ? "rgba(56, 189, 248, 0.16)" : "rgba(59, 130, 246, 0.18)";
-                ctx.fillRect(left, top, rw, rh);
-
-                ctx.strokeStyle = isDark ? "rgba(56, 189, 248, 0.36)" : "rgba(37, 99, 235, 0.30)";
-                ctx.lineWidth = 1;
-                ctx.setLineDash([]);
-                ctx.beginPath();
-                ctx.moveTo(left, top); ctx.lineTo(plotW, top);
-                ctx.moveTo(left, top + rh); ctx.lineTo(plotW, top + rh);
-                ctx.stroke();
-
-                const lblY = top + rh / 2 + 3;
-                if (rh >= 12 && canPlaceLabelAtY(lblY)) {
-                    ctx.font = "600 9px monospace";
-                    ctx.fillStyle = isDark ? "rgba(125, 211, 252, 0.85)" : "rgba(29, 78, 216, 0.75)";
-                    const lbl = `${Number(ob.bottom).toFixed(dec)}-${Number(ob.top).toFixed(dec)}`;
-                    const tw = ctx.measureText(lbl).width;
-                    ctx.fillText(lbl, Math.max(left + 4, plotW - tw - 6), lblY);
-                }
-            });
+            // 2. 绘制未消化量能需求订单块 (Volumetric Demand Order Blocks)
+            demandBlocks.forEach(ob => renderVolumetricOb(ob, false));
 
             // 3. 绘制 BOS / CHoCH 结构突破水平横线与中心标签
             ctx.font = "bold 9px monospace";
@@ -7896,8 +8002,24 @@ export default {
                 renderDrawOverlay();
             }
             showToast(showSmcBlocks
-                ? "已显示 SMC 供需订单块（粉色供给块 / 蓝色需求块）与 BOS/CHoCH 结构线"
-                : "已隐藏 SMC 色块，切换为极简裸 K 线与均线视图");
+                ? "🧱 已开启 SMC 量能订单块（内嵌红绿多空量能条 + 占比%）与 BOS/CHoCH 结构线"
+                : "已隐藏 SMC 量能订单块");
+        }
+
+        function toggleFvgZones() {
+            showFvgZones = !showFvgZones;
+            localStorage.setItem("quant_show_fvg_zones", showFvgZones ? "true" : "false");
+            syncChartControlButtons();
+            if (chartEngineMode === "STRAT") renderDrawOverlay();
+            showToast(showFvgZones ? "⚡ 已开启 FVG 失衡缺口（绿=看涨缺口，橙=看跌缺口）" : "已隐藏 FVG 失衡缺口");
+        }
+
+        function toggleLiquidityLines() {
+            showLiquidityLines = !showLiquidityLines;
+            localStorage.setItem("quant_show_liquidity_lines", showLiquidityLines ? "true" : "false");
+            syncChartControlButtons();
+            if (chartEngineMode === "STRAT") renderDrawOverlay();
+            showToast(showLiquidityLines ? "💧 已开启 EQH/EQL 等高顶/等低底流动性止损线" : "已隐藏 EQH/EQL 流动性线");
         }
 
         function togglePyramidPositionLines() {
