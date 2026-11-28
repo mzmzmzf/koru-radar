@@ -1,0 +1,6 @@
+.DS_Store
+.env
+.env.local
+readonly_keys.local.json
+__pycache__/
+*.pyc
