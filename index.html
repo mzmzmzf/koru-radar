@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261129">
+    <link rel="stylesheet" href="./styles/main.css?v=20261129-swiss2">
 </head>
 <body>
 
@@ -3570,22 +3570,28 @@ export default {
             }
         }
 
+        function repaintAllChartsForCurrentTheme() {
+            if (chartEngineMode === "STRAT") {
+                const lockedRange = (typeof lwChart !== "undefined" && lwChart) ? lwChart.timeScale().getVisibleLogicalRange() : null;
+                if (typeof destroySubChartInstances === "function") destroySubChartInstances();
+                if (typeof initLightweightChart === "function") initLightweightChart();
+                if (typeof fetchAndRenderStrategyChart === "function") fetchAndRenderStrategyChart(Boolean(lockedRange));
+            } else if (typeof renderTradingViewChart === "function") {
+                renderTradingViewChart();
+            }
+            requestAnimationFrame(() => {
+                window.dispatchEvent(new Event("resize"));
+                if (typeof resizeAndRenderDrawOverlay === "function") resizeAndRenderDrawOverlay();
+            });
+        }
+
         function toggleSwissMinimalMode(forceState) {
             isSwissMinimalMode = typeof forceState === "boolean" ? forceState : !isSwissMinimalMode;
             try { localStorage.setItem("quant_swiss_minimal_mode", isSwissMinimalMode ? "true" : "false"); } catch (e) {}
             applySwissMinimalModeUI();
-            if (typeof applyThemeToAllCharts === "function") applyThemeToAllCharts();
-            else if (typeof lwChart !== "undefined" && lwChart) {
-                const p = getChartPalette();
-                lwChart.applyOptions({
-                    layout: { background: { color: p.bg }, textColor: p.text },
-                    rightPriceScale: { borderColor: p.border },
-                    timeScale: { borderColor: p.border }
-                });
-            }
-            if (typeof renderDrawOverlay === "function") renderDrawOverlay();
+            repaintAllChartsForCurrentTheme();
             if (typeof showToast === "function") {
-                showToast(isSwissMinimalMode ? "✦ 已切换至瑞士极简预览模式（再点一次随时切回原版）" : "已恢复原版终端界面");
+                showToast(isSwissMinimalMode ? "✦ 已切换至瑞士极简预览（画布/导航/配色全面重绘，再点可切回原版）" : "已恢复原版终端界面");
             }
         }
 
@@ -3599,12 +3605,12 @@ export default {
             const candleColors = useMono
                 ? (isDark
                     ? {
-                        upColor: isSwiss ? "#13161b" : "#131314",
-                        downColor: "#e3e3e3",
-                        borderUpColor: "#e3e3e3",
-                        borderDownColor: "#e3e3e3",
-                        wickUpColor: "#e3e3e3",
-                        wickDownColor: "#e3e3e3"
+                        upColor: isSwiss ? "#0b0d10" : "#131314",
+                        downColor: "#e8ecf2",
+                        borderUpColor: "#e8ecf2",
+                        borderDownColor: "#e8ecf2",
+                        wickUpColor: "#e8ecf2",
+                        wickDownColor: "#e8ecf2"
                     }
                     : {
                         upColor: isSwiss ? "#ffffff" : "#FAF7EE",
@@ -3616,51 +3622,51 @@ export default {
                     })
                 : (isDark
                     ? {
-                        upColor: isSwiss ? "#1fb980" : "#10b981",
-                        downColor: isSwiss ? "#f05252" : "#ef4444",
-                        borderUpColor: isSwiss ? "#1fb980" : "#10b981",
-                        borderDownColor: isSwiss ? "#f05252" : "#ef4444",
-                        wickUpColor: isSwiss ? "#1fb980" : "#10b981",
-                        wickDownColor: isSwiss ? "#f05252" : "#ef4444"
+                        upColor: isSwiss ? "#16b97a" : "#10b981",
+                        downColor: isSwiss ? "#ee4d4d" : "#ef4444",
+                        borderUpColor: isSwiss ? "#16b97a" : "#10b981",
+                        borderDownColor: isSwiss ? "#ee4d4d" : "#ef4444",
+                        wickUpColor: isSwiss ? "#16b97a" : "#10b981",
+                        wickDownColor: isSwiss ? "#ee4d4d" : "#ef4444"
                     }
                     : {
-                        upColor: isSwiss ? "#0c8a5e" : "#059669",
-                        downColor: isSwiss ? "#d63638" : "#dc2626",
-                        borderUpColor: isSwiss ? "#0c8a5e" : "#059669",
-                        borderDownColor: isSwiss ? "#d63638" : "#dc2626",
-                        wickUpColor: isSwiss ? "#0c8a5e" : "#059669",
-                        wickDownColor: isSwiss ? "#d63638" : "#dc2626"
+                        upColor: isSwiss ? "#0b875b" : "#059669",
+                        downColor: isSwiss ? "#d43538" : "#dc2626",
+                        borderUpColor: isSwiss ? "#0b875b" : "#059669",
+                        borderDownColor: isSwiss ? "#d43538" : "#dc2626",
+                        wickUpColor: isSwiss ? "#0b875b" : "#059669",
+                        wickDownColor: isSwiss ? "#d43538" : "#dc2626"
                     });
 
             if (isDark) {
                 return {
                     isDark: true,
                     useMono,
-                    bg: isSwiss ? "#13161b" : "#0d1017",
-                    text: isSwiss ? "#919ba8" : "#848e9c",
-                    border: isSwiss ? "#232933" : "#1e2536",
-                    gridColor: isSwiss ? "rgba(35, 41, 51, 0.85)" : "rgba(42, 50, 68, 0.45)",
+                    bg: isSwiss ? "#0b0d10" : "#0d1017",
+                    text: isSwiss ? "#8a94a6" : "#848e9c",
+                    border: isSwiss ? "#1e232c" : "#1e2536",
+                    gridColor: isSwiss ? "rgba(34, 40, 50, 0.75)" : "rgba(42, 50, 68, 0.45)",
                     crosshairColor: "rgba(154, 160, 166, 0.45)",
                     ...candleColors,
-                    ema10: isSwiss ? "#e5a03b" : "#facc15",
-                    ema15: isSwiss ? "#60a5fa" : "#8ab4f8",
-                    ma50: isSwiss ? "#f05252" : "#ef4444",
-                    volUp: "rgba(52, 211, 153, 0.30)",
-                    volDown: "rgba(242, 139, 130, 0.30)",
-                    smcSupply: "rgba(240, 82, 82, 0.65)",
-                    smcDemand: "rgba(31, 185, 128, 0.65)",
-                    bepColor: "#e5a03b",
-                    slColor: "#f05252",
-                    customLineColor: "#60a5fa"
+                    ema10: isSwiss ? "#e09f3e" : "#facc15",
+                    ema15: isSwiss ? "#5b9cf6" : "#8ab4f8",
+                    ma50: isSwiss ? "#ee4d4d" : "#ef4444",
+                    volUp: isSwiss ? "rgba(22, 185, 122, 0.24)" : "rgba(52, 211, 153, 0.30)",
+                    volDown: isSwiss ? "rgba(238, 77, 77, 0.24)" : "rgba(242, 139, 130, 0.30)",
+                    smcSupply: "rgba(238, 77, 77, 0.62)",
+                    smcDemand: "rgba(22, 185, 122, 0.62)",
+                    bepColor: "#e09f3e",
+                    slColor: "#ee4d4d",
+                    customLineColor: "#5b9cf6"
                 };
             }
             return {
                 isDark: false,
                 useMono,
                 bg: isSwiss ? "#ffffff" : "#FAF7EE",
-                text: isSwiss ? "#555e6b" : "#1E222D",
-                border: isSwiss ? "#e3e7ed" : "#DCD7C9",
-                gridColor: isSwiss ? "rgba(227, 231, 237, 0.85)" : "rgba(30, 34, 45, 0.08)",
+                text: isSwiss ? "#5b6472" : "#1E222D",
+                border: isSwiss ? "#e5e8ee" : "#DCD7C9",
+                gridColor: isSwiss ? "rgba(229, 232, 238, 0.85)" : "rgba(30, 34, 45, 0.08)",
                 crosshairColor: "rgba(17, 19, 21, 0.35)",
                 ...candleColors,
                 ema10: isSwiss ? "#b4690e" : "#D97706",
