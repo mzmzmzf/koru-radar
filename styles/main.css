@@ -2269,3 +2269,264 @@ body.light-theme .fc-chart-banner {
         padding: 3px 7px;
     }
 }
+
+/* ============================================================================
+   ✦ 瑞士精密极简预览模式 (Swiss Precision Minimalist Redesign · 一键无损切换)
+   - 去米黄、去霓虹发光、去毛玻璃噪点、去卡片套娃
+   - 纯净 1px 建筑级分割线 + Inter/Noto Sans SC + tabular-nums + 3级字号层次
+   ============================================================================ */
+body.swiss-minimal-mode {
+    --bg-main: #0d0f12;
+    --bg-card: #13161b;
+    --bg-subtle: #1a1f26;
+    --glass-bg: #13161b;
+    --glass-bg-elevated: #161a20;
+    --glass-border: #232933;
+    --glass-shadow: none;
+    --border-color: #232933;
+    --text-main: #f1f4f8;
+    --text-muted: #919ba8;
+    --neon-emerald: #1fb980;
+    --neon-red: #f05252;
+    --neon-amber: #e5a03b;
+    --neon-cyan: #60a5fa;
+    font-family: "Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    background: var(--bg-main) !important;
+    background-image: none !important;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+}
+
+body.swiss-minimal-mode.light-theme {
+    --bg-main: #f8f9fa;
+    --bg-card: #ffffff;
+    --bg-subtle: #f1f3f5;
+    --glass-bg: #ffffff;
+    --glass-bg-elevated: #ffffff;
+    --glass-border: #e3e7ed;
+    --glass-shadow: none;
+    --border-color: #e3e7ed;
+    --text-main: #111315;
+    --text-muted: #555e6b;
+    --neon-emerald: #0c8a5e;
+    --neon-red: #d63638;
+    --neon-amber: #b4690e;
+    --neon-cyan: #2563eb;
+    background: var(--bg-main) !important;
+    background-image: none !important;
+}
+
+/* 1. 顶栏与导航：单行建筑感下划线标签，去胶囊与发光 */
+body.swiss-minimal-mode .header-bar {
+    background: var(--bg-card) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-bottom: 1px solid var(--border-color) !important;
+    box-shadow: none !important;
+    padding: 8px 18px;
+}
+
+body.swiss-minimal-mode .logo-icon {
+    border-radius: 3px;
+    background: var(--text-main) !important;
+    color: var(--bg-card) !important;
+    box-shadow: none !important;
+    font-weight: 700;
+}
+
+body.swiss-minimal-mode .header-logo span {
+    letter-spacing: -0.03em;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+body.swiss-minimal-mode .terminal-tabs {
+    background: var(--bg-card) !important;
+    border-bottom: 1px solid var(--border-color) !important;
+    border-radius: 0 !important;
+    padding: 0 18px !important;
+    margin: 0 !important;
+    gap: 20px !important;
+    box-shadow: none !important;
+    max-width: none !important;
+}
+
+body.swiss-minimal-mode .tab-btn {
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 2px solid transparent !important;
+    border-radius: 0 !important;
+    padding: 10px 2px !important;
+    font-size: 14px !important;
+    font-weight: 500 !important;
+    color: var(--text-muted) !important;
+    box-shadow: none !important;
+    transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+body.swiss-minimal-mode .tab-btn.active {
+    color: var(--text-main) !important;
+    font-weight: 600 !important;
+    border-bottom-color: var(--text-main) !important;
+}
+
+/* 2. 去毛玻璃、去圆角厚重阴影、纯 1px 分割线 */
+body.swiss-minimal-mode .card,
+body.swiss-minimal-mode .om-popover-bar,
+body.swiss-minimal-mode .chart-watchlist-sidebar,
+body.swiss-minimal-mode .chart-quick-dock,
+body.swiss-minimal-mode .kpi-mini-box,
+body.swiss-minimal-mode .ws-sniper-box,
+body.swiss-minimal-mode .ws-gear-pill,
+body.swiss-minimal-mode .ws-plan-strip,
+body.swiss-minimal-mode .fc-advice-bar {
+    background: var(--bg-card) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    border-radius: 4px !important;
+    border: 1px solid var(--border-color) !important;
+}
+
+body.swiss-minimal-mode #tvChartCard {
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+body.swiss-minimal-mode .om-chart-topbar {
+    background: var(--bg-card) !important;
+    border-bottom: 1px solid var(--border-color) !important;
+    padding: 10px 18px !important;
+}
+
+body.swiss-minimal-mode .om-sym-title,
+body.swiss-minimal-mode .om-live-price {
+    font-size: 21px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.03em !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+/* 3. 分段式周期条与极简图标按钮（去圆形气泡） */
+body.swiss-minimal-mode .om-top-tf-strip {
+    background: var(--bg-subtle) !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: 6px !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: 2px 4px !important;
+}
+
+body.swiss-minimal-mode .om-top-tf-strip .om-tf-pill {
+    border-radius: 4px !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    padding: 3px 9px !important;
+    transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+body.swiss-minimal-mode .om-top-tf-strip .om-tf-pill.active {
+    background: var(--bg-card) !important;
+    color: var(--text-main) !important;
+    font-weight: 600 !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06) !important;
+}
+
+body.swiss-minimal-mode .om-circle-btn {
+    border-radius: 6px !important;
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    color: var(--text-muted) !important;
+    transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+body.swiss-minimal-mode .om-circle-btn:hover,
+body.swiss-minimal-mode .om-circle-btn.active {
+    background: var(--bg-subtle) !important;
+    border-color: var(--border-color) !important;
+    color: var(--text-main) !important;
+}
+
+body.swiss-minimal-mode .btn-sm,
+body.swiss-minimal-mode .badge,
+body.swiss-minimal-mode .om-cb-pill,
+body.swiss-minimal-mode .cb-beacon-btn {
+    border-radius: 5px !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    font-size: 13px !important;
+}
+
+body.swiss-minimal-mode .btn-sm.active,
+body.swiss-minimal-mode #btnSwissMinimalToggle.active {
+    background: var(--text-main) !important;
+    color: var(--bg-card) !important;
+    border-color: var(--text-main) !important;
+}
+
+/* 4. 右侧自选栏与盘前宏观：精密 1px 表格网格 */
+body.swiss-minimal-mode .chart-watchlist-sidebar {
+    border: none !important;
+    border-left: 1px solid var(--border-color) !important;
+    border-radius: 0 !important;
+    background: var(--bg-main) !important;
+}
+
+body.swiss-minimal-mode .wl-sb-row {
+    border-radius: 0 !important;
+    border-bottom: 1px solid var(--border-color) !important;
+    padding: 9px 12px !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+body.swiss-minimal-mode .wl-sb-row.active {
+    background: var(--bg-card) !important;
+    box-shadow: inset 2px 0 0 var(--text-main) !important;
+}
+
+body.swiss-minimal-mode .macro-kpi-grid,
+body.swiss-minimal-mode .fc-radar-grid {
+    gap: 0 !important;
+    border-top: 1px solid var(--border-color) !important;
+    border-left: 1px solid var(--border-color) !important;
+}
+
+body.swiss-minimal-mode .macro-kpi-grid > *,
+body.swiss-minimal-mode .fc-radar-grid > * {
+    border: none !important;
+    border-right: 1px solid var(--border-color) !important;
+    border-bottom: 1px solid var(--border-color) !important;
+    border-radius: 0 !important;
+    padding: 14px 16px !important;
+}
+
+body.swiss-minimal-mode .kpi-mini-label {
+    font-size: 13px !important;
+    color: var(--text-muted) !important;
+}
+
+body.swiss-minimal-mode .kpi-mini-val {
+    font-size: 20px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.02em !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+body.swiss-minimal-mode .kpi-mini-sub {
+    font-size: 13px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.swiss-minimal-mode *,
+    body.swiss-minimal-mode *::before,
+    body.swiss-minimal-mode *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
+}
