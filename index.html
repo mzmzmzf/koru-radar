@@ -195,6 +195,22 @@
                     </div>
                 </div>
 
+                <!-- 顶部周期选择条（已上移至顶栏，彻底释放底部 K 线视野） -->
+                <div class="om-top-tf-strip" id="omBottomTfStrip">
+                    <div class="om-tf-list">
+                        <button type="button" class="om-tf-pill tv-tf-btn" data-tf="1" onclick="switchTvInterval('1', this)">1m</button>
+                        <button type="button" class="om-tf-pill tv-tf-btn" data-tf="5" onclick="switchTvInterval('5', this)">5m</button>
+                        <button type="button" class="om-tf-pill tv-tf-btn" data-tf="15" onclick="switchTvInterval('15', this)">15m</button>
+                        <button type="button" class="om-tf-pill tv-tf-btn active" data-tf="60" onclick="switchTvInterval('60', this)">1h</button>
+                        <button type="button" class="om-tf-pill tv-tf-btn" data-tf="240" onclick="switchTvInterval('240', this)">4h</button>
+                        <button type="button" class="om-tf-pill tv-tf-btn" data-tf="D" onclick="switchTvInterval('D', this)">1d</button>
+                        <button type="button" class="om-tf-pill tv-tf-btn" data-tf="3D" onclick="switchTvInterval('3D', this)">3d</button>
+                        <button type="button" class="om-tf-pill tv-tf-btn" data-tf="W" onclick="switchTvInterval('W', this)">1w</button>
+                        <button type="button" class="om-tf-pill tv-tf-btn" data-tf="M" onclick="switchTvInterval('M', this)">1M</button>
+                    </div>
+                    <button type="button" class="btn-sm active" id="btnTvLogBottom" onclick="toggleTvLog()" style="padding:2px 6px; font-size:10px; flex-shrink:0;" title="切换对数坐标 (LOG)">L</button>
+                </div>
+
                 <!-- 右上角苹果玻璃圆形按钮：画图 | 书签(自选) | 四宫格(指标) | 自选侧栏 | 快捷作战侧栏 | 纪律复盘 | 全屏 -->
                 <div class="om-circle-actions">
                     <button type="button" class="om-circle-btn" id="btnOmCircleDraw" onclick="toggleDrawToolsDirect()" title="快捷调出/收起画图工具栏">
@@ -713,23 +729,7 @@
             </aside>
             </div>
 
-            <!-- 4. 底部周期选择条 -->
-            <div class="om-bottom-tf-strip" id="omBottomTfStrip">
-                <div class="om-tf-list">
-                    <button type="button" class="om-tf-pill tv-tf-btn" data-tf="1" onclick="switchTvInterval('1', this)">1m</button>
-                    <button type="button" class="om-tf-pill tv-tf-btn" data-tf="5" onclick="switchTvInterval('5', this)">5m</button>
-                    <button type="button" class="om-tf-pill tv-tf-btn" data-tf="15" onclick="switchTvInterval('15', this)">15m</button>
-                    <button type="button" class="om-tf-pill tv-tf-btn active" data-tf="60" onclick="switchTvInterval('60', this)">1h</button>
-                    <button type="button" class="om-tf-pill tv-tf-btn" data-tf="240" onclick="switchTvInterval('240', this)">4h</button>
-                    <button type="button" class="om-tf-pill tv-tf-btn" data-tf="D" onclick="switchTvInterval('D', this)">1d</button>
-                    <button type="button" class="om-tf-pill tv-tf-btn" data-tf="3D" onclick="switchTvInterval('3D', this)">3d</button>
-                    <button type="button" class="om-tf-pill tv-tf-btn" data-tf="W" onclick="switchTvInterval('W', this)">1w</button>
-                    <button type="button" class="om-tf-pill tv-tf-btn" data-tf="M" onclick="switchTvInterval('M', this)">1M</button>
-                </div>
-                <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
-                    <button type="button" class="btn-sm active" id="btnTvLogBottom" onclick="toggleTvLog()" style="padding:2px 6px; font-size:10px;">L</button>
-                </div>
-            </div>
+
 
         </div>
     </main>
