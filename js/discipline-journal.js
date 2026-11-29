@@ -338,9 +338,11 @@
         const bd = document.getElementById("djBackdrop");
         const drawer = document.getElementById("djDrawer");
         const tab = document.getElementById("djEdgeTab");
+        const circleBtn = document.getElementById("btnOmCircleDiscipline");
         if (bd) bd.classList.toggle("open", isDrawerOpen);
         if (drawer) drawer.classList.toggle("open", isDrawerOpen);
         if (tab) tab.classList.toggle("drawer-open", isDrawerOpen);
+        if (circleBtn) circleBtn.classList.toggle("active", isDrawerOpen);
     }
 
     // ---- 对外全局交互接口 ----

@@ -178,10 +178,6 @@
                             <span id="omHeaderCbNum">0/4</span>
                             <span style="opacity:0.7;">⌄</span>
                         </button>
-                        <button type="button" class="om-cb-pill om-draw-shortcut-pill" id="btnTopLeftDraw" onclick="toggleDrawToolsDirect()" title="快捷调出/收起画图工具栏">
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/></svg>
-                            <span>画图</span>
-                        </button>
                     </div>
                     <div class="om-ticker-row2">
                         <span id="omHeader24hRange">24h 高:-- 低:--</span>
@@ -199,8 +195,11 @@
                     </div>
                 </div>
 
-                <!-- 右上角苹果玻璃圆形按钮：书签(自选) | 四宫格(引擎/副图指标) | 快捷作战侧栏 | 全屏沉浸 -->
+                <!-- 右上角苹果玻璃圆形按钮：画图 | 书签(自选) | 四宫格(指标) | 自选侧栏 | 快捷作战侧栏 | 纪律复盘 | 全屏 -->
                 <div class="om-circle-actions">
+                    <button type="button" class="om-circle-btn" id="btnOmCircleDraw" onclick="toggleDrawToolsDirect()" title="快捷调出/收起画图工具栏">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M18.37 2.63 14 7l-1.59-1.59a2 2 0 0 0-2.82 0L8 7l9 9 1.59-1.59a2 2 0 0 0 0-2.82L17 10l4.37-4.37a2.12 2.12 0 1 0-3-3Z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/></svg>
+                    </button>
                     <button type="button" class="om-circle-btn" id="btnOmCircleWatchlist" onclick="toggleOmDrawer('watchlist')" title="自选品种列表与搜索添加">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
                     </button>
@@ -212,6 +211,9 @@
                     </button>
                     <button type="button" class="om-circle-btn" id="btnChartQuickDock" onclick="toggleChartQuickDock()" title="展开/收起右侧快捷作战侧栏（边看图边算 5:3:2 滚仓与看磁铁）">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+                    </button>
+                    <button type="button" class="om-circle-btn" id="btnOmCircleDiscipline" onclick="if(typeof toggleDisciplineDrawer==='function') toggleDisciplineDrawer();" title="展开/收起战备纪律与复盘抽屉 (快捷键: Alt+R)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
                     </button>
                     <button type="button" class="om-circle-btn" id="btnTvFullscreen" onclick="toggleTvFullscreen()" title="全屏 / 退出全屏沉浸看图">
                         <svg id="iconTvFsEnter" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
@@ -423,6 +425,10 @@
                         <div class="lw-hud-overlay" id="lwHudOverlay">
                             <div id="lwOhlcLine" style="font-weight:700; font-size:10.5px;">KORUUSDT.P · 1H · 正在同步 K 线...</div>
                             <div id="lwSmcLine" style="color:var(--text-muted); font-size:10px;">SMC结构: 扫描中</div>
+                        </div>
+                        <div id="flashCrashChartBanner" class="fc-chart-banner" style="display:none;">
+                            <span id="flashCrashChartText" onclick="switchMainTab('macro')" title="点击前往盘前宏观查看闪崩脆弱度与接飞刀雷达 4 维明细" style="cursor:pointer;"></span>
+                            <button type="button" class="fc-chart-close" onclick="if(typeof dismissFlashCrashChartBanner==='function') dismissFlashCrashChartBanner();" title="暂时收起此警示条">✕</button>
                         </div>
                         <div id="lwChartContainer" style="width:100%; height:100%;"></div>
                         <canvas id="lwDrawOverlay" style="position:absolute; inset:0; width:100%; height:100%; z-index:6; pointer-events:none;"></canvas>
@@ -708,6 +714,18 @@
                 </div>
             </div>
             <div id="macroKpiGrid" class="macro-kpi-grid"></div>
+        </div>
+
+        <div class="card" id="flashCrashRadarCard" style="border-top: 3px solid var(--neon-amber);">
+            <div class="card-title" style="flex-wrap:wrap; gap:8px;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span>⚡ 闪崩脆弱度 &amp; 接飞刀识别雷达</span>
+                    <span class="badge" id="flashCrashVerdictBadge" style="color:var(--neon-emerald); border-color:var(--neon-emerald);">正在扫描四维微观结构...</span>
+                </div>
+                <span style="font-size:11px; color:var(--text-muted);">薄盘期权窗 · 干柴拥挤度 · 现货承接 · 价跌仓增/EQL</span>
+            </div>
+            <div id="flashCrashGrid" class="fc-radar-grid"></div>
+            <div id="flashCrashAdviceBar" class="fc-advice-bar">正在汇总多维微观风险信号...</div>
         </div>
 
         <div class="card">
@@ -8841,8 +8859,8 @@ export default {
             const nextState = !(isDrawingToolbarOpen || isFloatingDrawDockOpen);
             toggleFloatingDrawDock(nextState);
             toggleDrawingToolbar(nextState);
-            const topBtn = document.getElementById("btnTopLeftDraw");
-            if (topBtn) topBtn.classList.toggle("active", nextState);
+            const drawCircleBtn = document.getElementById("btnOmCircleDraw");
+            if (drawCircleBtn) drawCircleBtn.classList.toggle("active", nextState);
         }
 
         function applyTvFullscreenUIState(active) {
@@ -10696,6 +10714,7 @@ export default {
                     verdict.style.borderColor = "#10b981";
                 }
             }
+            if (typeof renderFlashCrashAndKnifeRadar === "function") renderFlashCrashAndKnifeRadar();
         }
 
         // 6. BTC 战术阶梯开单与全自动追踪
