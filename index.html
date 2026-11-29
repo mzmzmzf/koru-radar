@@ -209,6 +209,7 @@
                         <button type="button" class="om-tf-pill tv-tf-btn" data-tf="M" onclick="switchTvInterval('M', this)">1M</button>
                     </div>
                     <button type="button" class="btn-sm active" id="btnTvLogBottom" onclick="toggleTvLog()" style="padding:2px 6px; font-size:10px; flex-shrink:0;" title="切换对数坐标 (LOG)">L</button>
+                    <button type="button" class="btn-sm" id="btnTvResetView" onclick="resetChartViewport()" style="padding:2px 6px; font-size:11px; flex-shrink:0;" title="一键复位 K 线缩放与价格轴回到最新位置">↺</button>
                 </div>
 
                 <!-- 右上角苹果玻璃圆形按钮：画图 | 书签(自选) | 四宫格(指标) | 自选侧栏 | 快捷作战侧栏 | 纪律复盘 | 全屏 -->
@@ -8069,6 +8070,32 @@ export default {
                 renderTradingViewChart();
             }
             showToast(isChartLogScale ? "已开启对数坐标 (Log Scale)" : "已切换为常规线性坐标 (Linear)");
+        }
+
+        function resetChartViewport() {
+            if (chartEngineMode !== "STRAT" || !lwChart) {
+                if (chartEngineMode === "TV") renderTradingViewChart();
+                return;
+            }
+            const totalBars = Array.isArray(lwLastDataCache) ? lwLastDataCache.length : 0;
+            lwChart.priceScale("right").applyOptions({ autoScale: true });
+            if (totalBars > 0) {
+                const visibleSpan = Math.min(totalBars, 210);
+                const rightPad = Math.max(16, Math.round(visibleSpan * 0.14));
+                const resetRange = {
+                    from: Math.max(-3, totalBars - visibleSpan),
+                    to: (totalBars - 1) + rightPad
+                };
+                lwChart.timeScale().setVisibleLogicalRange(resetRange);
+                if (lwCvdChart) lwCvdChart.timeScale().setVisibleLogicalRange(resetRange);
+                if (lwNetposChart) lwNetposChart.timeScale().setVisibleLogicalRange(resetRange);
+                if (lwMacdChart) lwMacdChart.timeScale().setVisibleLogicalRange(resetRange);
+                if (lwObvCvdChart) lwObvCvdChart.timeScale().setVisibleLogicalRange(resetRange);
+            } else {
+                lwChart.timeScale().fitContent();
+            }
+            renderDrawOverlay();
+            showToast("↺ 已复位图表视角与价格轴");
         }
 
         function toggleSmcBlocks() {
