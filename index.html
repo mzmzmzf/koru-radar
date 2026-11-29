@@ -10,7 +10,10 @@
     <meta name="theme-color" content="#131314">
     <link rel="manifest" href="./manifest.json">
     <title>跨市场量化作战终端 · 双轨沙盒旗舰版</title>
-    <link rel="stylesheet" href="./styles/main.css?v=20261129-tabs">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./styles/main.css?v=20261129-swiss3">
 </head>
 <body>
 
@@ -19,6 +22,13 @@
             <div class="logo-icon">Q</div>
             <span>QUANT TERMINAL</span>
         </div>
+        <nav class="terminal-tabs" aria-label="主功能模块切换">
+            <button class="tab-btn active" id="btnTabChart" onclick="switchMainTab('chart')">📈 极简看盘</button>
+            <button class="tab-btn" id="btnTabMacro" onclick="switchMainTab('macro')">🧭 盘前宏观</button>
+            <button class="tab-btn" id="btnTabPyramid" onclick="switchMainTab('pyramid')">🚀 滚仓沙盒</button>
+            <button class="tab-btn" id="btnTabKoru" onclick="switchMainTab('koru')">🛰️ KORU 雷达</button>
+            <button class="tab-btn" id="btnTabBtc" onclick="switchMainTab('btc')">⚡ BTC 开单</button>
+        </nav>
         <div class="header-status">
             <button type="button" class="cb-beacon-btn" id="btnCbCryptoBeacon" onclick="openCircuitBreakerMarket('CRYPTO')" title="🪙 加密货币市场（OKX 永续）独立四红线状态灯：监控①日元套息抽血 ②BTC 1D/3D大周期 ③OKX Long% 63%/费率/CVD ④防FOMO/美联储事件锁">
                 <span class="cb-dots-strip" id="cbCryptoDots">
@@ -33,6 +43,7 @@
                 <span id="cbUsLabel">🇺🇸 美股 0/4</span>
             </button>
             <button type="button" class="badge" id="btnMacroClockBadge" onclick="toggleMacroCalendarDrawer()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main);" title="关键时间节点倒计时与宏观核弹日历（资金费率、美股开盘、期权交割、FOMC/CPI/非农）">⏱️ 关键节点</button>
+            <button type="button" class="badge" id="btnSwissMinimalToggle" onclick="toggleSwissMinimalMode()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main); font-weight:600;" title="一键切换瑞士极简设计预览（随时可切回原版，保留全部实盘与指标功能）">✦ 极简预览</button>
             <button type="button" class="badge" id="btnSystemSettingsToggle" onclick="toggleSystemSettingsDrawer()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main); font-weight:700;" title="展开系统设置：浅色/深色主题、多端云同步、中继路由、整页全屏与连接延迟">⚙️ 系统</button>
         </div>
     </header>
@@ -153,13 +164,6 @@
         </div>
     </div>
 
-    <nav class="terminal-tabs">
-        <button class="tab-btn active" id="btnTabChart" onclick="switchMainTab('chart')">📈 极简看盘</button>
-        <button class="tab-btn" id="btnTabMacro" onclick="switchMainTab('macro')">🧭 盘前宏观</button>
-        <button class="tab-btn" id="btnTabPyramid" onclick="switchMainTab('pyramid')">🚀 滚仓沙盒</button>
-        <button class="tab-btn" id="btnTabKoru" onclick="switchMainTab('koru')">🛰️ KORU 雷达</button>
-        <button class="tab-btn" id="btnTabBtc" onclick="switchMainTab('btc')">⚡ BTC 开单</button>
-    </nav>
 
     <!-- ========================================================================= -->
     <!-- 模块 0：独立全屏化极简看盘终端 (仿 OpenMarket 极简看图视觉风格)              -->
@@ -3555,87 +3559,126 @@ export default {
             return tvTheme === "light"; // auto 模式下：浅色象牙白默认威科夫黑白空心K线，暗夜模式默认红绿K线
         }
 
+        let isSwissMinimalMode = localStorage.getItem("quant_swiss_minimal_mode") === "true";
+
+        function applySwissMinimalModeUI() {
+            document.body.classList.toggle("swiss-minimal-mode", isSwissMinimalMode);
+            const btn = document.getElementById("btnSwissMinimalToggle");
+            if (btn) {
+                btn.classList.toggle("active", isSwissMinimalMode);
+                btn.textContent = isSwissMinimalMode ? "✦ 退出极简" : "✦ 极简预览";
+            }
+        }
+
+        function repaintAllChartsForCurrentTheme() {
+            if (chartEngineMode === "STRAT") {
+                const lockedRange = (typeof lwChart !== "undefined" && lwChart) ? lwChart.timeScale().getVisibleLogicalRange() : null;
+                if (typeof destroySubChartInstances === "function") destroySubChartInstances();
+                if (typeof initLightweightChart === "function") initLightweightChart();
+                if (typeof fetchAndRenderStrategyChart === "function") fetchAndRenderStrategyChart(Boolean(lockedRange));
+            } else if (typeof renderTradingViewChart === "function") {
+                renderTradingViewChart();
+            }
+            requestAnimationFrame(() => {
+                window.dispatchEvent(new Event("resize"));
+                if (typeof resizeAndRenderDrawOverlay === "function") resizeAndRenderDrawOverlay();
+            });
+        }
+
+        function toggleSwissMinimalMode(forceState) {
+            isSwissMinimalMode = typeof forceState === "boolean" ? forceState : !isSwissMinimalMode;
+            try { localStorage.setItem("quant_swiss_minimal_mode", isSwissMinimalMode ? "true" : "false"); } catch (e) {}
+            applySwissMinimalModeUI();
+            repaintAllChartsForCurrentTheme();
+            if (typeof showToast === "function") {
+                showToast(isSwissMinimalMode ? "✦ 已切换至瑞士极简预览（画布/导航/配色全面重绘，再点可切回原版）" : "已恢复原版终端界面");
+            }
+        }
+
+        document.addEventListener("DOMContentLoaded", () => applySwissMinimalModeUI());
+
         function getChartPalette() {
             const isDark = tvTheme === "dark";
             const useMono = isEffectiveMonoCandles();
+            const isSwiss = Boolean(isSwissMinimalMode);
 
             const candleColors = useMono
                 ? (isDark
                     ? {
-                        upColor: "#131314",
-                        downColor: "#e3e3e3",
-                        borderUpColor: "#e3e3e3",
-                        borderDownColor: "#e3e3e3",
-                        wickUpColor: "#e3e3e3",
-                        wickDownColor: "#e3e3e3"
+                        upColor: isSwiss ? "#0b0d10" : "#131314",
+                        downColor: "#e8ecf2",
+                        borderUpColor: "#e8ecf2",
+                        borderDownColor: "#e8ecf2",
+                        wickUpColor: "#e8ecf2",
+                        wickDownColor: "#e8ecf2"
                     }
                     : {
-                        upColor: "#FAF7EE",
-                        downColor: "#111111",
-                        borderUpColor: "#111111",
-                        borderDownColor: "#111111",
-                        wickUpColor: "#111111",
-                        wickDownColor: "#111111"
+                        upColor: isSwiss ? "#ffffff" : "#FAF7EE",
+                        downColor: "#111315",
+                        borderUpColor: "#111315",
+                        borderDownColor: "#111315",
+                        wickUpColor: "#111315",
+                        wickDownColor: "#111315"
                     })
                 : (isDark
                     ? {
-                        upColor: "#10b981",
-                        downColor: "#ef4444",
-                        borderUpColor: "#10b981",
-                        borderDownColor: "#ef4444",
-                        wickUpColor: "#10b981",
-                        wickDownColor: "#ef4444"
+                        upColor: isSwiss ? "#16b97a" : "#10b981",
+                        downColor: isSwiss ? "#ee4d4d" : "#ef4444",
+                        borderUpColor: isSwiss ? "#16b97a" : "#10b981",
+                        borderDownColor: isSwiss ? "#ee4d4d" : "#ef4444",
+                        wickUpColor: isSwiss ? "#16b97a" : "#10b981",
+                        wickDownColor: isSwiss ? "#ee4d4d" : "#ef4444"
                     }
                     : {
-                        upColor: "#059669",
-                        downColor: "#dc2626",
-                        borderUpColor: "#059669",
-                        borderDownColor: "#dc2626",
-                        wickUpColor: "#059669",
-                        wickDownColor: "#dc2626"
+                        upColor: isSwiss ? "#0b875b" : "#059669",
+                        downColor: isSwiss ? "#d43538" : "#dc2626",
+                        borderUpColor: isSwiss ? "#0b875b" : "#059669",
+                        borderDownColor: isSwiss ? "#d43538" : "#dc2626",
+                        wickUpColor: isSwiss ? "#0b875b" : "#059669",
+                        wickDownColor: isSwiss ? "#d43538" : "#dc2626"
                     });
 
             if (isDark) {
                 return {
                     isDark: true,
                     useMono,
-                    bg: "#0d1017",
-                    text: "#848e9c",
-                    border: "#1e2536",
-                    gridColor: "rgba(42, 50, 68, 0.45)",
+                    bg: isSwiss ? "#0b0d10" : "#0d1017",
+                    text: isSwiss ? "#8a94a6" : "#848e9c",
+                    border: isSwiss ? "#1e232c" : "#1e2536",
+                    gridColor: isSwiss ? "rgba(34, 40, 50, 0.75)" : "rgba(42, 50, 68, 0.45)",
                     crosshairColor: "rgba(154, 160, 166, 0.45)",
                     ...candleColors,
-                    ema10: "#facc15",
-                    ema15: "#8ab4f8",
-                    ma50: "#ef4444",
-                    volUp: "rgba(52, 211, 153, 0.32)",
-                    volDown: "rgba(242, 139, 130, 0.32)",
-                    smcSupply: "rgba(242, 139, 130, 0.68)",
-                    smcDemand: "rgba(52, 211, 153, 0.68)",
-                    bepColor: "#fbbf24",
-                    slColor: "#f28b82",
-                    customLineColor: "#8ab4f8"
+                    ema10: isSwiss ? "#e09f3e" : "#facc15",
+                    ema15: isSwiss ? "#5b9cf6" : "#8ab4f8",
+                    ma50: isSwiss ? "#ee4d4d" : "#ef4444",
+                    volUp: isSwiss ? "rgba(22, 185, 122, 0.24)" : "rgba(52, 211, 153, 0.30)",
+                    volDown: isSwiss ? "rgba(238, 77, 77, 0.24)" : "rgba(242, 139, 130, 0.30)",
+                    smcSupply: "rgba(238, 77, 77, 0.62)",
+                    smcDemand: "rgba(22, 185, 122, 0.62)",
+                    bepColor: "#e09f3e",
+                    slColor: "#ee4d4d",
+                    customLineColor: "#5b9cf6"
                 };
             }
             return {
                 isDark: false,
                 useMono,
-                bg: "#FAF7EE",
-                text: "#1E222D",
-                border: "#DCD7C9",
-                gridColor: "rgba(30, 34, 45, 0.08)",
-                crosshairColor: "rgba(30, 34, 45, 0.35)",
+                bg: isSwiss ? "#ffffff" : "#FAF7EE",
+                text: isSwiss ? "#5b6472" : "#1E222D",
+                border: isSwiss ? "#e5e8ee" : "#DCD7C9",
+                gridColor: isSwiss ? "rgba(229, 232, 238, 0.85)" : "rgba(30, 34, 45, 0.08)",
+                crosshairColor: "rgba(17, 19, 21, 0.35)",
                 ...candleColors,
-                ema10: "#D97706",
+                ema10: isSwiss ? "#b4690e" : "#D97706",
                 ema15: "#2563EB",
-                ma50: "#DC2626",
-                volUp: "rgba(16, 185, 129, 0.32)",
-                volDown: "rgba(220, 38, 38, 0.32)",
-                smcSupply: "rgba(220, 38, 38, 0.72)",
-                smcDemand: "rgba(5, 150, 105, 0.72)",
-                bepColor: "#D97706",
-                slColor: "#E11D48",
-                customLineColor: "#0284c7"
+                ma50: isSwiss ? "#d63638" : "#DC2626",
+                volUp: "rgba(12, 138, 94, 0.28)",
+                volDown: "rgba(214, 54, 56, 0.28)",
+                smcSupply: "rgba(214, 54, 56, 0.68)",
+                smcDemand: "rgba(12, 138, 94, 0.68)",
+                bepColor: "#b4690e",
+                slColor: "#d63638",
+                customLineColor: "#2563eb"
             };
         }
 

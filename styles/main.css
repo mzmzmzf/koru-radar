@@ -73,7 +73,7 @@ body.chart-tab-active {
     border-radius: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
-    min-height: calc(100dvh - 86px);
+    min-height: calc(100dvh - 46px);
     display: flex;
     flex-direction: column;
 }
@@ -262,7 +262,7 @@ body.light-theme .om-draw-shortcut-pill.active {
 #view-chart .tv-chart-shell {
     flex: 1 1 auto !important;
     min-width: 0 !important;
-    height: calc(100dvh - 224px) !important;
+    height: calc(100dvh - 182px) !important;
     min-height: 390px !important;
     border: none !important;
     border-radius: 0 !important;
@@ -281,7 +281,7 @@ body.light-theme .om-draw-shortcut-pill.active {
     -webkit-backdrop-filter: blur(22px) saturate(165%);
     padding: 10px 12px;
     overflow-y: auto;
-    height: calc(100dvh - 224px);
+    height: calc(100dvh - 182px);
     min-height: 390px;
     font-size: 11.5px;
     color: var(--text-main);
@@ -315,7 +315,7 @@ body.light-theme .om-draw-shortcut-pill.active {
     backdrop-filter: blur(22px) saturate(165%);
     -webkit-backdrop-filter: blur(22px) saturate(165%);
     flex-direction: column;
-    height: calc(100dvh - 224px);
+    height: calc(100dvh - 182px);
     min-height: 390px;
     font-size: 11.5px;
     color: var(--text-main);
@@ -608,17 +608,19 @@ body.light-theme .om-draw-shortcut-pill.active {
     backdrop-filter: blur(22px) saturate(180%);
     -webkit-backdrop-filter: blur(22px) saturate(180%);
     border-bottom: 1px solid var(--border-color);
-    padding: 10px 16px;
+    padding: 0 16px;
+    min-height: 44px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 14px;
     position: sticky;
     top: 0;
     z-index: 100;
 }
-.header-logo { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; color: var(--text-main); flex-shrink: 0; }
+.header-logo { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; color: var(--text-main); flex-shrink: 0; padding: 8px 0; }
 .logo-icon { width: 24px; height: 24px; background: linear-gradient(135deg, #10b981, #06b6d4); border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 900; color: #fff; flex-shrink: 0; }
-.header-status { font-size: 12px; display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: none; font-variant-numeric: tabular-nums; justify-content: flex-end; min-width: 0; }
+.header-status { font-size: 12px; display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; white-space: nowrap; overflow-x: auto; scrollbar-width: none; font-variant-numeric: tabular-nums; justify-content: flex-end; min-width: 0; flex-shrink: 0; padding: 6px 0; }
 .badge { padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; border: 1px solid var(--border-color); background: var(--bg-subtle); color: var(--text-muted); }
 .badge.active { color: var(--neon-emerald); border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.12); }
 
@@ -636,21 +638,26 @@ body.light-theme .om-draw-shortcut-pill.active {
 }
 .top-floating-drawer {
     position: fixed;
-    top: 92px;
+    top: 45px;
     left: 0;
     right: 0;
-    max-height: calc(100dvh - 102px);
+    max-height: calc(100dvh - 54px);
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     z-index: 110;
     box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42);
 }
+@media (max-width: 1080px) {
+    .header-bar { flex-wrap: wrap; row-gap: 0; padding: 6px 12px 0 12px; }
+    .header-bar .terminal-tabs { order: 3; flex: 0 0 100%; width: 100%; margin-left: 0; padding: 2px 0 0 0; border-left: none; border-top: 1px solid var(--border-color); gap: 16px; }
+    .top-floating-drawer { top: 84px; max-height: calc(100dvh - 92px); }
+}
 @media (max-width: 640px) {
-    .header-bar { padding: 8px 10px; gap: 6px; }
+    .header-bar { padding: 6px 10px 0 10px; gap: 6px; }
     .header-logo span { display: none; }
-    .top-floating-drawer { top: 86px; max-height: calc(100dvh - 96px); }
-    .terminal-tabs { padding: 5px 6px; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-    .tab-btn { font-size: 11px; padding: 6px 4px; gap: 2px; white-space: nowrap; }
+    .top-floating-drawer { top: 82px; max-height: calc(100dvh - 90px); }
+    .header-bar .terminal-tabs { gap: 10px; }
+    .tab-btn { font-size: 11.5px; padding: 7px 2px; gap: 3px; white-space: nowrap; }
 }
 
 /* 四红线联合熔断状态灯 */
@@ -718,24 +725,24 @@ body.light-theme .om-draw-shortcut-pill.active {
 
 .terminal-tabs {
     display: flex;
-    justify-content: flex-start;
     align-items: center;
-    background: var(--glass-bg-elevated);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    padding: 0 18px;
-    gap: 24px;
-    border-bottom: 1px solid var(--border-color);
-    position: sticky;
-    top: 44px;
-    z-index: 95;
+    justify-content: flex-start;
+    flex: 1 1 auto;
+    min-width: 0;
+    background: transparent;
+    padding: 0 0 0 14px;
+    margin-left: 2px;
+    gap: 18px;
+    border-left: 1px solid var(--border-color);
+    border-bottom: none;
+    position: static;
     overflow-x: auto;
     scrollbar-width: none;
 }
 .terminal-tabs::-webkit-scrollbar { display: none; }
 .tab-btn {
     flex: 0 0 auto;
-    padding: 9px 2px;
+    padding: 12px 2px 10px 2px;
     border: none;
     border-bottom: 2px solid transparent;
     border-radius: 0;
@@ -2278,5 +2285,475 @@ body.light-theme .fc-chart-banner {
     .om-top-tf-strip .om-tf-pill {
         font-size: 11.5px;
         padding: 3px 7px;
+    }
+}
+
+/* ============================================================================
+   ✦ 瑞士精密极简预览模式 v2 (Swiss Precision Minimalist · 一键无损切换)
+   - 彻底修复 --bg-base 与 #view-chart.light-theme 优先级冲突
+   - 架构级重排：左对齐无框下划线导航 + 单行极简行情顶栏 (+48px K线净视野)
+   - 纯白/纯曜石画布 + 冷灰功能侧栏 + 1px 精密网格 + 单色主行动按钮
+   ============================================================================ */
+body.swiss-minimal-mode,
+body.swiss-minimal-mode #view-chart {
+    --bg-base: #0b0d10;
+    --bg-card: #111419;
+    --bg-subtle: #181c23;
+    --glass-bg: #111419;
+    --glass-bg-elevated: #14181f;
+    --glass-border: #222832;
+    --glass-shadow: none;
+    --border-color: #222832;
+    --text-main: #f3f5f8;
+    --text-muted: #8a94a6;
+    --neon-emerald: #16b97a;
+    --neon-red: #ee4d4d;
+    --neon-amber: #e09f3e;
+    --neon-cyan: #5b9cf6;
+    --neon-blue: #5b9cf6;
+    --input-bg: #0b0d10;
+    --input-text: #f3f5f8;
+    --pill-active-bg: #f3f5f8;
+    --pill-active-text: #0b0d10;
+    font-family: "Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    background-color: var(--bg-base) !important;
+    background-image: none !important;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+}
+
+body.swiss-minimal-mode.light-theme,
+body.swiss-minimal-mode.light-theme #view-chart,
+body.swiss-minimal-mode #view-chart.light-theme {
+    --bg-base: #ffffff;
+    --bg-card: #ffffff;
+    --bg-subtle: #f4f6f8;
+    --glass-bg: #ffffff;
+    --glass-bg-elevated: #ffffff;
+    --glass-border: #e5e8ee;
+    --glass-shadow: none;
+    --border-color: #e5e8ee;
+    --text-main: #111315;
+    --text-muted: #5b6472;
+    --neon-emerald: #0b875b;
+    --neon-red: #d43538;
+    --neon-amber: #b4690e;
+    --neon-cyan: #2563eb;
+    --neon-blue: #2563eb;
+    --input-bg: #f8f9fb;
+    --input-text: #111315;
+    --pill-active-bg: #111315;
+    --pill-active-text: #ffffff;
+    background-color: var(--bg-base) !important;
+    background-image: none !important;
+    color: var(--text-main);
+}
+
+body.swiss-minimal-mode * {
+    font-family: "Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+
+/* 1. 超薄单行合并顶栏（Logo + 5大模块标签 + 右侧风控状态条，彻底省出一整行高度） */
+body.swiss-minimal-mode .header-bar {
+    background: var(--bg-card) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-bottom: 1px solid var(--border-color) !important;
+    box-shadow: none !important;
+    padding: 0 20px !important;
+    min-height: 44px;
+}
+
+body.swiss-minimal-mode .logo-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 3px !important;
+    background: var(--text-main) !important;
+    color: var(--bg-card) !important;
+    box-shadow: none !important;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+body.swiss-minimal-mode .header-logo span {
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+    color: var(--text-main);
+}
+
+body.swiss-minimal-mode .cb-beacon-btn {
+    background: transparent !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: 4px !important;
+    color: var(--text-muted) !important;
+    padding: 3px 8px !important;
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    box-shadow: none !important;
+    animation: none !important;
+}
+
+body.swiss-minimal-mode .cb-beacon-btn.state-halt {
+    border-color: var(--neon-red) !important;
+    color: var(--neon-red) !important;
+}
+
+body.swiss-minimal-mode .cb-beacon-btn.state-warn {
+    border-color: var(--neon-amber) !important;
+    color: var(--neon-amber) !important;
+}
+
+body.swiss-minimal-mode .header-bar .terminal-tabs {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-bottom: none !important;
+    border-left: 1px solid var(--border-color) !important;
+    padding: 0 0 0 16px !important;
+    gap: 20px !important;
+    justify-content: flex-start !important;
+}
+
+@media (max-width: 1080px) {
+    body.swiss-minimal-mode .header-bar {
+        padding: 4px 12px 0 12px !important;
+    }
+    body.swiss-minimal-mode .header-bar .terminal-tabs {
+        border-left: none !important;
+        border-top: 1px solid var(--border-color) !important;
+        padding: 0 !important;
+        gap: 14px !important;
+    }
+}
+
+body.swiss-minimal-mode .tab-btn {
+    flex: 0 0 auto !important;
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 2px solid transparent !important;
+    border-radius: 0 !important;
+    padding: 12px 2px 10px 2px !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    color: var(--text-muted) !important;
+    box-shadow: none !important;
+    transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+body.swiss-minimal-mode .tab-btn:hover {
+    color: var(--text-main) !important;
+}
+
+body.swiss-minimal-mode .tab-btn.active {
+    color: var(--text-main) !important;
+    font-weight: 600 !important;
+    border-bottom-color: var(--text-main) !important;
+}
+
+/* 2. 看盘页极简架构：单行顶栏 + 单行行情头，释放最大 K 线净高度 */
+body.swiss-minimal-mode #view-chart #tvChartCard {
+    background: var(--bg-base) !important;
+    border: none !important;
+    border-radius: 0 !important;
+    min-height: calc(100dvh - 45px) !important;
+}
+
+body.swiss-minimal-mode .om-chart-topbar {
+    background: var(--bg-card) !important;
+    border-bottom: 1px solid var(--border-color) !important;
+    padding: 7px 20px !important;
+    gap: 14px !important;
+    align-items: center !important;
+}
+
+/* 隐藏第3、4行冗余芯片与均线条，让顶栏收敛成干净的一条瑞士金融行情带 */
+body.swiss-minimal-mode .om-ticker-row3,
+body.swiss-minimal-mode .om-ma-strip {
+    display: none !important;
+}
+
+body.swiss-minimal-mode .om-ticker-block {
+    flex-direction: row !important;
+    align-items: baseline !important;
+    gap: 14px !important;
+    flex-wrap: wrap;
+}
+
+body.swiss-minimal-mode .om-sym-title,
+body.swiss-minimal-mode .om-live-price {
+    font-size: 21px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.03em !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+body.swiss-minimal-mode .om-live-chg {
+    font-size: 13px !important;
+    font-weight: 600 !important;
+}
+
+body.swiss-minimal-mode .om-ticker-row2 {
+    font-size: 12px !important;
+    color: var(--text-muted) !important;
+    gap: 12px !important;
+}
+
+body.swiss-minimal-mode #view-chart .tv-chart-shell,
+body.swiss-minimal-mode .chart-watchlist-sidebar,
+body.swiss-minimal-mode .chart-quick-dock {
+    height: calc(100dvh - 94px) !important;
+}
+
+body.swiss-minimal-mode .lw-hud-overlay {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 4px 6px !important;
+}
+
+/* 3. 分段周期条 + 极简无边框方形图标按钮 */
+body.swiss-minimal-mode .om-top-tf-strip {
+    background: var(--bg-subtle) !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: 5px !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: 2px 3px !important;
+    gap: 2px !important;
+}
+
+body.swiss-minimal-mode .om-top-tf-strip .om-tf-pill {
+    border-radius: 3px !important;
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    padding: 3px 8px !important;
+    color: var(--text-muted) !important;
+    transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+body.swiss-minimal-mode .om-top-tf-strip .om-tf-pill.active {
+    background: var(--pill-active-bg) !important;
+    color: var(--pill-active-text) !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+body.swiss-minimal-mode .om-circle-actions {
+    gap: 4px !important;
+    padding-left: 10px;
+    border-left: 1px solid var(--border-color);
+}
+
+body.swiss-minimal-mode .om-circle-btn {
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: 5px !important;
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    color: var(--text-muted) !important;
+    transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+body.swiss-minimal-mode .om-circle-btn:hover,
+body.swiss-minimal-mode .om-circle-btn.active {
+    background: var(--bg-subtle) !important;
+    border-color: var(--border-color) !important;
+    color: var(--text-main) !important;
+    transform: none !important;
+}
+
+/* 4. 右侧自选报价栏：冷灰功能轨道 vs 纯白/纯黑画布的清晰层级 */
+body.swiss-minimal-mode .chart-watchlist-sidebar {
+    width: 238px !important;
+    border: none !important;
+    border-left: 1px solid var(--border-color) !important;
+    border-radius: 0 !important;
+    background: var(--bg-subtle) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+body.swiss-minimal-mode .wl-sb-header,
+body.swiss-minimal-mode .wl-sb-filters,
+body.swiss-minimal-mode .wl-sb-cols {
+    background: var(--bg-card) !important;
+    padding-left: 14px !important;
+    padding-right: 14px !important;
+}
+
+body.swiss-minimal-mode .wl-sb-list {
+    padding: 0 !important;
+    gap: 0 !important;
+}
+
+body.swiss-minimal-mode .wl-sb-row {
+    border-radius: 0 !important;
+    border: none !important;
+    border-bottom: 1px solid var(--border-color) !important;
+    padding: 10px 14px !important;
+    background: transparent !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+body.swiss-minimal-mode .wl-sb-row:hover {
+    background: var(--bg-card) !important;
+}
+
+body.swiss-minimal-mode .wl-sb-row.active {
+    background: var(--bg-card) !important;
+    box-shadow: inset 3px 0 0 var(--text-main) !important;
+}
+
+body.swiss-minimal-mode .wl-sb-chg {
+    border-radius: 3px !important;
+    font-weight: 600 !important;
+}
+
+/* 5. 全站去毛玻璃、去厚重阴影、去彩色顶条，纯 1px 建筑级表面 */
+body.swiss-minimal-mode .view-panel {
+    padding: 20px 24px !important;
+}
+
+body.swiss-minimal-mode #view-chart.view-panel {
+    padding: 0 !important;
+}
+
+body.swiss-minimal-mode .card,
+body.swiss-minimal-mode .metric-card,
+body.swiss-minimal-mode .eval-box,
+body.swiss-minimal-mode .hud-ruling-card,
+body.swiss-minimal-mode .tactical-plan-card,
+body.swiss-minimal-mode .action-banner,
+body.swiss-minimal-mode .rules-card,
+body.swiss-minimal-mode .session-clock-strip,
+body.swiss-minimal-mode .om-popover-bar,
+body.swiss-minimal-mode .chart-quick-dock,
+body.swiss-minimal-mode .ws-sniper-box,
+body.swiss-minimal-mode .ws-plan-strip,
+body.swiss-minimal-mode .fc-advice-bar {
+    background: var(--bg-card) !important;
+    background-image: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    border-radius: 4px !important;
+    border: 1px solid var(--border-color) !important;
+}
+
+body.swiss-minimal-mode .card {
+    padding: 18px 20px !important;
+    margin-bottom: 18px !important;
+}
+
+body.swiss-minimal-mode .card-title {
+    font-size: 15px !important;
+    font-weight: 600 !important;
+    color: var(--text-main) !important;
+    padding-bottom: 10px;
+    margin-bottom: 14px !important;
+    border-bottom: 1px solid var(--border-color);
+    letter-spacing: -0.02em;
+}
+
+body.swiss-minimal-mode .btn-sm,
+body.swiss-minimal-mode .badge,
+body.swiss-minimal-mode .om-cb-pill,
+body.swiss-minimal-mode .subtab-btn {
+    border-radius: 4px !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+}
+
+body.swiss-minimal-mode .btn-sm.active,
+body.swiss-minimal-mode .subtab-btn.active,
+body.swiss-minimal-mode #btnSwissMinimalToggle.active {
+    background: var(--pill-active-bg) !important;
+    color: var(--pill-active-text) !important;
+    border-color: var(--pill-active-bg) !important;
+    font-weight: 600 !important;
+}
+
+body.swiss-minimal-mode .btn-action,
+body.swiss-minimal-mode .btn-jump {
+    background: var(--pill-active-bg) !important;
+    background-image: none !important;
+    color: var(--pill-active-text) !important;
+    border: 1px solid var(--pill-active-bg) !important;
+    border-radius: 5px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+body.swiss-minimal-mode .btn-action.short-action {
+    background: var(--neon-red) !important;
+    color: #ffffff !important;
+    border-color: var(--neon-red) !important;
+}
+
+/* 6. 盘前宏观与 KPI：零间隙 1px 瑞士精密表格网格 */
+body.swiss-minimal-mode .macro-kpi-grid,
+body.swiss-minimal-mode .fc-radar-grid,
+body.swiss-minimal-mode .ws-gears-row {
+    gap: 0 !important;
+    border-top: 1px solid var(--border-color) !important;
+    border-left: 1px solid var(--border-color) !important;
+}
+
+body.swiss-minimal-mode .macro-kpi-grid > *,
+body.swiss-minimal-mode .fc-radar-grid > *,
+body.swiss-minimal-mode .ws-gears-row > * {
+    background: var(--bg-card) !important;
+    border: none !important;
+    border-right: 1px solid var(--border-color) !important;
+    border-bottom: 1px solid var(--border-color) !important;
+    border-radius: 0 !important;
+    padding: 14px 16px !important;
+    box-shadow: none !important;
+}
+
+body.swiss-minimal-mode .kpi-mini-label {
+    font-size: 12.5px !important;
+    color: var(--text-muted) !important;
+    font-weight: 500 !important;
+}
+
+body.swiss-minimal-mode .kpi-mini-val {
+    font-size: 20px !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.025em !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+body.swiss-minimal-mode .kpi-mini-sub {
+    font-size: 12.5px !important;
+}
+
+body.swiss-minimal-mode .form-input {
+    background: var(--input-bg) !important;
+    color: var(--input-text) !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: 4px !important;
+    font-variant-numeric: tabular-nums;
+}
+
+body.swiss-minimal-mode .form-input:focus {
+    border-color: var(--text-main) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.swiss-minimal-mode *,
+    body.swiss-minimal-mode *::before,
+    body.swiss-minimal-mode *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
     }
 }
