@@ -2168,3 +2168,63 @@ body.light-theme .fc-chart-banner {
         font-size: 10px;
     }
 }
+
+/* 🎯 周末流动性猎杀 · 4 齿轮狙击参考信号 */
+.ws-sniper-box {
+    margin-top: 10px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: var(--bg-subtle);
+    border: 1px dashed var(--border-color);
+}
+.ws-sniper-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+.ws-gears-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 8px;
+}
+.ws-gear-pill {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    font-size: 11px;
+    color: var(--text-muted);
+}
+.ws-gear-pill.is-pass {
+    border-color: rgba(16, 185, 129, 0.55);
+    background: rgba(16, 185, 129, 0.08);
+    color: var(--text-main);
+}
+.ws-plan-strip {
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: var(--glass-bg);
+    border: 1px solid var(--border-color);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-main);
+}
+.ws-plan-nums {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    font-family: monospace;
+    font-size: 12px;
+}
+@media (max-width: 900px) {
+    .ws-gears-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

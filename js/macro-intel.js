@@ -465,6 +465,185 @@
         }
     };
 
+    // =========================================================================
+    // 🎯 周末流动性猎杀 · 4 齿轮狙击参考信号（顺大势 + Long%>63% + 时窗反抽阻力 + R:R≥2:1）
+    // =========================================================================
+    let weekendSniperPreviewMode = false;
+
+    window.toggleWeekendSniperPreview = function () {
+        weekendSniperPreviewMode = !weekendSniperPreviewMode;
+        const btn = document.getElementById("btnWsPreviewToggle");
+        if (btn) {
+            btn.classList.toggle("active", weekendSniperPreviewMode);
+            btn.textContent = weekendSniperPreviewMode ? "🧪 预演:开" : "🧪 预演模式";
+        }
+        window.renderWeekendSniperSignal();
+    };
+
+    window.evaluateWeekendSniperSignal = function () {
+        const now = new Date();
+        const bj = new Date(now.getTime() + (now.getTimezoneOffset() + 480) * 60000);
+        const dow = bj.getDay(); // 0=周日, 6=周六
+        const hr = bj.getHours();
+        const inWindow = (dow === 6 && hr >= 20) || (dow === 0 && hr <= 17);
+        const activeWindow = inWindow || weekendSniperPreviewMode;
+
+        const candles = (typeof lwLastDataCache !== "undefined" && Array.isArray(lwLastDataCache)) ? lwLastDataCache : [];
+        const smc = (typeof lwLastSmcSnapshot !== "undefined" && lwLastSmcSnapshot) ? lwLastSmcSnapshot : {};
+        const lastBar = candles.length ? candles[candles.length - 1] : null;
+        const livePx = (lastBar && isFinite(lastBar.close))
+            ? Number(lastBar.close)
+            : ((typeof currentBtcLivePrice !== "undefined" && Number(currentBtcLivePrice) > 0) ? Number(currentBtcLivePrice) : 0);
+
+        // 计算简易 ATR14 与均线
+        let atr14 = livePx * 0.008;
+        let ema10 = livePx, ema15 = livePx, ma50 = livePx;
+        if (candles.length >= 20) {
+            const recent14 = candles.slice(-14);
+            let trSum = 0;
+            for (let i = 0; i < recent14.length; i++) {
+                const c = recent14[i];
+                const prevC = i > 0 ? recent14[i - 1].close : c.open;
+                trSum += Math.max(c.high - c.low, Math.abs(c.high - prevC), Math.abs(c.low - prevC));
+            }
+            atr14 = Math.max(livePx * 0.002, trSum / recent14.length);
+            if (isFinite(lastBar?.ema10)) ema10 = Number(lastBar.ema10);
+            if (isFinite(lastBar?.ema15)) ema15 = Number(lastBar.ema15);
+            if (isFinite(lastBar?.ma50)) ma50 = Number(lastBar.ma50);
+        }
+
+        // 齿轮 1：大周期/主图重力偏空（均线空头排列且无现货强正溢价）
+        const s = intelState;
+        const cbPrem = (s.cbSpotPrice > 0 && livePx > 0) ? ((s.cbSpotPrice - livePx) / livePx) * 100 : s.cbPremiumPct;
+        const bearEma = livePx > 0 && ema10 <= ema15 && livePx <= ma50 * 1.005;
+        const spotNotStrong = cbPrem === null || !isFinite(cbPrem) || cbPrem <= 0.02;
+        const g1Pass = bearEma && spotNotStrong;
+        const g1Text = bearEma ? "均线空头压制" : "均线未空头/已转强";
+
+        // 齿轮 2：燃料充足（Long% > 63%）
+        const longPct = (typeof latestBtcLongPct !== "undefined" && isFinite(Number(latestBtcLongPct))) ? Number(latestBtcLongPct) : 0;
+        const g2Pass = longPct > 63.0;
+        const g2Text = longPct >= 70 ? `强燃料 ${longPct.toFixed(1)}%` : (g2Pass ? `燃料 ${longPct.toFixed(1)}%` : `燃料不足 ${longPct.toFixed(1)}%`);
+
+        // 提取近端供给块、未扫 EQL/SSL、近端厚需求块
+        const supplyAbove = (Array.isArray(smc.supplyBlocks) ? smc.supplyBlocks : [])
+            .filter(b => !b.mitigated && b.top > livePx * 0.995)
+            .sort((a, b) => a.bottom - b.bottom);
+        const demandBelow = (Array.isArray(smc.demandBlocks) ? smc.demandBlocks : [])
+            .filter(b => !b.mitigated && b.top < livePx)
+            .sort((a, b) => b.top - a.top);
+        const lowerLiqs = (Array.isArray(smc.liquidityLines) ? smc.liquidityLines : [])
+            .filter(l => !l.swept && (l.type === "EQL" || l.type === "SSL") && l.price < livePx)
+            .sort((a, b) => b.price - a.price);
+
+        const nearSup = supplyAbove[0] || null;
+        const nearEql = lowerLiqs[0] || null;
+        const nearDem = demandBelow[0] || null;
+
+        // 齿轮 3：时窗 + 反抽至阻力带（供给块或 EMA15~MA50 压制区，拒绝地板追空）
+        const resistLow = nearSup ? Math.min(nearSup.bottom, Math.max(ema15, livePx)) : Math.max(ema15, livePx * 1.004);
+        const resistHigh = nearSup ? nearSup.top : Math.max(ma50, resistLow + atr14 * 0.8);
+        const inResistZone = livePx > 0 && (
+            (nearSup && livePx >= nearSup.bottom * 0.996 && livePx <= nearSup.top * 1.002)
+            || (ema15 > 0 && livePx >= ema15 * 0.997 && livePx <= Math.max(ema15, ma50) * 1.003)
+        );
+        const g3Pass = activeWindow && inResistZone;
+        const g3Text = !activeWindow
+            ? "非周末伏击窗"
+            : (inResistZone ? "已反抽入阻力带" : "待反抽阻力(不追空)");
+
+        // 齿轮 4：实时测算 Entry / SL / TP1 / TP2 与盈亏比 (R:R >= 2.0)
+        const entry = nearSup ? nearSup.bottom : Math.max(ema15, livePx * 1.005);
+        const sl = Math.max(resistHigh, entry) + atr14 * 0.5;
+        const risk = Math.max(1e-6, sl - entry);
+        const tp1 = (nearEql && nearEql.price < entry - risk * 0.5) ? nearEql.price : (entry - risk * 2.2);
+        const tp2 = (nearDem && nearDem.top < tp1) ? nearDem.top : (nearDem && nearDem.top < entry ? nearDem.top : tp1 - risk * 1.0);
+        const rr = (entry > 0 && tp1 < entry && risk > 0) ? ((entry - tp1) / risk) : 0;
+        const g4Pass = rr >= 2.0;
+        const g4Text = rr > 0 ? `R:R ${rr.toFixed(2)}:1` : "待K线同步";
+
+        const passCount = [g1Pass, g2Pass, g3Pass, g4Pass].filter(Boolean).length;
+        const dec = livePx >= 1000 ? 1 : (livePx >= 1 ? 2 : 4);
+
+        let badgeText = "⚪ 平日休眠（点右侧可预演）";
+        let badgeColor = "var(--text-muted)";
+        if (activeWindow) {
+            if (passCount === 4) {
+                badgeText = weekendSniperPreviewMode && !inWindow ? "🎯 4/4 伏击就绪 (预演)" : "🎯 4/4 周末伏击就绪";
+                badgeColor = "#34d399";
+            } else if (!g2Pass) {
+                badgeText = `🧊 熄火 · 多头已出清 (${passCount}/4)`;
+                badgeColor = "#38bdf8";
+            } else if (!g4Pass && g1Pass && g2Pass) {
+                badgeText = `⛔ 赔率不足 ${rr.toFixed(2)}:1 · 跳过`;
+                badgeColor = "#f87171";
+            } else {
+                badgeText = `🟡 ${passCount}/4 条件蓄势 · 等反抽`;
+                badgeColor = "#fbbf24";
+            }
+        }
+
+        return {
+            activeWindow, inWindow, passCount, badgeText, badgeColor, dec, livePx,
+            entry, sl, tp1, tp2, rr,
+            gears: [
+                { idx: 1, name: "① 大周期重力", pass: g1Pass, text: g1Text },
+                { idx: 2, name: "② 燃料>63%", pass: g2Pass, text: g2Text },
+                { idx: 3, name: "③ 时窗+反抽", pass: g3Pass, text: g3Text },
+                { idx: 4, name: "④ 盈亏比≥2:1", pass: g4Pass, text: g4Text }
+            ]
+        };
+    };
+
+    window.renderWeekendSniperSignal = function () {
+        const badge = document.getElementById("wsStatusBadge");
+        const gearsEl = document.getElementById("wsGearsRow");
+        const planEl = document.getElementById("wsPlanStrip");
+        if (!badge || !gearsEl || !planEl) return;
+
+        const r = window.evaluateWeekendSniperSignal();
+        badge.textContent = r.badgeText;
+        badge.style.color = r.badgeColor;
+        badge.style.borderColor = r.badgeColor;
+
+        gearsEl.innerHTML = r.gears.map(g => `
+            <div class="ws-gear-pill ${g.pass ? "is-pass" : ""}">
+                <span>${g.pass ? "✅" : "⬜"} <b>${g.name}</b></span>
+                <span style="opacity:0.85;">${g.text}</span>
+            </div>
+        `).join("");
+
+        if (!r.activeWindow) {
+            planEl.innerHTML = `⏸️ 当前非周末薄盘伏击窗（周六 20:00 — 周日 17:00 UTC+8 自动激活）；若想提前查看实时 4 齿轮与盈亏比测算，点右上角 <b>🧪 预演模式</b>。`;
+            return;
+        }
+        if (r.livePx <= 0) {
+            planEl.innerHTML = `⏳ 请先切到 BTC/ETH 主图加载 K 线与供给块，即可自动测算伏击区、防插针止损与盈亏比。`;
+            return;
+        }
+
+        const rrColor = r.rr >= 2.0 ? "var(--neon-emerald)" : "var(--neon-red)";
+        const rrHint = r.rr >= 2.0 ? "达标" : "不足2:1·放弃";
+        planEl.innerHTML = `
+            <div class="ws-plan-nums">
+                <span>伏击区: <b style="color:var(--neon-amber);">${r.entry.toFixed(r.dec)}</b></span>
+                <span>防插针SL: <b style="color:var(--neon-red);">${r.sl.toFixed(r.dec)}</b></span>
+                <span>TP1(推保本): <b style="color:var(--neon-cyan);">${r.tp1.toFixed(r.dec)}</b></span>
+                <span>TP2(需求带): <b style="color:var(--neon-emerald);">${r.tp2.toFixed(r.dec)}</b></span>
+                <span>盈亏比: <b style="color:${rrColor};">${r.rr.toFixed(2)}:1 (${rrHint})</b></span>
+            </div>
+            <div style="font-size:10.5px; color:var(--text-muted); margin-top:4px;">
+                🛡️ 执行铁律：4/4 才用已兑现利润子弹逐仓轻仓试探 (30%)，绝不地板追空；触及 TP1 立即推保本损。
+            </div>
+        `;
+    };
+
+    const _origRenderFlashCrash = window.renderFlashCrashAndKnifeRadar;
+    window.renderFlashCrashAndKnifeRadar = function () {
+        if (typeof _origRenderFlashCrash === "function") _origRenderFlashCrash();
+        window.renderWeekendSniperSignal();
+    };
+
     document.addEventListener("DOMContentLoaded", () => {
         setTimeout(() => {
             window.refreshAutomatedMacroIntel(false);

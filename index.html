@@ -763,6 +763,17 @@
             </div>
             <div id="flashCrashGrid" class="fc-radar-grid"></div>
             <div id="flashCrashAdviceBar" class="fc-advice-bar">正在汇总多维微观风险信号...</div>
+            <div id="weekendSniperBox" class="ws-sniper-box">
+                <div class="ws-sniper-head">
+                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                        <b style="font-size:12px;">🎯 周末流动性猎杀 · 4 齿轮狙击参考</b>
+                        <span class="badge" id="wsStatusBadge" style="font-size:10.5px;">扫描中...</span>
+                    </div>
+                    <button type="button" class="btn-sm" id="btnWsPreviewToggle" onclick="if(typeof toggleWeekendSniperPreview==='function') toggleWeekendSniperPreview();" style="font-size:10.5px; padding:2px 8px;" title="平日或非窗口期可一键预演 4 齿轮与盈亏比测算效果">🧪 预演模式</button>
+                </div>
+                <div id="wsGearsRow" class="ws-gears-row"></div>
+                <div id="wsPlanStrip" class="ws-plan-strip">正在根据当前供给块、未扫 EQL 与 ATR 测算伏击区间与盈亏比...</div>
+            </div>
         </div>
 
         <div class="card">
