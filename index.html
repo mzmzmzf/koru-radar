@@ -13792,14 +13792,19 @@ export default {
                 const card = document.createElement("div");
                 const kindCls = kind === "sl" ? "sl-alert" : (kind === "tp" ? "tp-alert" : "");
                 card.className = `price-alert-popup ${kindCls}`;
+                card.title = "点击关闭提示";
                 const nowStr = formatBeijingTime(Math.floor(Date.now() / 1000), false);
                 card.innerHTML = `
                     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:3px;">
-                        <b style="color:#fff; font-size:12px;">${title}</b>
-                        <span style="font-size:10px; font-family:monospace; color:var(--text-muted);">${nowStr}</span>
+                        <b style="color:var(--text-main); font-size:12px;">${title}</b>
+                        <div style="display:inline-flex; align-items:center; gap:6px; flex-shrink:0;">
+                            <span style="font-size:10px; font-family:monospace; color:var(--text-muted);">${nowStr}</span>
+                            <button type="button" class="price-alert-close" aria-label="关闭提示" onclick="event.stopPropagation(); this.closest('.price-alert-popup')?.remove();">✕</button>
+                        </div>
                     </div>
-                    <div style="color:#cbd5e1; font-size:11px;">${body}</div>
+                    <div style="color:var(--text-muted); font-size:11px;">${body}</div>
                 `;
+                card.onclick = () => { if (card.parentNode) card.remove(); };
                 stack.prepend(card);
                 setTimeout(() => {
                     if (card.parentNode) card.remove();

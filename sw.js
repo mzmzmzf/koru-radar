@@ -1,4 +1,4 @@
-const CACHE_NAME = "quant-terminal-v52";
+const CACHE_NAME = "quant-terminal-v53";
 const ASSETS = [
     "./",
     "./index.html",
