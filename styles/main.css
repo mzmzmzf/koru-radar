@@ -2325,14 +2325,14 @@ body.swiss-minimal-mode #view-chart {
 body.swiss-minimal-mode.light-theme,
 body.swiss-minimal-mode.light-theme #view-chart,
 body.swiss-minimal-mode #view-chart.light-theme {
-    --bg-base: #ffffff;
-    --bg-card: #ffffff;
-    --bg-subtle: #f4f6f8;
-    --glass-bg: #ffffff;
-    --glass-bg-elevated: #ffffff;
-    --glass-border: #e5e8ee;
+    --bg-base: #FFFEEC;
+    --bg-card: #FBF9E6;
+    --bg-subtle: #F3F0DC;
+    --glass-bg: #FBF9E6;
+    --glass-bg-elevated: #FBF9E6;
+    --glass-border: #E3DFC8;
     --glass-shadow: none;
-    --border-color: #e5e8ee;
+    --border-color: #E3DFC8;
     --text-main: #111315;
     --text-muted: #5b6472;
     --neon-emerald: #0b875b;
@@ -2340,7 +2340,7 @@ body.swiss-minimal-mode #view-chart.light-theme {
     --neon-amber: #b4690e;
     --neon-cyan: #2563eb;
     --neon-blue: #2563eb;
-    --input-bg: #f8f9fb;
+    --input-bg: #F8F6E3;
     --input-text: #111315;
     --pill-active-bg: #111315;
     --pill-active-text: #ffffff;
