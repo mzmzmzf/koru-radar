@@ -741,7 +741,7 @@
                     <span class="badge" id="macroOverviewVerdict" style="color:var(--neon-emerald); border-color:var(--neon-emerald);">正在扫描宏观指标...</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                    <button type="button" class="btn-sm" onclick="if(typeof refreshAutomatedMacroIntel==='function') refreshAutomatedMacroIntel(true); renderMacroOverviewPanel();" style="border-color:var(--neon-cyan); color:var(--neon-cyan);">🔄 刷新汇总</button>
+                    <button type="button" class="btn-sm" onclick="if(typeof refreshAutomatedMacroIntel==='function') refreshAutomatedMacroIntel(true); if(typeof fetchLiveVixIndex==='function') fetchLiveVixIndex(true); renderMacroOverviewPanel();" style="border-color:var(--neon-cyan); color:var(--neon-cyan);">🔄 刷新汇总</button>
                     <button type="button" class="btn-sm" onclick="toggleMacroCalendarDrawer(true)" style="border-color:var(--neon-amber); color:var(--neon-amber);">⏱️ 宏观核弹日历</button>
                     <button type="button" class="btn-sm" onclick="openCircuitBreakerMarket('BOTH')" style="border-color:rgba(239,68,68,0.5); color:#f87171;">🚨 双市场四红线</button>
                 </div>
@@ -12217,65 +12217,74 @@ export default {
             if (!force && (Date.now() - lastVixFetchTs < 60000)) return;
             lastVixFetchTs = Date.now();
 
-            // 1. 优先通过东方财富全球指数接口直连 ^VIX (免翻墙，secid=100.VIX)
+            const applyVixResult = (curVix, prevVix, closes, source) => {
+                const ma5Slice = (Array.isArray(closes) && closes.length) ? closes.slice(-5) : [curVix];
+                const ma5 = ma5Slice.reduce((a, b) => a + b, 0) / ma5Slice.length;
+                const chgPct = prevVix > 0 ? ((curVix - prevVix) / prevVix) * 100 : 0;
+                latestVixState = {
+                    value: parseFloat(curVix.toFixed(2)),
+                    prevClose: parseFloat((prevVix || curVix).toFixed(2)),
+                    ma5: parseFloat(ma5.toFixed(2)),
+                    chgPct: parseFloat(chgPct.toFixed(2)),
+                    ts: Date.now(),
+                    source
+                };
+                localStorage.setItem("quant_vix_state", JSON.stringify(latestVixState));
+                evaluateFourRedlines(false);
+                if (typeof renderMacroOverviewPanel === "function") renderMacroOverviewPanel();
+            };
+
+            // 1. 优先复用与 DXY / US10Y 相同的 smartFetchJson + Cloudflare Worker 中继拉取 Yahoo ^VIX
+            const yfUrl = "https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?interval=1d&range=1mo";
+            const tryParseYahooVix = (j) => {
+                const res0 = j?.chart?.result?.[0];
+                if (!res0) return false;
+                const meta = res0.meta || {};
+                const closesRaw = res0.indicators?.quote?.[0]?.close || [];
+                const closes = closesRaw.filter(v => v !== null && isFinite(Number(v)) && Number(v) > 5).map(Number);
+                const metaPx = Number(meta.regularMarketPrice);
+                const curVix = (isFinite(metaPx) && metaPx > 5) ? metaPx : (closes.length ? closes[closes.length - 1] : 0);
+                if (!isFinite(curVix) || curVix <= 5) return false;
+                const metaPrev = Number(meta.chartPreviousClose || meta.previousClose || 0);
+                const prevVix = closes.length >= 2 ? closes[closes.length - 2] : (isFinite(metaPrev) && metaPrev > 5 ? metaPrev : curVix);
+                applyVixResult(curVix, prevVix, closes, "Yahoo ^VIX");
+                return true;
+            };
+            if (typeof smartFetchJson === "function") {
+                try {
+                    const wrapped = await smartFetchJson(yfUrl, { timeoutMs: 6500 });
+                    if (tryParseYahooVix(wrapped?.data)) return;
+                } catch (e) {}
+            }
+
+            // 2. 备用：自定义中继 / 默认 Worker 中继 / 公共代理
+            const customRelay = getCustomRelayBase();
+            const candidates = [];
+            if (customRelay) candidates.push(buildRelayTargetUrl(customRelay, yfUrl));
+            if (typeof LEGACY_WORKERS_DEV_URL === "string" && LEGACY_WORKERS_DEV_URL) {
+                candidates.push(buildRelayTargetUrl(LEGACY_WORKERS_DEV_URL, yfUrl));
+            }
+            candidates.push(`https://corsproxy.io/?url=${encodeURIComponent(yfUrl)}`);
+            for (const u of candidates) {
+                try {
+                    const j = await fetchJsonWithTimeout(u, 4500);
+                    if (tryParseYahooVix(j)) return;
+                } catch (e) {}
+            }
+
+            // 3. 国内直连兜底：东方财富全球指数 ^VIX
             try {
                 const emVixUrl = "https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=100.VIX&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56&klt=101&fqt=1&end=20500101&lmt=20";
-                const j = await fetchJsonWithTimeout(emVixUrl, 3000);
+                const j = await fetchJsonWithTimeout(emVixUrl, 3500);
                 const klines = j?.data?.klines;
                 if (Array.isArray(klines) && klines.length >= 2) {
                     const closes = klines.map(row => parseFloat(String(row).split(",")[2])).filter(v => isFinite(v) && v > 5);
                     if (closes.length >= 2) {
-                        const curVix = closes[closes.length - 1];
-                        const prevVix = closes[closes.length - 2];
-                        const ma5Slice = closes.slice(-5);
-                        const ma5 = ma5Slice.reduce((a, b) => a + b, 0) / ma5Slice.length;
-                        const chgPct = prevVix > 0 ? ((curVix - prevVix) / prevVix) * 100 : 0;
-                        latestVixState = {
-                            value: parseFloat(curVix.toFixed(2)),
-                            prevClose: parseFloat(prevVix.toFixed(2)),
-                            ma5: parseFloat(ma5.toFixed(2)),
-                            chgPct: parseFloat(chgPct.toFixed(2)),
-                            ts: Date.now(),
-                            source: "EM ^VIX"
-                        };
-                        localStorage.setItem("quant_vix_state", JSON.stringify(latestVixState));
-                        evaluateFourRedlines(false);
+                        applyVixResult(closes[closes.length - 1], closes[closes.length - 2], closes, "EM ^VIX");
                         return;
                     }
                 }
             } catch (e) {}
-
-            // 2. 备用：通过自定义中继或代理拉取 Yahoo Finance ^VIX
-            const yfUrl = "https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?interval=1d&range=1mo";
-            const customRelay = getCustomRelayBase();
-            const candidates = [];
-            if (customRelay) candidates.push(buildRelayTargetUrl(customRelay, yfUrl));
-            candidates.push(`https://corsproxy.io/?url=${encodeURIComponent(yfUrl)}`);
-            for (const u of candidates) {
-                try {
-                    const j = await fetchJsonWithTimeout(u, 3200);
-                    const closesRaw = j?.chart?.result?.[0]?.indicators?.quote?.[0]?.close || [];
-                    const closes = closesRaw.filter(v => v !== null && isFinite(Number(v)) && Number(v) > 5).map(Number);
-                    if (closes.length >= 2) {
-                        const curVix = closes[closes.length - 1];
-                        const prevVix = closes[closes.length - 2];
-                        const ma5Slice = closes.slice(-5);
-                        const ma5 = ma5Slice.reduce((a, b) => a + b, 0) / ma5Slice.length;
-                        const chgPct = prevVix > 0 ? ((curVix - prevVix) / prevVix) * 100 : 0;
-                        latestVixState = {
-                            value: parseFloat(curVix.toFixed(2)),
-                            prevClose: parseFloat(prevVix.toFixed(2)),
-                            ma5: parseFloat(ma5.toFixed(2)),
-                            chgPct: parseFloat(chgPct.toFixed(2)),
-                            ts: Date.now(),
-                            source: "Yahoo ^VIX"
-                        };
-                        localStorage.setItem("quant_vix_state", JSON.stringify(latestVixState));
-                        evaluateFourRedlines(false);
-                        return;
-                    }
-                } catch (e) {}
-            }
         }
 
         // 引擎 A：🪙 加密货币永续市场独立四红线评估
