@@ -2665,21 +2665,45 @@ body.swiss-minimal-mode .btn-sm,
 body.swiss-minimal-mode .badge,
 body.swiss-minimal-mode .om-cb-pill,
 body.swiss-minimal-mode .subtab-btn {
-    border-radius: 4px !important;
+    border-radius: 5px !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     font-size: 12.5px !important;
     font-weight: 500 !important;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
+body.swiss-minimal-mode .btn-sm:hover,
+body.swiss-minimal-mode .subtab-btn:hover {
+    background: rgba(148, 163, 184, 0.12) !important;
+    border-color: rgba(148, 163, 184, 0.35) !important;
+    color: var(--text-main) !important;
+}
+
+/* 静谧雾蓝激活态（仿 TradingView / Linear 护眼低饱和蓝灰，深浅双主题适配） */
 body.swiss-minimal-mode .btn-sm.active,
 body.swiss-minimal-mode .subtab-btn.active,
 body.swiss-minimal-mode #btnSwissMinimalToggle.active {
-    background: var(--pill-active-bg) !important;
-    color: var(--pill-active-text) !important;
-    border-color: var(--pill-active-bg) !important;
+    background: rgba(41, 98, 255, 0.16) !important;
+    color: #93c5fd !important;
+    border-color: rgba(59, 130, 246, 0.48) !important;
     font-weight: 600 !important;
+}
+
+body.swiss-minimal-mode.light-theme .btn-sm.active,
+body.swiss-minimal-mode.light-theme .subtab-btn.active,
+body.swiss-minimal-mode.light-theme #btnSwissMinimalToggle.active {
+    background: #eef4ff !important;
+    color: #1d4ed8 !important;
+    border-color: #bfd4fb !important;
+    font-weight: 600 !important;
+}
+
+body.swiss-minimal-mode.light-theme .btn-sm:hover,
+body.swiss-minimal-mode.light-theme .subtab-btn:hover {
+    background: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
 }
 
 body.swiss-minimal-mode .btn-action,
