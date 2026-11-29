@@ -627,6 +627,72 @@ async function fetchUsEquityCandlesForSymbol(symObj, interval) {
         return false;
     }
 
+    const LS_STYLE = "quant_live_readonly_style_v1";
+    const DEFAULT_STYLE = {
+        entryWidth: 2,
+        entryStyle: "solid",
+        entryColor: "auto",
+        orderStyle: "dotted",
+        showLimitOrders: true
+    };
+    let styleCfg = (() => {
+        try {
+            const saved = JSON.parse(localStorage.getItem(LS_STYLE) || "null");
+            if (saved && typeof saved === "object") return { ...DEFAULT_STYLE, ...saved };
+        } catch (e) {}
+        return { ...DEFAULT_STYLE };
+    })();
+
+    function saveStyleCfg() {
+        try { localStorage.setItem(LS_STYLE, JSON.stringify(styleCfg)); } catch (e) {}
+    }
+
+    function syncLiveReadonlyStyleUI() {
+        document.querySelectorAll(".lr-style-btn").forEach(b => {
+            b.classList.toggle("active", b.dataset.lrStyle === styleCfg.entryStyle);
+        });
+        document.querySelectorAll(".lr-width-btn").forEach(b => {
+            b.classList.toggle("active", Number(b.dataset.lrWidth) === Number(styleCfg.entryWidth));
+        });
+        document.querySelectorAll(".lr-color-btn").forEach(b => {
+            b.classList.toggle("active", b.dataset.lrColor === styleCfg.entryColor);
+        });
+        document.querySelectorAll(".lr-ordstyle-btn").forEach(b => {
+            b.classList.toggle("active", b.dataset.lrOrdstyle === styleCfg.orderStyle);
+        });
+        const limBtn = document.getElementById("btnLrToggleLimitOrders");
+        if (limBtn) {
+            limBtn.classList.toggle("active", Boolean(styleCfg.showLimitOrders));
+            limBtn.textContent = styleCfg.showLimitOrders ? "限价挂单:开" : "限价挂单:关";
+        }
+    }
+
+    function toggleLiveReadonlyStyleBar(forceState) {
+        const bar = document.getElementById("liveReadonlyStyleBar");
+        const btn = document.getElementById("btnToggleLiveStyleBar");
+        if (!bar) return;
+        const nextOpen = typeof forceState === "boolean" ? forceState : bar.style.display === "none";
+        bar.style.display = nextOpen ? "flex" : "none";
+        if (btn) btn.classList.toggle("active", nextOpen);
+        syncLiveReadonlyStyleUI();
+    }
+
+    function setLiveReadonlyStyle(patch) {
+        if (!patch || typeof patch !== "object") return;
+        if (patch.reset) {
+            styleCfg = { ...DEFAULT_STYLE };
+        } else {
+            if (patch.entryStyle) styleCfg.entryStyle = patch.entryStyle;
+            if (patch.entryWidth) styleCfg.entryWidth = Math.max(1, Math.min(4, Number(patch.entryWidth) || 2));
+            if (patch.entryColor) styleCfg.entryColor = patch.entryColor;
+            if (patch.orderStyle) styleCfg.orderStyle = patch.orderStyle;
+            if (patch.toggleLimitOrders) styleCfg.showLimitOrders = !styleCfg.showLimitOrders;
+        }
+        saveStyleCfg();
+        syncLiveReadonlyStyleUI();
+        if (typeof renderAllLwPriceLines === "function") renderAllLwPriceLines();
+    }
+
     function getLiveReadonlyChartLines(symObj) {
         if (!enabled || !lastSnapshot || !symObj) return [];
         const bucket = symObj.market === "BN" ? lastSnapshot.binance : (symObj.market === "OKX" ? lastSnapshot.okx : null);
@@ -641,12 +707,15 @@ async function fetchUsEquityCandlesForSymbol(symObj, interval) {
             const pnl = Number(pos.unrealizedPnl || 0);
             const pnlStr = `${pnl >= 0 ? "+" : "-"}$${Math.abs(pnl).toFixed(1)}`;
             const levStr = pos.leverage > 0 ? `${Math.round(pos.leverage)}x ` : "";
+            const entryCol = (styleCfg.entryColor && styleCfg.entryColor !== "auto")
+                ? styleCfg.entryColor
+                : (isLong ? "#10b981" : "#ef4444");
             if (isFinite(pos.entryPrice) && pos.entryPrice > 0) {
                 lines.push({
                     price: pos.entryPrice,
-                    color: isLong ? "#10b981" : "#ef4444",
-                    lineWidth: 2,
-                    style: "solid",
+                    color: entryCol,
+                    lineWidth: Number(styleCfg.entryWidth) || 2,
+                    style: styleCfg.entryStyle || "solid",
                     title: `${isLong ? "🟢实盘多" : "🔴实盘空"} ${levStr}${pnlStr}`
                 });
             }
@@ -666,6 +735,7 @@ async function fetchUsEquityCandlesForSymbol(symObj, interval) {
             const t = String(ord.type || "").toUpperCase();
             const isSl = t.includes("STOP") && !t.includes("TAKE_PROFIT");
             const isTp = t.includes("TAKE_PROFIT");
+            if (!isSl && !isTp && !styleCfg.showLimitOrders) return;
             const isBuy = String(ord.side || "").toUpperCase() === "BUY";
             let title = isBuy ? "📥实盘买单" : "📤实盘卖单";
             let color = isBuy ? "#34d399" : "#fb7185";
@@ -675,7 +745,7 @@ async function fetchUsEquityCandlesForSymbol(symObj, interval) {
                 price: ord.price,
                 color,
                 lineWidth: 1,
-                style: "dotted",
+                style: styleCfg.orderStyle || "dotted",
                 title
             });
         });
@@ -687,9 +757,12 @@ async function fetchUsEquityCandlesForSymbol(symObj, interval) {
     window.pollLiveReadonlySnapshot = pollLiveReadonlySnapshot;
     window.getLiveReadonlyChartLines = getLiveReadonlyChartLines;
     window.syncReadonlyButtonUI = syncReadonlyButtonUI;
+    window.toggleLiveReadonlyStyleBar = toggleLiveReadonlyStyleBar;
+    window.setLiveReadonlyStyle = setLiveReadonlyStyle;
 
     document.addEventListener("DOMContentLoaded", () => {
         syncReadonlyButtonUI();
+        syncLiveReadonlyStyleUI();
         if (enabled) {
             setTimeout(() => startPolling(), 900);
         }
