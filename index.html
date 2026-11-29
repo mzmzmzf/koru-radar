@@ -278,7 +278,6 @@
                         <button type="button" class="btn-sm" id="btnToggleFvgZones" onclick="toggleFvgZones()" title="独立开关：FVG 公允价值失衡缺口（未完全回补的急拉/急砸真空带）">⚡ FVG缺口</button>
                         <button type="button" class="btn-sm" id="btnToggleLiquidityLines" onclick="toggleLiquidityLines()" title="独立开关：未扫流动性磁铁线（EQH/EQL 等高顶底 + BSL/SSL 关键波段高低点）">💧 流动性</button>
                         <button type="button" class="btn-sm active" id="btnTogglePyrLines" onclick="togglePyramidPositionLines()" title="独立开关：将 BTC / KORU 滚仓底仓、均价、新BEP、新止损与浮动R倍数投射到 K 线主图">📌 滚仓持仓线</button>
-                        <button type="button" class="btn-sm" id="btnToggleLiveReadonly" onclick="if(typeof toggleLiveReadonlyPositions==='function') toggleLiveReadonlyPositions();" title="独立开关：连接本机只读桥 (127.0.0.1:8787)，同步币安与 OKX 实盘持仓均价、强平价及止盈止损挂单（严禁交易，仅只读）">🔌 实盘仓位</button>
                         <button type="button" class="btn-sm" id="btnToggleRollingNav15m" onclick="toggleRollingNav15m()" title="独立开关：专属《15m 滚仓导航指标》，含三段式状态机、+1/5缩量回踩信号、假突破猎杀预警、15EMA±0.5ATR追踪防线与安全垫HUD">🧭 15m滚仓导航</button>
                         <button type="button" class="btn-sm" id="btnToggleAdaptiveTrail" onclick="toggleAdaptiveTrail()" title="独立开关：ATR 自适应趋势追踪丝带（绿多/橙空移动防守带）">🎗️ 追踪丝带</button>
                         <button type="button" class="btn-sm" id="btnToggleVolProfile" onclick="toggleVolumeProfileZones()" title="独立开关：历史筹码峰与流动性支撑/阻力带（显示成交量K与占比%）">📊 筹码阻力带</button>
@@ -291,16 +290,21 @@
                     </div>
                     <button type="button" class="btn-sm" onclick="closeAllOmDrawers()" style="color:var(--text-muted);">✕</button>
                 </div>
-                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                    <button type="button" class="btn-sm" id="btnTvTheme" onclick="toggleTvTheme()">☀️ 浅色玻璃</button>
-                    <button type="button" class="btn-sm" id="btnTvCandleStyle" onclick="toggleTvCandleStyle()">🕯️ K线:红绿</button>
-                    <button type="button" class="btn-sm" id="btnTvGrid" onclick="toggleTvGrid()">⊞ 网格:关</button>
-                    <button type="button" class="btn-sm active" id="btnTvLog" onclick="toggleTvLog()">LOG</button>
-                    <button type="button" class="btn-sm active" id="btnTogglePriceAlert" onclick="togglePriceAlertSystem()">🔔 触价提醒:开</button>
-                    <button type="button" class="btn-sm" id="btnToggleHeightBar" onclick="toggleHeightControlBar()">📐 调高度</button>
-                    <button type="button" class="btn-sm" id="btnToggleLiveStyleBar" onclick="if(typeof toggleLiveReadonlyStyleBar==='function') toggleLiveReadonlyStyleBar();">🎨 实盘线样式</button>
-                    <button type="button" class="btn-sm" onclick="captureChartSnapshot('copy')">📷 复制快照</button>
-                    <button type="button" class="btn-sm" onclick="captureChartSnapshot('download')">⬇️ 下载PNG</button>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+                    <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                        <button type="button" class="btn-sm" id="btnTvTheme" onclick="toggleTvTheme()">☀️ 浅色玻璃</button>
+                        <button type="button" class="btn-sm" id="btnTvCandleStyle" onclick="toggleTvCandleStyle()">🕯️ K线:红绿</button>
+                        <button type="button" class="btn-sm" id="btnTvGrid" onclick="toggleTvGrid()">⊞ 网格:关</button>
+                        <button type="button" class="btn-sm active" id="btnTvLog" onclick="toggleTvLog()">LOG</button>
+                        <button type="button" class="btn-sm active" id="btnTogglePriceAlert" onclick="togglePriceAlertSystem()">🔔 触价提醒:开</button>
+                        <button type="button" class="btn-sm" id="btnToggleHeightBar" onclick="toggleHeightControlBar()">📐 调高度</button>
+                        <button type="button" class="btn-sm" onclick="captureChartSnapshot('copy')">📷 复制快照</button>
+                        <button type="button" class="btn-sm" onclick="captureChartSnapshot('download')">⬇️ 下载PNG</button>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-left:auto;">
+                        <button type="button" class="btn-sm" id="btnToggleLiveStyleBar" onclick="if(typeof toggleLiveReadonlyStyleBar==='function') toggleLiveReadonlyStyleBar();">🎨 实盘线样式</button>
+                        <button type="button" class="btn-sm" id="btnToggleLiveReadonly" onclick="if(typeof toggleLiveReadonlyPositions==='function') toggleLiveReadonlyPositions();" title="独立开关：连接本机只读桥 (127.0.0.1:8787)，同步币安与 OKX 实盘持仓均价、强平价及止盈止损挂单（严禁交易，仅只读）">🔌 实盘仓位</button>
+                    </div>
                 </div>
                 <div id="liveReadonlyStyleBar" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-top:6px; border-top:1px solid var(--border-color); font-size:11px;">
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">

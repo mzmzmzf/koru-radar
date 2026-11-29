@@ -527,10 +527,25 @@ async function fetchUsEquityCandlesForSymbol(symObj, interval) {
         } else if (lastOnline) {
             const bnCnt = (lastSnapshot?.binance?.positions || []).length;
             const okxCnt = (lastSnapshot?.okx?.positions || []).length;
+            const ordCnt = (lastSnapshot?.binance?.orders || []).length + (lastSnapshot?.okx?.orders || []).length;
+            const errMsg = [lastSnapshot?.binance?.error, lastSnapshot?.okx?.error].filter(Boolean).join(" | ");
             const total = bnCnt + okxCnt;
-            btn.textContent = total > 0 ? `🔌 实盘仓位(${total})` : "🔌 实盘:在线";
+            if (errMsg) {
+                btn.textContent = "⚠️ 实盘:异常";
+                btn.title = `只读接口返回异常：${errMsg}`;
+            } else if (total > 0) {
+                btn.textContent = `🔌 实盘仓位(${total})`;
+                btn.title = `实盘只读已同步：${total} 个持仓 · ${ordCnt} 笔挂单`;
+            } else if (ordCnt > 0) {
+                btn.textContent = `🔌 实盘挂单(${ordCnt})`;
+                btn.title = `当前空仓，有 ${ordCnt} 笔未成交挂单`;
+            } else {
+                btn.textContent = "🔌 实盘:空仓";
+                btn.title = "本地只读桥在线，当前账户无持仓与挂单";
+            }
         } else {
             btn.textContent = "🔌 实盘:待连";
+            btn.title = "未连接到本地只读桥 (http://localhost:8787)";
         }
     }
 
