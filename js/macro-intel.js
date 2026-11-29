@@ -289,12 +289,196 @@
         `;
     };
 
+    // =========================================================================
+    // ⚡ 闪崩脆弱度 & 接飞刀识别雷达（四维微观共振：薄盘期权窗 + 干柴拥挤度 + 现货承接 + 价跌仓增/EQL）
+    // =========================================================================
+    let flashCrashBannerDismissedUntil = 0;
+
+    window.dismissFlashCrashChartBanner = function () {
+        flashCrashBannerDismissedUntil = Date.now() + 30 * 60 * 1000;
+        const el = document.getElementById("flashCrashChartBanner");
+        if (el) el.style.display = "none";
+    };
+
+    window.evaluateFlashCrashAndKnifeRadar = function () {
+        const s = intelState;
+        const now = new Date();
+        // 北京时间 UTC+8
+        const bj = new Date(now.getTime() + (now.getTimezoneOffset() + 480) * 60000);
+        const dayOfWeek = bj.getDay(); // 0=周日, 6=周六
+        const hourBj = bj.getHours();
+        const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+        const isOptionsUnpinWindow = hourBj === 16; // 16:00-16:59 UTC+8 (08:00 UTC 期权交割后 1H 撤磁吸)
+
+        // 维度 1：薄盘 & 期权解绑高危窗
+        let d1Level = "ok", d1Val = "常规流动性", d1Sub = "非周末且非期权解绑窗";
+        if (isWeekend && isOptionsUnpinWindow) {
+            d1Level = "danger"; d1Val = "周末 + 期权解绑"; d1Sub = "16:00 交割撤磁吸叠加周末薄盘";
+        } else if (isWeekend) {
+            d1Level = "warn"; d1Val = "周末薄盘时段"; d1Sub = "订单簿偏薄 · 大单易点火插针";
+        } else if (isOptionsUnpinWindow) {
+            d1Level = "warn"; d1Val = "16:00 期权解绑窗"; d1Sub = "交割后 1H 护盘磁吸消退";
+        }
+
+        // 维度 2：多头干柴拥挤度 (Long% vs 63% 红线)
+        const longPct = (typeof latestBtcLongPct !== "undefined" && isFinite(Number(latestBtcLongPct))) ? Number(latestBtcLongPct) : 0;
+        let d2Level = "ok", d2Val = longPct > 0 ? `${longPct.toFixed(1)}%` : "--", d2Sub = "多头拥挤度温和 (<63%)";
+        if (longPct >= 70) {
+            d2Level = "danger"; d2Sub = "干柴极度拥挤 (≥70% · 连环踩踏高危)";
+        } else if (longPct >= 63) {
+            d2Level = "warn"; d2Sub = "突破 63% 警戒线 · 谨防多杀多";
+        }
+
+        // 维度 3：现货承接 & Coinbase 溢价 + OBV/CVD
+        const liveBtc = (typeof currentBtcLivePrice !== "undefined" && Number(currentBtcLivePrice) > 0) ? Number(currentBtcLivePrice) : 0;
+        let cbPrem = s.cbPremiumPct;
+        if (s.cbSpotPrice > 0 && liveBtc > 0) cbPrem = ((s.cbSpotPrice - liveBtc) / liveBtc) * 100;
+        const latestObvCvd = (typeof lwObvCvdCache !== "undefined" && Array.isArray(lwObvCvdCache) && lwObvCvdCache.length)
+            ? lwObvCvdCache[lwObvCvdCache.length - 1]
+            : null;
+        const flowWeak = latestObvCvd ? !latestObvCvd.bothBull : false;
+        let d3Level = "ok", d3Val = (cbPrem !== null && isFinite(cbPrem)) ? `${cbPrem >= 0 ? "+" : ""}${cbPrem.toFixed(3)}%` : "--", d3Sub = "欧美现货正溢价 · 承接健康";
+        if (cbPrem !== null && isFinite(cbPrem) && (cbPrem <= -0.04 || (cbPrem < 0 && flowWeak))) {
+            d3Level = "danger"; d3Sub = "现货贴水/买盘缺席 · 反抽多为合约接飞刀";
+        } else if (cbPrem !== null && isFinite(cbPrem) && cbPrem < 0.01) {
+            d3Level = "warn"; d3Sub = "现货溢价偏弱 · 未见大买盘回归";
+        } else if (cbPrem === null || !isFinite(cbPrem)) {
+            d3Level = "ok"; d3Sub = "等待 Coinbase 溢价同步";
+        }
+
+        // 维度 4：价跌仓增 & 逼近未扫 EQL/SSL 止损池 + 针尖反抽识别
+        const oiChg = (s.oiChg24hPct !== null && isFinite(s.oiChg24hPct)) ? Number(s.oiChg24hPct) : null;
+        let recentDropPct = 0;
+        let hasSpikeRebound = false;
+        let nearEqlDistPct = null;
+        let nearEqlPrice = null;
+        const candles = (typeof lwLastDataCache !== "undefined" && Array.isArray(lwLastDataCache)) ? lwLastDataCache : [];
+        if (candles.length >= 12) {
+            const win = candles.slice(-12);
+            const firstC = win[0].close || 1;
+            const lastBar = win[win.length - 1];
+            recentDropPct = ((lastBar.close - firstC) / firstC) * 100;
+            const tail4 = win.slice(-4);
+            hasSpikeRebound = tail4.some(c => {
+                const rng = c.high - c.low;
+                const lowerWick = Math.min(c.open, c.close) - c.low;
+                return rng > 0 && (lowerWick / rng) >= 0.42 && (rng / Math.max(1, c.close)) >= 0.006;
+            });
+            const liqList = (typeof lwLastSmcSnapshot !== "undefined" && lwLastSmcSnapshot && Array.isArray(lwLastSmcSnapshot.liquidityLines))
+                ? lwLastSmcSnapshot.liquidityLines : [];
+            const lowerLiqs = liqList.filter(l => !l.swept && (l.type === "EQL" || l.type === "SSL") && l.price < lastBar.close);
+            if (lowerLiqs.length) {
+                lowerLiqs.sort((a, b) => b.price - a.price);
+                nearEqlPrice = lowerLiqs[0].price;
+                nearEqlDistPct = ((lastBar.close - nearEqlPrice) / lastBar.close) * 100;
+            }
+        }
+        const priceDownOiUp = recentDropPct <= -0.5 && oiChg !== null && oiChg > 1.5;
+        const nearEqlTrap = nearEqlDistPct !== null && nearEqlDistPct <= 1.2 && longPct >= 63;
+
+        let d4Level = "ok", d4Val = oiChg !== null ? `OI ${oiChg >= 0 ? "+" : ""}${oiChg.toFixed(1)}%` : "正常", d4Sub = "未见价跌仓增或贴近止损池";
+        if (priceDownOiUp) {
+            d4Level = "danger"; d4Val = `价跌仓增 (+${oiChg.toFixed(1)}%)`; d4Sub = "下跌伴随持仓攀升 · 燃料持续堆积";
+        } else if (nearEqlTrap) {
+            d4Level = "warn"; d4Val = `距EQL ${nearEqlDistPct.toFixed(2)}%`; d4Sub = `贴近下方止损池 ${nearEqlPrice ? nearEqlPrice.toFixed(1) : ""} · 防扫损加速`;
+        } else if (oiChg !== null && oiChg > 6) {
+            d4Level = "warn"; d4Sub = "24H 杠杆增速偏快 · 防插针清洗";
+        }
+
+        // 综合裁决：区分 接飞刀弱反抽 / 防瀑布踩踏 / 轻度脆弱 / 结构健康
+        let verdictKey = "CALM";
+        let verdictBadge = "🟢 微观结构健康";
+        let verdictColor = "#34d399";
+        let advice = "四维微观指标平稳，按常规大周期结构、OBV+CVD 共振与 >1:2 盈亏比正常执行。";
+        let chartText = "";
+
+        if ((hasSpikeRebound || recentDropPct <= -0.8) && longPct >= 63 && (d3Level === "danger" || priceDownOiUp)) {
+            verdictKey = "KNIFE_TRAP";
+            verdictBadge = "🔪 散户接飞刀弱反抽 · 禁抄底";
+            verdictColor = "#f87171";
+            advice = `当前多头拥挤 (${longPct.toFixed(1)}% > 63%) 且现货承接缺席${priceDownOiUp ? " + 价跌仓增" : ""}，针尖反抽多为杠杆接飞刀；未见现货放量回流或 Long% 降至 63% 下方前，严禁抄底开多！`;
+            chartText = `🔪 接飞刀预警：Long% ${longPct.toFixed(1)}% 拥挤 + 现货偏弱${priceDownOiUp ? "/价跌仓增" : ""}，反抽禁盲目抄底`;
+        } else if ((d2Level === "danger" || d2Level === "warn") && (d1Level !== "ok" || d4Level !== "ok" || d3Level === "danger")) {
+            verdictKey = "CASCADE_RISK";
+            verdictBadge = "🚨 高危防瀑布踩踏";
+            verdictColor = "#f87171";
+            advice = `多头拥挤 (${longPct.toFixed(1)}%) 叠加${d1Level !== "ok" ? d1Val : (d4Level !== "ok" ? d4Val : "现货负溢价")}，盘口脆弱易发生向下扫流动性加速瀑布；控杠杆、不逆势接刀。`;
+            chartText = `🚨 闪崩脆弱度高危：Long% ${longPct.toFixed(1)}% 叠加 ${d1Level !== "ok" ? d1Val : d4Val}，防向下扫损瀑布`;
+        } else if ([d1Level, d2Level, d3Level, d4Level].some(lv => lv !== "ok")) {
+            verdictKey = "WATCH";
+            verdictBadge = "🟡 轻度脆弱 · 控杠杆";
+            verdictColor = "#fbbf24";
+            advice = "局部微观指标亮黄灯，顺势单注意压缩杠杆并避开在 EQL/BSL 边缘裸挂止损。";
+        }
+
+        return {
+            verdictKey, verdictBadge, verdictColor, advice, chartText,
+            lamps: [
+                { title: "⏱️ 薄盘 / 期权解绑窗", level: d1Level, val: d1Val, sub: d1Sub },
+                { title: "🔥 多头干柴拥挤度", level: d2Level, val: d2Val, sub: d2Sub },
+                { title: "🇺🇸 现货承接 / 溢价", level: d3Level, val: d3Val, sub: d3Sub },
+                { title: "⛽ 价跌仓增 / 止损池", level: d4Level, val: d4Val, sub: d4Sub }
+            ]
+        };
+    };
+
+    window.renderFlashCrashAndKnifeRadar = function () {
+        const res = window.evaluateFlashCrashAndKnifeRadar();
+        const badgeEl = document.getElementById("flashCrashVerdictBadge");
+        const gridEl = document.getElementById("flashCrashGrid");
+        const advEl = document.getElementById("flashCrashAdviceBar");
+        if (badgeEl) {
+            badgeEl.textContent = res.verdictBadge;
+            badgeEl.style.color = res.verdictColor;
+            badgeEl.style.borderColor = res.verdictColor;
+        }
+        if (gridEl) {
+            const colMap = { danger: "var(--neon-red)", warn: "var(--neon-amber)", ok: "var(--neon-emerald)" };
+            const dotMap = { danger: "🔴", warn: "🟡", ok: "🟢" };
+            gridEl.innerHTML = res.lamps.map(item => `
+                <div class="kpi-mini-box" style="border-top:2px solid ${colMap[item.level]};">
+                    <div class="kpi-mini-label">${dotMap[item.level]} ${item.title}</div>
+                    <div class="kpi-mini-val" style="color:${colMap[item.level]}; font-size:14px;">${item.val}</div>
+                    <div class="kpi-mini-sub">${item.sub}</div>
+                </div>
+            `).join("");
+        }
+        if (advEl) {
+            advEl.textContent = `🎯 实操校准：${res.advice}`;
+            advEl.style.borderLeftColor = res.verdictColor;
+        }
+
+        // 主图顶部触发式警示条（平时隐身，仅在 KNIFE_TRAP / CASCADE_RISK 且当前看加密品种时显示）
+        const banner = document.getElementById("flashCrashChartBanner");
+        const bannerTxt = document.getElementById("flashCrashChartText");
+        if (banner && bannerTxt) {
+            const curSym = typeof getActiveSymbolObj === "function" ? getActiveSymbolObj() : null;
+            const isCrypto = !curSym || curSym.market === "BN" || curSym.market === "OKX";
+            const shouldShow = isCrypto
+                && (res.verdictKey === "KNIFE_TRAP" || res.verdictKey === "CASCADE_RISK")
+                && Date.now() > flashCrashBannerDismissedUntil;
+            banner.style.display = shouldShow ? "inline-flex" : "none";
+            if (shouldShow) {
+                banner.classList.toggle("is-knife", res.verdictKey === "KNIFE_TRAP");
+                bannerTxt.textContent = res.chartText;
+            }
+        }
+    };
+
     document.addEventListener("DOMContentLoaded", () => {
-        setTimeout(() => window.refreshAutomatedMacroIntel(false), 1200);
+        setTimeout(() => {
+            window.refreshAutomatedMacroIntel(false);
+            window.renderFlashCrashAndKnifeRadar();
+        }, 1200);
         setInterval(() => {
             if (document.visibilityState === "visible") {
                 window.refreshAutomatedMacroIntel(false);
             }
         }, 180000);
+        setInterval(() => {
+            if (document.visibilityState === "visible") {
+                window.renderFlashCrashAndKnifeRadar();
+            }
+        }, 30000);
     });
 })();
