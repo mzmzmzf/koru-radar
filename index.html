@@ -2958,14 +2958,20 @@ export default {
         const DEFAULT_WATCHLIST = [
             { id: "BN:BTCUSDC", ticker: "BTCUSDC", label: "BTCUSDC", icon: "🟡", market: "BN",  bnSymbol: "BTCUSDC",        tvSymbol: "BINANCE:BTCUSDC.P", pinned: true,  desc: "币安 BTCUSDC 永续 (挂单0费率)" },
             { id: "BN:ETHUSDC", ticker: "ETHUSDC", label: "ETHUSDC", icon: "🟡", market: "BN",  bnSymbol: "ETHUSDC",        tvSymbol: "BINANCE:ETHUSDC.P", pinned: true,  desc: "币安 ETHUSDC 永续 (挂单0费率)" },
+            { id: "BN:ZECUSDC", ticker: "ZECUSDC", label: "ZECUSDC", icon: "🟡", market: "BN",  bnSymbol: "ZECUSDC",        tvSymbol: "BINANCE:ZECUSDC.P", pinned: true,  desc: "币安 ZECUSDC 永续 (挂单0费率)" },
+            { id: "OKX:EWY",    ticker: "EWY",     label: "EWY",     icon: "🪙", market: "OKX", okxInstId: "EWY-USDT-SWAP",  tvSymbol: "OKX:EWYUSDT.P",     pinned: true,  desc: "OKX EWY 永续 (KORU 情绪标尺)" },
             { id: "OKX:KORU",   ticker: "KORU",    label: "KORU",    icon: "🪙", market: "OKX", okxInstId: "KORU-USDT-SWAP", tvSymbol: "OKX:KORUUSDT.P",    pinned: true,  desc: "OKX 3倍做多韩国永续" },
-            { id: "US:QQQ",     ticker: "QQQ",     label: "QQQ",     icon: "🇺🇸", market: "US",  emSecId: "105.QQQ",          tvSymbol: "NASDAQ:QQQ",        pinned: false, desc: "美股 纳指100ETF" },
-            { id: "US:NVDA",    ticker: "NVDA",    label: "NVDA",    icon: "🇺🇸", market: "US",  emSecId: "105.NVDA",         tvSymbol: "NASDAQ:NVDA",       pinned: false, desc: "美股 英伟达" },
-            { id: "OKX:BTC",    ticker: "BTC",     label: "BTC",     icon: "🪙", market: "OKX", okxInstId: "BTC-USDT-SWAP",  tvSymbol: "OKX:BTCUSDT.P",     pinned: true,  desc: "OKX 比特币永续" },
-            { id: "US:KORU",    ticker: "KORU",    label: "KORU",    icon: "🇺🇸", market: "US",  emSecId: "107.KORU",         tvSymbol: "AMEX:KORU",         pinned: false, desc: "美股 Direxion 3x韩国ETF" }
+            { id: "OKX:QQQ",    ticker: "QQQ",     label: "QQQ",     icon: "🪙", market: "OKX", okxInstId: "QQQ-USDT-SWAP",  tvSymbol: "OKX:QQQUSDT.P",     pinned: false, desc: "OKX 纳指100ETF永续" },
+            { id: "OKX:NVDA",   ticker: "NVDA",    label: "NVDA",    icon: "🪙", market: "OKX", okxInstId: "NVDA-USDT-SWAP", tvSymbol: "OKX:NVDAUSDT.P",    pinned: false, desc: "OKX 英伟达永续" },
+            { id: "OKX:SOXX",   ticker: "SOXX",    label: "SOXX",    icon: "🪙", market: "OKX", okxInstId: "SOXX-USDT-SWAP", tvSymbol: "OKX:SOXXUSDT.P",    pinned: false, desc: "OKX 半导体ETF永续 (SMH同板块)" },
+            { id: "OKX:SMH",    ticker: "SMH",     label: "SMH",     icon: "🪙", market: "OKX", okxInstId: "SMH-USDT-SWAP",  tvSymbol: "OKX:SMHUSDT.P",     pinned: false, desc: "OKX VanEck半导体ETF永续" }
         ];
         const TICKER_DESC_MAP = {
+            "EWY":  "1倍韩国ETF (KORU情绪标尺)",
             "KORU": "3倍做多韩国ETF",
+            "SOXX": "iShares半导体ETF",
+            "ZEC":  "Zcash",
+            "ZECUSDC": "Zcash",
             "SOXL": "3倍做多半导体ETF",
             "SOXS": "3倍做空半导体ETF",
             "QQQ":  "纳指100ETF",
@@ -3054,7 +3060,7 @@ export default {
                     market: "BN",
                     bnSymbol: raw.bnSymbol || ticker,
                     tvSymbol: `BINANCE:${ticker}.P`,
-                    pinned: Boolean(raw.pinned || id === "BN:BTCUSDC" || id === "BN:ETHUSDC"),
+                    pinned: Boolean(raw.pinned || id === "BN:BTCUSDC" || id === "BN:ETHUSDC" || id === "BN:ZECUSDC"),
                     desc: raw.desc || `币安 ${descBase}永续 (挂单0费率)`
                 };
             }
@@ -3085,6 +3091,12 @@ export default {
         }
 
         let userWatchlist = DEFAULT_WATCHLIST.slice();
+        if (!localStorage.getItem("quant_watchlist_v20261201_slim")) {
+            try {
+                localStorage.setItem("quant_user_watchlist", JSON.stringify(DEFAULT_WATCHLIST));
+                localStorage.setItem("quant_watchlist_v20261201_slim", "1");
+            } catch (e) {}
+        }
         try {
             const savedWl = JSON.parse(localStorage.getItem("quant_user_watchlist") || "null");
             if (Array.isArray(savedWl) && savedWl.length >= 1) {
@@ -3104,7 +3116,7 @@ export default {
                         seenIds.add(defItem.id);
                     }
                 });
-                ["OKX:KORU", "BN:ETHUSDC", "BN:BTCUSDC"].forEach(pinId => {
+                ["OKX:KORU", "OKX:EWY", "BN:ZECUSDC", "BN:ETHUSDC", "BN:BTCUSDC"].forEach(pinId => {
                     const idx = migrated.findIndex(x => x.id === pinId);
                     if (idx > 0) {
                         const [item] = migrated.splice(idx, 1);
@@ -3701,6 +3713,7 @@ export default {
             // 兼容旧版 KORU / BTC 存档 key，并为币安 BTCUSDC / ETHUSDC 提供独立且与作战台联动的 key
             if (symObj.id === "BN:BTCUSDC") return "BTCUSDC";
             if (symObj.id === "BN:ETHUSDC") return "ETHUSDC";
+            if (symObj.id === "BN:ZECUSDC") return "ZECUSDC";
             if (symObj.id === "OKX:KORU") return "KORU";
             if (symObj.id === "OKX:BTC") return "BTC";
             if (symObj.market === "US" && customHorizontalLines[symObj.ticker] && !customHorizontalLines[symObj.id]) {
