@@ -2662,7 +2662,7 @@
         }
 
         function copyCloudflareWorkerCode() {
-            const workerCode = `// Cloudflare Worker：行情免翻墙转发 + Mac/手机端 KV 云端双向同步双合一版
+            const workerCode = String.raw`// Cloudflare Worker：行情免翻墙转发 + Mac/手机端 KV 云端双向同步双合一版
 // 提示：在 Worker 设置 -> 绑定 (Bindings) 中添加 KV 命名空间，变量名填 QUANT_KV 即可永久跨端同步
 const memorySyncFallback = new Map();
 
