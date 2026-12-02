@@ -689,13 +689,7 @@
         return `${sign}$${abs.toFixed(1)}M`;
     }
 
-    function parseFarsideHtmlClient(html, asset) {
-        const tables = html.match(/<table[\s\S]*?<\/table>/gi) || [];
-        let bestTable = "";
-        for (const t of tables) {
-            if (/class=["'][^"']*etf/i.test(t) || t.length > bestTable.length) bestTable = t;
-        }
-        const strip = (s) => s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+    function extractEtfRowsFromMatrixClient(matrix, asset) {
         const parseVal = (s) => {
             const t = String(s || "").trim().replace(/,/g, "");
             if (!t || t === "-" || t === "—" || t === "N/A") return 0;
@@ -704,15 +698,13 @@
             if (!isFinite(num)) return null;
             return neg ? -Math.abs(num) : num;
         };
-        const trList = bestTable.match(/<tr[\s\S]*?<\/tr>/gi) || [];
+        const monthMap = { jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06", jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12" };
         let headers = [];
         const rows = [];
-        const monthMap = { jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06", jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12" };
-        for (const tr of trList) {
-            const cells = (tr.match(/<t[hd][\s\S]*?<\/t[hd]>/gi) || []).map(strip);
+        for (const cells of matrix) {
             if (cells.length < 3) continue;
-            const first = cells[0];
-            if (!headers.length && /date/i.test(first)) {
+            const first = cells[0] || "";
+            if (!headers.length && (/date/i.test(first) || cells.some(c => /^(IBIT|FBTC|GBTC|BITB|ETHA|ETHE|FETH|BSOL|GSOL|VSOL|Total)$/i.test(c)))) {
                 headers = cells.slice(1);
                 continue;
             }
@@ -743,6 +735,31 @@
         }
         const issuers = headers.filter(h => h && !/^total$/i.test(h) && !/^fee$/i.test(h));
         return { ok: rows.length > 0, asset, source: "Farside Investors", updatedAt: Date.now(), issuers, rows };
+    }
+
+    function parseFarsideHtmlClient(html, asset) {
+        const tables = html.match(/<table[\s\S]*?<\/table>/gi) || [];
+        let bestTable = "";
+        for (const t of tables) {
+            if (/class=["'][^"']*etf/i.test(t) || t.length > bestTable.length) bestTable = t;
+        }
+        const strip = (s) => s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+        const trList = bestTable.match(/<tr[\s\S]*?<\/tr>/gi) || [];
+        const matrix = trList.map(tr => (tr.match(/<t[hd][\s\S]*?<\/t[hd]>/gi) || []).map(strip));
+        return extractEtfRowsFromMatrixClient(matrix, asset);
+    }
+
+    function parseFarsideMarkdownClient(md, asset) {
+        const lines = String(md || "").split(/\r?\n/);
+        const matrix = [];
+        for (const line of lines) {
+            const t = line.trim();
+            if (!t.includes("|")) continue;
+            if (/^\|?[\s:\-|]+\|?$/.test(t)) continue;
+            const cells = t.replace(/^\|/, "").replace(/\|$/, "").split("|").map(s => s.replace(/\*\*/g, "").trim());
+            if (cells.length >= 3) matrix.push(cells);
+        }
+        return extractEtfRowsFromMatrixClient(matrix, asset);
     }
 
     function computeEtfMetrics(payload) {
@@ -801,26 +818,61 @@
 
         const relayBase = (typeof getCustomRelayBase === "function" && getCustomRelayBase())
             || (typeof LEGACY_WORKERS_DEV_URL !== "undefined" ? LEGACY_WORKERS_DEV_URL : "");
+        const target = ETF_FARSIDE_URLS[key] || ETF_FARSIDE_URLS.btc;
+        let isOldWorker = false;
+        const diagErrors = [];
 
         // 1. 优先走 Cloudflare Worker /etf 专用解析接口
         if (relayBase) {
             try {
                 const url = `${relayBase.replace(/\/+$/, "")}/etf?asset=${encodeURIComponent(key)}${force ? "&refresh=1" : ""}`;
                 const res = await fetch(url, { cache: "no-store" });
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data && data.ok && Array.isArray(data.rows) && data.rows.length > 0) {
-                        etfDataCache[key] = data;
-                        try { localStorage.setItem(lsKey, JSON.stringify(data)); } catch (e) {}
-                        if (key === "btc") syncLatestBtcEtfToGlobal(data);
-                        return data;
-                    }
+                let data = null;
+                try { data = await res.json(); } catch (e) {}
+                if (res.ok && data && data.ok && Array.isArray(data.rows) && data.rows.length > 0) {
+                    etfDataCache[key] = data;
+                    try { localStorage.setItem(lsKey, JSON.stringify(data)); } catch (e) {}
+                    if (key === "btc") syncLatestBtcEtfToGlobal(data);
+                    return data;
                 }
-            } catch (e) {}
+                if (data && data.status === "ok" && !data.etfReady) {
+                    isOldWorker = true;
+                    diagErrors.push("Worker 尚未部署 /etf 路由");
+                } else if (data && data.error) {
+                    diagErrors.push(`Worker /etf: ${data.error}`);
+                } else {
+                    diagErrors.push(`Worker /etf HTTP ${res.status}`);
+                }
+            } catch (e) {
+                diagErrors.push(`Worker 网络异常: ${e?.message || e}`);
+            }
+        }
 
-            // 2. 兜底：走 Worker ?url= 代理抓取 Farside HTML 在前端解析
+        // 2. 零配置兜底：浏览器直连 Jina Reader 解析 Farside 表格（天然支持 CORS 且绕过 Cloudflare 403）
+        try {
+            const jinaUrl = `https://r.jina.ai/${target}`;
+            const res = await fetch(jinaUrl, { headers: { "Accept": "text/plain" }, cache: "no-store" });
+            if (res.ok) {
+                const md = await res.text();
+                const parsed = parseFarsideMarkdownClient(md, key);
+                if (parsed.ok) {
+                    parsed.via = "browser-jina";
+                    etfDataCache[key] = parsed;
+                    try { localStorage.setItem(lsKey, JSON.stringify(parsed)); } catch (e) {}
+                    if (key === "btc") syncLatestBtcEtfToGlobal(parsed);
+                    return parsed;
+                }
+                diagErrors.push("Jina 表格解析为空");
+            } else {
+                diagErrors.push(`Jina HTTP ${res.status}`);
+            }
+        } catch (e) {
+            diagErrors.push("Jina 直连不可达");
+        }
+
+        // 3. 兜底：走 Worker ?url= 代理抓取 Farside HTML 在前端解析
+        if (relayBase) {
             try {
-                const target = ETF_FARSIDE_URLS[key] || ETF_FARSIDE_URLS.btc;
                 const proxyUrl = `${relayBase.replace(/\/+$/, "")}/?url=${encodeURIComponent(target)}`;
                 const res = await fetch(proxyUrl, { cache: "no-store" });
                 if (res.ok) {
@@ -836,7 +888,13 @@
             } catch (e) {}
         }
 
-        return { ok: false, asset: key, error: "NEED_WORKER_UPDATE" };
+        return {
+            ok: false,
+            asset: key,
+            error: isOldWorker ? "NEED_WORKER_UPDATE" : "UPSTREAM_FAILED",
+            detail: diagErrors.join(" · "),
+            relayBase
+        };
     }
 
     function syncLatestBtcEtfToGlobal(payload) {
@@ -1103,13 +1161,21 @@
         const payload = await fetchEtfFlowData(chartEtfAsset, force);
         if (!payload || !payload.ok) {
             if (kpiRow) {
+                const needDeploy = payload?.error === "NEED_WORKER_UPDATE";
+                const titleText = needDeploy
+                    ? "⚡ 尚未在你的 Cloudflare Worker 中部署 <code>/etf</code> 抓取路由"
+                    : "⚠️ 现货 ETF 数据拉取受阻（Farside 上游拦截或中继未更新）";
+                const detailLine = payload?.detail
+                    ? `<div style="font-size:11px; color:var(--neon-amber); margin-top:4px; font-family:monospace;">诊断：${payload.detail}${payload.relayBase ? " · 当前中继: " + payload.relayBase : ""}</div>`
+                    : "";
                 kpiRow.innerHTML = `
                     <div class="etf-setup-box">
                         <div>
-                            <b>⚡ 尚未在你的 Cloudflare Worker 中部署 <code>/etf</code> 抓取路由</b>
+                            <b>${titleText}</b>
                             <div style="font-size:11.5px; color:var(--text-muted); margin-top:3px;">
-                                点右侧一键复制新版 Worker 代码，粘贴覆盖到你的 Cloudflare Worker 并点击 Deploy，即可永久免费拉取 Farside Investors 全量 BTC / ETH / SOL 现货 ETF 每日资金流（零 API Key）。
+                                点右侧复制新版 Worker 代码（已内置 Jina Reader 防 403 兜底）覆盖部署后点击刷新即可。
                             </div>
+                            ${detailLine}
                         </div>
                         <div style="display:flex; gap:6px; flex-shrink:0;">
                             <button type="button" class="btn-sm active" onclick="copyCloudflareWorkerCode()">📋 复制新版 Worker 代码</button>
