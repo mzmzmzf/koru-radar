@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261129-swiss5">
+    <link rel="stylesheet" href="./styles/main.css?v=20261203-timeaxis">
 </head>
 <body>
 
@@ -618,6 +618,7 @@
                         </div>
                         <div id="lwObvCvdChartContainer" style="width:100%; height:100%;"></div>
                     </div>
+                    <div id="lwCrosshairTimePill" class="lw-crosshair-time-pill" aria-hidden="true"></div>
                 </div>
 
                 <div id="tvWidgetContainer" style="width:100%; height:100%; display:none;"></div>
@@ -4692,26 +4693,64 @@ export default {
             });
             if (typeof syncDisciplineBeaconPosition === "function") syncDisciplineBeaconPosition();
             applyCustomChartHeights();
+            syncBottomTimeAxisVisibility();
             renderDrawingToolbarState();
             syncFloatingDrawDockUI();
         }
 
-        function formatBeijingTime(unixSec, mode = false) {
+        function getBeijingTimeParts(unixSec) {
             const d = new Date(unixSec * 1000);
             const parts = new Intl.DateTimeFormat("zh-CN", {
                 timeZone: "Asia/Shanghai",
                 year: "numeric",
                 month: "2-digit",
                 day: "2-digit",
+                weekday: "short",
                 hour: "2-digit",
                 minute: "2-digit",
                 hour12: false
             }).formatToParts(d);
-            const getP = (t) => (parts.find(x => x.type === t) || {}).value || "00";
-            if (mode === "month") return `${getP("year")}/${getP("month")}`;
-            if (mode === "week") return `${getP("year").slice(-2)}/${getP("month")}/${getP("day")}`;
-            if (mode === true || mode === "date") return `${getP("month")}/${getP("day")}`;
-            return `${getP("month")}/${getP("day")} ${getP("hour")}:${getP("minute")}`;
+            const getP = (t) => (parts.find(x => x.type === t) || {}).value || "";
+            return {
+                year: getP("year") || "2026",
+                month: getP("month") || "01",
+                day: getP("day") || "01",
+                weekday: (getP("weekday") || "").replace("星期", "周"),
+                hour: getP("hour") || "00",
+                minute: getP("minute") || "00"
+            };
+        }
+
+        function formatBeijingTime(unixSec, mode = false) {
+            const p = getBeijingTimeParts(unixSec);
+            if (mode === "month") return `${p.year}/${p.month}`;
+            if (mode === "week") return `${p.year.slice(-2)}/${p.month}/${p.day}`;
+            if (mode === true || mode === "date") return `${p.month}/${p.day}`;
+            return `${p.month}/${p.day} ${p.hour}:${p.minute}`;
+        }
+
+        function formatBasicAxisTick(unixSec, tickMarkType, tickMode = false) {
+            const p = getBeijingTimeParts(unixSec);
+            const mNum = Number(p.month);
+            const dNum = Number(p.day);
+            if (tickMarkType === 0) return p.year;
+            if (tickMarkType === 1) return `${mNum}月`;
+            if (tickMarkType === 2) {
+                if (!tickMode) return `${dNum}日`;
+                return `${mNum}/${dNum}`;
+            }
+            if (tickMarkType === 3 || tickMarkType === 4) {
+                return `${p.hour}:${p.minute}`;
+            }
+            return formatBeijingTime(unixSec, tickMode);
+        }
+
+        function formatDetailedCrosshairTime(unixSec, tickMode = false) {
+            const p = getBeijingTimeParts(unixSec);
+            const wk = p.weekday ? `${p.weekday} ` : "";
+            if (tickMode === "month") return `${p.year}年${Number(p.month)}月`;
+            if (tickMode === "week" || tickMode === "date") return `${wk}${p.year}-${p.month}-${p.day}`;
+            return `${wk}${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
         }
 
         function getTickFormatModeForInterval(tf) {
@@ -4719,6 +4758,79 @@ export default {
             if (tf === "W") return "week";
             if (tf === "D" || tf === "3D") return "date";
             return false;
+        }
+
+        function syncBottomTimeAxisVisibility() {
+            if (typeof lwChart === "undefined" || !lwChart) return;
+            const isStrat = chartEngineMode === "STRAT";
+            const tickMode = getTickFormatModeForInterval(tvInterval);
+            const p = getChartPalette();
+            const candidates = [
+                { chart: lwObvCvdChart, active: isStrat && showObvCvdSubchart },
+                { chart: lwMacdChart,   active: isStrat && showMacdSubchart },
+                { chart: lwNetposChart, active: isStrat && showNetposSubchart },
+                { chart: lwCvdChart,    active: isStrat && showCvdSubchart },
+                { chart: lwChart,       active: true }
+            ];
+            let bottomChart = lwChart;
+            for (const item of candidates) {
+                if (item.active && item.chart) {
+                    bottomChart = item.chart;
+                    break;
+                }
+            }
+            const allCharts = [lwChart, lwCvdChart, lwNetposChart, lwMacdChart, lwObvCvdChart];
+            allCharts.forEach(ch => {
+                if (!ch) return;
+                const isBottom = ch === bottomChart;
+                try {
+                    ch.applyOptions({
+                        crosshair: {
+                            vertLine: { color: p.crosshairColor, labelVisible: false },
+                            horzLine: { color: p.crosshairColor }
+                        },
+                        timeScale: {
+                            visible: isBottom,
+                            borderColor: p.border,
+                            timeVisible: !tickMode,
+                            secondsVisible: false,
+                            tickMarkFormatter: (time, tickMarkType) => formatBasicAxisTick(time, tickMarkType, tickMode)
+                        }
+                    });
+                } catch (e) {}
+            });
+        }
+
+        function hideCrosshairTimePill() {
+            const pill = document.getElementById("lwCrosshairTimePill");
+            if (pill) pill.style.display = "none";
+        }
+
+        function updateCrosshairTimePill(sourceChart, time) {
+            const pill = document.getElementById("lwCrosshairTimePill");
+            const wrapper = document.getElementById("lwChartWrapper");
+            if (!pill || !wrapper || !time || !lwChart) {
+                hideCrosshairTimePill();
+                return;
+            }
+            const refChart = sourceChart || lwChart;
+            let x = null;
+            try { x = refChart.timeScale().timeToCoordinate(time); } catch (e) {}
+            if (x === null || !isFinite(x)) {
+                try { x = lwChart.timeScale().timeToCoordinate(time); } catch (e) {}
+            }
+            if (x === null || !isFinite(x)) {
+                hideCrosshairTimePill();
+                return;
+            }
+            const tickMode = getTickFormatModeForInterval(tvInterval);
+            pill.textContent = formatDetailedCrosshairTime(time, tickMode);
+            pill.style.display = "inline-flex";
+            const rightScaleW = 68;
+            const plotW = Math.max(160, wrapper.clientWidth - rightScaleW);
+            const pillW = pill.offsetWidth || 156;
+            const clampedLeft = Math.max(6, Math.min(plotW - pillW - 6, Math.round(x - pillW / 2)));
+            pill.style.left = `${clampedLeft}px`;
         }
 
         function syncAllTimeScalesFrom(sourceChart, range) {
@@ -4748,6 +4860,7 @@ export default {
         let isSyncingCrosshair = false;
 
         function restoreAllChartHudsAndCrosshairs(sourceChart = null) {
+            hideCrosshairTimePill();
             if (lwLastDataCache.length) updateLwHudText(lwLastDataCache[lwLastDataCache.length - 1]);
             if (lwCvdCache.length) updateCvdHudValues(lwCvdCache[lwCvdCache.length - 1]);
             if (lwNetposCache.length) updateNetposHudValues(lwNetposCache[lwNetposCache.length - 1]);
@@ -4772,6 +4885,7 @@ export default {
                 restoreAllChartHudsAndCrosshairs(sourceChart);
                 return;
             }
+            updateCrosshairTimePill(sourceChart, time);
             isSyncingCrosshair = true;
             try {
                 const mainFound = lwLastDataCache.length ? lwLastDataCache.find(x => x.time === time) : null;
@@ -4837,7 +4951,7 @@ export default {
                 grid: getGridOptions(),
                 crosshair: {
                     mode: LightweightCharts.CrosshairMode.Normal,
-                    vertLine: { color: p.crosshairColor },
+                    vertLine: { color: p.crosshairColor, labelVisible: false },
                     horzLine: { color: p.crosshairColor }
                 },
                 rightPriceScale: {
@@ -4859,10 +4973,10 @@ export default {
                     shiftVisibleRangeOnNewBar: false,
                     timeVisible: !tickMode,
                     secondsVisible: false,
-                    tickMarkFormatter: (time) => formatBeijingTime(time, tickMode)
+                    tickMarkFormatter: (time, tickMarkType) => formatBasicAxisTick(time, tickMarkType, tickMode)
                 },
                 localization: {
-                    timeFormatter: (time) => formatBeijingTime(time, tickMode === "month" ? "month" : (tickMode ? "week" : false))
+                    timeFormatter: (time) => formatDetailedCrosshairTime(time, tickMode)
                 }
             });
 
@@ -4910,9 +5024,10 @@ export default {
             });
 
             const restoreLatestHud = () => restoreAllChartHudsAndCrosshairs(null);
-            if (container && container.dataset.hudLeaveBound !== "1") {
-                container.dataset.hudLeaveBound = "1";
-                container.addEventListener("mouseleave", restoreLatestHud);
+            const chartWrap = document.getElementById("lwChartWrapper");
+            if (chartWrap && chartWrap.dataset.hudLeaveBound !== "1") {
+                chartWrap.dataset.hudLeaveBound = "1";
+                chartWrap.addEventListener("mouseleave", restoreLatestHud);
             }
 
             lwChart.subscribeCrosshairMove((param) => {
@@ -4959,6 +5074,7 @@ export default {
 
             bindDrawOverlayEvents();
             resizeAndRenderDrawOverlay();
+            syncBottomTimeAxisVisibility();
         }
 
         function updateLwHudText(bar) {
@@ -7752,6 +7868,7 @@ export default {
             } finally {
                 isSyncingTimeScale = false;
             }
+            syncBottomTimeAxisVisibility();
 
             if (lockedRange) {
                 lockMainAndSubchartRanges(lockedRange);

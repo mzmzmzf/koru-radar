@@ -931,6 +931,34 @@ body.light-theme .om-draw-shortcut-pill.active {
     position: relative;
     border-top: 1px solid var(--border-color);
 }
+.lw-crosshair-time-pill {
+    display: none;
+    position: absolute;
+    bottom: 2px;
+    left: 0;
+    z-index: 28;
+    pointer-events: none;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 10px;
+    border-radius: 4px;
+    background: #131722;
+    color: #ffffff;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.36);
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+}
+body.light-theme .lw-crosshair-time-pill {
+    background: #131722;
+    color: #ffffff;
+    border-color: #131722;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.28);
+}
 
 /* 分隔拖拽条：严格遵循浅色/深色毛玻璃主题，浅色下绝不出现黑条 */
 .lw-pane-resizer {
