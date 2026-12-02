@@ -2809,3 +2809,284 @@ body.swiss-minimal-mode .form-input:focus {
         animation-duration: 0.01ms !important;
     }
 }
+
+/* ============================================================================
+   📊 底部可折叠 ETF 资金流 & 合约情绪看板（默认收起，零占用主图视野）
+   ============================================================================ */
+#tvChartCard.etf-panel-open .tv-chart-shell,
+#tvChartCard.etf-panel-open .chart-watchlist-sidebar,
+#tvChartCard.etf-panel-open .chart-quick-dock,
+body.swiss-minimal-mode #tvChartCard.etf-panel-open .tv-chart-shell,
+body.swiss-minimal-mode #tvChartCard.etf-panel-open .chart-watchlist-sidebar,
+body.swiss-minimal-mode #tvChartCard.etf-panel-open .chart-quick-dock {
+    height: clamp(320px, 50dvh, 520px) !important;
+    min-height: 300px !important;
+}
+
+.chart-etf-panel {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    background: var(--bg-card);
+    border-top: 1px solid var(--border-color);
+    padding: 10px 18px 14px 18px;
+    color: var(--text-main);
+    font-variant-numeric: tabular-nums;
+}
+
+.etf-panel-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.etf-panel-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.etf-panel-brand {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-main);
+    padding-right: 8px;
+    border-right: 1px solid var(--border-color);
+}
+
+.etf-tab-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.etf-tab-btn:hover {
+    color: var(--text-main);
+}
+
+.etf-tab-btn.active {
+    background: rgba(41, 98, 255, 0.15);
+    border-color: rgba(59, 130, 246, 0.42);
+    color: #93c5fd;
+}
+
+body.light-theme .etf-tab-btn.active {
+    background: #eef4ff;
+    border-color: #bfd4fb;
+    color: #1d4ed8;
+}
+
+.etf-summary-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.etf-summary-strip b {
+    color: var(--text-main);
+}
+
+.etf-sep {
+    opacity: 0.35;
+}
+
+.etf-panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.etf-tab-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.etf-controls-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.etf-ctrl-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.etf-source-hint {
+    font-size: 11.5px;
+    color: var(--text-muted);
+}
+
+.etf-kpi-row,
+.etf-deriv-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+}
+
+@media (max-width: 960px) {
+    .etf-kpi-row,
+    .etf-deriv-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.etf-kpi-card {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.etf-kpi-label {
+    font-size: 11.5px;
+    color: var(--text-muted);
+}
+
+.etf-kpi-val {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-main);
+}
+
+.etf-kpi-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.etf-combo-chart-wrap {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 10px 12px 6px 12px;
+}
+
+.etf-chart-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 6px;
+    color: var(--text-main);
+}
+
+.etf-legend {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.etf-legend i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    margin-right: 4px;
+    vertical-align: middle;
+}
+
+.etf-chart-tooltip {
+    position: absolute;
+    top: 4px;
+    z-index: 5;
+    pointer-events: none;
+    background: #131722;
+    color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 5px;
+    padding: 4px 9px;
+    font-size: 11.5px;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+}
+
+.etf-issuer-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+    gap: 6px;
+}
+
+.etf-issuer-card {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 7px 9px;
+    text-align: left;
+    cursor: pointer;
+    color: var(--text-main);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.etf-issuer-card:hover {
+    border-color: var(--neon-cyan);
+    background: var(--bg-card);
+}
+
+.etf-iss-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+}
+
+.etf-iss-mid {
+    font-size: 10.5px;
+    color: var(--text-muted);
+}
+
+.etf-iss-quote {
+    font-size: 10.5px;
+    color: var(--text-muted);
+}
+
+.etf-setup-box {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--bg-subtle);
+    border: 1px dashed var(--border-color);
+    border-radius: 6px;
+    padding: 12px 14px;
+    font-size: 12.5px;
+}
+
+.etf-loading-msg,
+.etf-empty-msg {
+    grid-column: 1 / -1;
+    padding: 16px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-muted);
+}

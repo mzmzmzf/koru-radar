@@ -648,6 +648,7 @@
         setTimeout(() => {
             window.refreshAutomatedMacroIntel(false);
             window.renderFlashCrashAndKnifeRadar();
+            if (typeof window.initChartEtfPanel === "function") window.initChartEtfPanel();
         }, 1200);
         setInterval(() => {
             if (document.visibilityState === "visible") {
@@ -657,7 +658,575 @@
         setInterval(() => {
             if (document.visibilityState === "visible") {
                 window.renderFlashCrashAndKnifeRadar();
+                if (typeof window.renderChartEtfSummaryAndDeriv === "function") window.renderChartEtfSummaryAndDeriv();
             }
         }, 30000);
     });
+
+    // =========================================================================
+    // 底部可折叠 ETF 资金流 & 合约情绪看板（Farside Investors + Yahoo + 本机实时衍生品）
+    // =========================================================================
+    let isChartEtfPanelOpen = false;
+    let chartEtfActiveTab = "flow"; // 'flow' | 'deriv'
+    let chartEtfAsset = "btc";      // 'btc' | 'eth' | 'sol'
+    let chartEtfWindow = 60;        // 30 | 60 | 120
+    const etfDataCache = {};
+    const etfIssuerQuoteCache = {};
+    window.latestBtcEtfFlow = null;
+
+    const ETF_FARSIDE_URLS = {
+        btc: "https://farside.co.uk/btc/",
+        eth: "https://farside.co.uk/eth/",
+        sol: "https://farside.co.uk/solana-etf-flow-all-data/"
+    };
+
+    function formatFlowM(val, showPlus = true) {
+        const n = Number(val);
+        if (!isFinite(n)) return "--";
+        const sign = n > 0 ? (showPlus ? "+" : "") : (n < 0 ? "-" : "");
+        const abs = Math.abs(n);
+        if (abs >= 1000) return `${sign}$${(abs / 1000).toFixed(2)}B`;
+        return `${sign}$${abs.toFixed(1)}M`;
+    }
+
+    function parseFarsideHtmlClient(html, asset) {
+        const tables = html.match(/<table[\s\S]*?<\/table>/gi) || [];
+        let bestTable = "";
+        for (const t of tables) {
+            if (/class=["'][^"']*etf/i.test(t) || t.length > bestTable.length) bestTable = t;
+        }
+        const strip = (s) => s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+        const parseVal = (s) => {
+            const t = String(s || "").trim().replace(/,/g, "");
+            if (!t || t === "-" || t === "—" || t === "N/A") return 0;
+            const neg = /^\(.*\)$/.test(t);
+            const num = parseFloat(t.replace(/[()]/g, ""));
+            if (!isFinite(num)) return null;
+            return neg ? -Math.abs(num) : num;
+        };
+        const trList = bestTable.match(/<tr[\s\S]*?<\/tr>/gi) || [];
+        let headers = [];
+        const rows = [];
+        const monthMap = { jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06", jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12" };
+        for (const tr of trList) {
+            const cells = (tr.match(/<t[hd][\s\S]*?<\/t[hd]>/gi) || []).map(strip);
+            if (cells.length < 3) continue;
+            const first = cells[0];
+            if (!headers.length && /date/i.test(first)) {
+                headers = cells.slice(1);
+                continue;
+            }
+            let isoDate = null;
+            const m1 = first.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
+            const m2 = first.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            if (m1 && monthMap[m1[2].toLowerCase()]) {
+                isoDate = `${m1[3]}-${monthMap[m1[2].toLowerCase()]}-${m1[1].padStart(2, "0")}`;
+            } else if (m2) {
+                isoDate = m2[0];
+            }
+            if (!isoDate || !headers.length) continue;
+            const flows = {};
+            let total = null;
+            for (let i = 0; i < headers.length; i++) {
+                const col = headers[i];
+                const val = parseVal(cells[i + 1]);
+                if (val === null) continue;
+                if (/^total$/i.test(col)) total = val;
+                else if (col && !/^fee$/i.test(col)) flows[col] = val;
+            }
+            if (total === null) {
+                const vals = Object.values(flows);
+                if (!vals.length) continue;
+                total = vals.reduce((a, b) => a + b, 0);
+            }
+            rows.push({ date: isoDate, total: Math.round(total * 10) / 10, flows });
+        }
+        const issuers = headers.filter(h => h && !/^total$/i.test(h) && !/^fee$/i.test(h));
+        return { ok: rows.length > 0, asset, source: "Farside Investors", updatedAt: Date.now(), issuers, rows };
+    }
+
+    function computeEtfMetrics(payload) {
+        const rows = Array.isArray(payload?.rows) ? payload.rows : [];
+        if (!rows.length) return null;
+        let cum = 0;
+        const enriched = rows.map(r => {
+            cum += Number(r.total) || 0;
+            return { ...r, cumM: Math.round(cum * 10) / 10 };
+        });
+        const latest = enriched[enriched.length - 1];
+        const sumLast = (k) => enriched.slice(-k).reduce((a, r) => a + (Number(r.total) || 0), 0);
+        const dir = latest.total >= 0 ? 1 : -1;
+        let streak = 0;
+        for (let i = enriched.length - 1; i >= 0; i--) {
+            const v = Number(enriched[i].total) || 0;
+            if ((dir > 0 && v > 0) || (dir < 0 && v < 0)) streak++;
+            else break;
+        }
+        const issuerCum = {};
+        (payload.issuers || []).forEach(k => { issuerCum[k] = 0; });
+        enriched.forEach(r => {
+            Object.entries(r.flows || {}).forEach(([k, v]) => {
+                issuerCum[k] = (issuerCum[k] || 0) + (Number(v) || 0);
+            });
+        });
+        return {
+            enriched,
+            latest,
+            sum5: sumLast(5),
+            sum10: sumLast(10),
+            sum30: sumLast(30),
+            totalCum: latest.cumM,
+            totalDays: enriched.length,
+            streak,
+            streakDir: dir,
+            issuerCum
+        };
+    }
+
+    async function fetchEtfFlowData(asset = "btc", force = false) {
+        const key = String(asset || "btc").toLowerCase();
+        const lsKey = `quant_etf_flow_cache_${key}`;
+        if (!force && etfDataCache[key] && (Date.now() - etfDataCache[key].updatedAt) < 15 * 60 * 1000) {
+            return etfDataCache[key];
+        }
+        if (!force) {
+            try {
+                const saved = JSON.parse(localStorage.getItem(lsKey) || "null");
+                if (saved && saved.ok && Array.isArray(saved.rows) && saved.rows.length && (Date.now() - (saved.updatedAt || 0)) < 15 * 60 * 1000) {
+                    etfDataCache[key] = saved;
+                    return saved;
+                }
+            } catch (e) {}
+        }
+
+        const relayBase = (typeof getCustomRelayBase === "function" && getCustomRelayBase())
+            || (typeof LEGACY_WORKERS_DEV_URL !== "undefined" ? LEGACY_WORKERS_DEV_URL : "");
+
+        // 1. 优先走 Cloudflare Worker /etf 专用解析接口
+        if (relayBase) {
+            try {
+                const url = `${relayBase.replace(/\/+$/, "")}/etf?asset=${encodeURIComponent(key)}${force ? "&refresh=1" : ""}`;
+                const res = await fetch(url, { cache: "no-store" });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.ok && Array.isArray(data.rows) && data.rows.length > 0) {
+                        etfDataCache[key] = data;
+                        try { localStorage.setItem(lsKey, JSON.stringify(data)); } catch (e) {}
+                        if (key === "btc") syncLatestBtcEtfToGlobal(data);
+                        return data;
+                    }
+                }
+            } catch (e) {}
+
+            // 2. 兜底：走 Worker ?url= 代理抓取 Farside HTML 在前端解析
+            try {
+                const target = ETF_FARSIDE_URLS[key] || ETF_FARSIDE_URLS.btc;
+                const proxyUrl = `${relayBase.replace(/\/+$/, "")}/?url=${encodeURIComponent(target)}`;
+                const res = await fetch(proxyUrl, { cache: "no-store" });
+                if (res.ok) {
+                    const html = await res.text();
+                    const parsed = parseFarsideHtmlClient(html, key);
+                    if (parsed.ok) {
+                        etfDataCache[key] = parsed;
+                        try { localStorage.setItem(lsKey, JSON.stringify(parsed)); } catch (e) {}
+                        if (key === "btc") syncLatestBtcEtfToGlobal(parsed);
+                        return parsed;
+                    }
+                }
+            } catch (e) {}
+        }
+
+        return { ok: false, asset: key, error: "NEED_WORKER_UPDATE" };
+    }
+
+    function syncLatestBtcEtfToGlobal(payload) {
+        const m = computeEtfMetrics(payload);
+        if (!m) return;
+        window.latestBtcEtfFlow = {
+            date: m.latest.date,
+            latestM: m.latest.total,
+            sum5M: m.sum5,
+            sum10M: m.sum10,
+            sum30M: m.sum30,
+            cumM: m.totalCum,
+            streak: m.streak,
+            streakDir: m.streakDir
+        };
+    }
+
+    async function fetchEtfIssuerQuotes(issuers) {
+        if (!Array.isArray(issuers) || !issuers.length || typeof smartFetchJson !== "function") return;
+        const now = Date.now();
+        const stale = issuers.slice(0, 12).filter(sym => {
+            const c = etfIssuerQuoteCache[sym];
+            return !c || (now - c.ts) > 60000;
+        });
+        if (!stale.length) return;
+        await Promise.allSettled(stale.map(async (sym) => {
+            try {
+                const res = await smartFetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=2d`, { timeoutMs: 5500 });
+                const meta = res?.data?.chart?.result?.[0]?.meta;
+                const p = Number(meta?.regularMarketPrice);
+                const prev = Number(meta?.chartPreviousClose || meta?.previousClose);
+                if (isFinite(p) && p > 0) {
+                    const chg = (isFinite(prev) && prev > 0) ? ((p - prev) / prev) * 100 : null;
+                    etfIssuerQuoteCache[sym] = { price: p, chgPct: chg, ts: Date.now() };
+                }
+            } catch (e) {}
+        }));
+    }
+
+    window.jumpToUsEtfChart = function (ticker) {
+        const sym = String(ticker || "").toUpperCase().trim();
+        if (!sym) return;
+        if (typeof userWatchlist !== "undefined" && Array.isArray(userWatchlist)) {
+            const targetId = `US:${sym}`;
+            if (!userWatchlist.some(x => x.id === targetId)) {
+                userWatchlist.push({
+                    id: targetId,
+                    ticker: sym,
+                    label: sym,
+                    icon: "🇺🇸",
+                    market: "US",
+                    tvSymbol: sym,
+                    pinned: false,
+                    desc: `美股现货 ETF (${sym})`
+                });
+                try { localStorage.setItem("quant_user_watchlist", JSON.stringify(userWatchlist)); } catch (e) {}
+                if (typeof renderWatchlistSidebar === "function") renderWatchlistSidebar();
+            }
+            if (typeof selectWatchlistSymbol === "function") selectWatchlistSymbol(targetId);
+            if (typeof showToast === "function") showToast(`📈 已切换主图至美股 ETF：${sym}`);
+        }
+    };
+
+    function renderEtfComboSvg(enrichedRows, asset) {
+        const wrap = document.getElementById("etfComboChartWrap");
+        if (!wrap) return;
+        const rows = enrichedRows.slice(-chartEtfWindow);
+        if (!rows.length) {
+            wrap.innerHTML = `<div class="etf-empty-msg">暂无足够交易日数据</div>`;
+            return;
+        }
+        const W = 960;
+        const H = 175;
+        const padL = 62;
+        const padR = 58;
+        const padT = 16;
+        const padB = 24;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+
+        const maxAbsBar = Math.max(10, ...rows.map(r => Math.abs(r.total || 0))) * 1.12;
+        const cumVals = rows.map(r => r.cumM);
+        let minCum = Math.min(...cumVals);
+        let maxCum = Math.max(...cumVals);
+        if (Math.abs(maxCum - minCum) < 1) { maxCum += 10; minCum -= 10; }
+        const cumPad = (maxCum - minCum) * 0.1;
+        minCum -= cumPad;
+        maxCum += cumPad;
+
+        const yZero = padT + plotH / 2;
+        const barToY = (v) => yZero - (v / maxAbsBar) * (plotH / 2);
+        const cumToY = (v) => padT + plotH - ((v - minCum) / (maxCum - minCum)) * plotH;
+
+        const stepX = plotW / rows.length;
+        const barW = Math.max(2, Math.min(14, stepX * 0.68));
+
+        let barsSvg = "";
+        let linePts = [];
+        rows.forEach((r, i) => {
+            const cx = padL + i * stepX + stepX / 2;
+            const yVal = barToY(r.total);
+            const yTop = Math.min(yZero, yVal);
+            const barH = Math.max(1.2, Math.abs(yVal - yZero));
+            const col = r.total >= 0 ? "var(--neon-emerald)" : "var(--neon-red)";
+            barsSvg += `<rect class="etf-bar" data-idx="${i}" x="${(cx - barW / 2).toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="1" fill="${col}" fill-opacity="0.86" />`;
+            linePts.push(`${cx.toFixed(1)},${cumToY(r.cumM).toFixed(1)}`);
+        });
+
+        const xTickCount = Math.min(6, rows.length);
+        let xTicksSvg = "";
+        for (let k = 0; k < xTickCount; k++) {
+            const idx = Math.min(rows.length - 1, Math.round((k / Math.max(1, xTickCount - 1)) * (rows.length - 1)));
+            const cx = padL + idx * stepX + stepX / 2;
+            const lbl = rows[idx].date.slice(5);
+            xTicksSvg += `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--text-muted)" font-size="10">${lbl}</text>`;
+        }
+
+        const assetLabel = asset.toUpperCase();
+        wrap.innerHTML = `
+            <div class="etf-chart-head">
+                <span>${assetLabel} 现货 ETF 每日净流入与累计曲线</span>
+                <span class="etf-legend">
+                    <span><i style="background:var(--neon-emerald);"></i>净流入</span>
+                    <span><i style="background:var(--neon-red);"></i>净流出</span>
+                    <span><i style="background:#38bdf8; height:2px;"></i>累计净流入</span>
+                </span>
+            </div>
+            <div style="position:relative; width:100%;">
+                <svg id="etfComboSvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%; height:175px; display:block;">
+                    <line x1="${padL}" y1="${yZero.toFixed(1)}" x2="${W - padR}" y2="${yZero.toFixed(1)}" stroke="var(--border-color)" stroke-dasharray="3,3" />
+                    <text x="${padL - 6}" y="${padT + 8}" text-anchor="end" fill="var(--neon-emerald)" font-size="10">${formatFlowM(maxAbsBar)}</text>
+                    <text x="${padL - 6}" y="${yZero + 3}" text-anchor="end" fill="var(--text-muted)" font-size="10">0</text>
+                    <text x="${padL - 6}" y="${H - padB}" text-anchor="end" fill="var(--neon-red)" font-size="10">${formatFlowM(-maxAbsBar)}</text>
+                    <text x="${W - padR + 6}" y="${padT + 8}" text-anchor="start" fill="#38bdf8" font-size="10">${formatFlowM(maxCum, false)}</text>
+                    <text x="${W - padR + 6}" y="${H - padB}" text-anchor="start" fill="#38bdf8" font-size="10">${formatFlowM(minCum, false)}</text>
+                    ${barsSvg}
+                    <polyline fill="none" stroke="#38bdf8" stroke-width="1.8" points="${linePts.join(" ")}" />
+                    ${xTicksSvg}
+                </svg>
+                <div id="etfChartTooltip" class="etf-chart-tooltip" style="display:none;"></div>
+            </div>
+        `;
+
+        const svgEl = document.getElementById("etfComboSvg");
+        const tipEl = document.getElementById("etfChartTooltip");
+        if (svgEl && tipEl) {
+            svgEl.addEventListener("mousemove", (ev) => {
+                const rect = svgEl.getBoundingClientRect();
+                const relX = ((ev.clientX - rect.left) / rect.width) * W;
+                const idx = Math.max(0, Math.min(rows.length - 1, Math.floor((relX - padL) / stepX)));
+                const r = rows[idx];
+                if (!r) return;
+                const col = r.total >= 0 ? "var(--neon-emerald)" : "var(--neon-red)";
+                tipEl.innerHTML = `<b>${r.date}</b> · 当日 <b style="color:${col};">${formatFlowM(r.total)}</b> · 累计 <b style="color:#38bdf8;">${formatFlowM(r.cumM)}</b>`;
+                tipEl.style.display = "block";
+                const leftPx = Math.max(8, Math.min(rect.width - 250, ev.clientX - rect.left - 110));
+                tipEl.style.left = `${leftPx}px`;
+            });
+            svgEl.addEventListener("mouseleave", () => {
+                tipEl.style.display = "none";
+            });
+        }
+    }
+
+    function renderEtfIssuerStrip(payload, metrics) {
+        const grid = document.getElementById("etfIssuerGrid");
+        if (!grid) return;
+        const issuers = (payload.issuers || []).slice(0, 12);
+        const latestFlows = metrics.latest.flows || {};
+        grid.innerHTML = issuers.map(sym => {
+            const dayV = Number(latestFlows[sym] || 0);
+            const cumV = Number(metrics.issuerCum[sym] || 0);
+            const dayCol = dayV > 0 ? "var(--neon-emerald)" : (dayV < 0 ? "var(--neon-red)" : "var(--text-muted)");
+            const q = etfIssuerQuoteCache[sym];
+            const qLine = q
+                ? `<span class="etf-iss-quote">$${q.price.toFixed(2)} <b style="color:${(q.chgPct || 0) >= 0 ? "var(--neon-emerald)" : "var(--neon-red)"};">${(q.chgPct || 0) >= 0 ? "+" : ""}${(q.chgPct || 0).toFixed(2)}%</b></span>`
+                : `<span class="etf-iss-quote">点看美股 K 线 ↗</span>`;
+            return `
+                <button type="button" class="etf-issuer-card" onclick="jumpToUsEtfChart('${sym}')" title="点击切换主图查看 ${sym} 美股 K 线">
+                    <div class="etf-iss-top">
+                        <b>${sym}</b>
+                        <span style="color:${dayCol}; font-weight:700;">${formatFlowM(dayV)}</span>
+                    </div>
+                    <div class="etf-iss-mid">累计 ${formatFlowM(cumV)}</div>
+                    ${qLine}
+                </button>
+            `;
+        }).join("");
+    }
+
+    window.renderChartEtfSummaryAndDeriv = function () {
+        const strip = document.getElementById("etfSummaryStrip");
+        const btcEtf = window.latestBtcEtfFlow;
+        const lp = typeof latestBtcLongPct !== "undefined" && isFinite(latestBtcLongPct) ? latestBtcLongPct : null;
+        const fr = typeof latestFundingRate !== "undefined" && isFinite(latestFundingRate) ? latestFundingRate * 100 : null;
+        const vix = typeof window.liveVixValue !== "undefined" && isFinite(window.liveVixValue) ? window.liveVixValue : null;
+
+        if (strip) {
+            const parts = [];
+            if (lp !== null) {
+                const c = lp >= 63 ? "var(--neon-red)" : "var(--neon-emerald)";
+                parts.push(`<span>OKX多头 <b style="color:${c};">${lp.toFixed(1)}%</b></span>`);
+            }
+            if (fr !== null) {
+                parts.push(`<span>费率 <b>${fr >= 0 ? "+" : ""}${fr.toFixed(4)}%</b></span>`);
+            }
+            if (vix !== null) {
+                parts.push(`<span>VIX <b>${vix.toFixed(2)}</b></span>`);
+            }
+            if (btcEtf) {
+                const c = btcEtf.latestM >= 0 ? "var(--neon-emerald)" : "var(--neon-red)";
+                parts.push(`<span>BTC ETF(${btcEtf.date.slice(5)}) <b style="color:${c};">${formatFlowM(btcEtf.latestM)}</b></span>`);
+            }
+            strip.innerHTML = parts.join(`<span class="etf-sep">|</span>`);
+        }
+
+        const derivGrid = document.getElementById("etfDerivGrid");
+        if (derivGrid) {
+            const cbPrem = typeof window.coinbasePremiumPct === "number" && isFinite(window.coinbasePremiumPct)
+                ? `${window.coinbasePremiumPct >= 0 ? "+" : ""}${window.coinbasePremiumPct.toFixed(3)}%` : "--";
+            const krw = typeof latestUsdKrw !== "undefined" && isFinite(latestUsdKrw) ? latestUsdKrw.toFixed(2) : "--";
+            const jpy = typeof latestUsdJpy !== "undefined" && isFinite(latestUsdJpy) ? latestUsdJpy.toFixed(2) : "--";
+            const ws = typeof window.evaluateWeekendSniperSignal === "function" ? window.evaluateWeekendSniperSignal() : null;
+            derivGrid.innerHTML = `
+                <div class="etf-kpi-card">
+                    <div class="etf-kpi-label">OKX BTC 多头账户占比</div>
+                    <div class="etf-kpi-val" style="color:${lp !== null && lp >= 63 ? "var(--neon-red)" : "var(--neon-emerald)"};">${lp !== null ? lp.toFixed(1) + "%" : "--"}</div>
+                    <div class="etf-kpi-sub">${lp !== null && lp >= 63 ? "超过 63% 拥挤警戒线" : "多空相对均衡"}</div>
+                </div>
+                <div class="etf-kpi-card">
+                    <div class="etf-kpi-label">8H 永续资金费率</div>
+                    <div class="etf-kpi-val">${fr !== null ? (fr >= 0 ? "+" : "") + fr.toFixed(4) + "%" : "--"}</div>
+                    <div class="etf-kpi-sub">正费率=多头付空头</div>
+                </div>
+                <div class="etf-kpi-card">
+                    <div class="etf-kpi-label">Coinbase 现货溢价</div>
+                    <div class="etf-kpi-val">${cbPrem}</div>
+                    <div class="etf-kpi-sub">衡量北美现货真实承接</div>
+                </div>
+                <div class="etf-kpi-card">
+                    <div class="etf-kpi-label">美股恐慌指数 VIX</div>
+                    <div class="etf-kpi-val">${vix !== null ? vix.toFixed(2) : "--"}</div>
+                    <div class="etf-kpi-sub">USDKRW ${krw} · USDJPY ${jpy}</div>
+                </div>
+                <div class="etf-kpi-card">
+                    <div class="etf-kpi-label">周末 4 齿轮狙击状态</div>
+                    <div class="etf-kpi-val" style="font-size:15px;">${ws ? `${ws.passed}/4 达标` : "--"}</div>
+                    <div class="etf-kpi-sub">${ws ? (ws.inWindow ? "处于周末猎杀窗" : "非周末窗口 · 点宏观页可预演") : "等待数据"}</div>
+                </div>
+            `;
+        }
+    };
+
+    window.refreshChartEtfPanel = async function (force = false) {
+        window.renderChartEtfSummaryAndDeriv();
+        if (chartEtfActiveTab !== "flow") return;
+        const kpiRow = document.getElementById("etfKpiRow");
+        const chartWrap = document.getElementById("etfComboChartWrap");
+        const issuerGrid = document.getElementById("etfIssuerGrid");
+        if (kpiRow && (!etfDataCache[chartEtfAsset] || force)) {
+            kpiRow.innerHTML = `<div class="etf-loading-msg">⏳ 正在通过 Cloudflare Worker 同步 Farside Investors ${chartEtfAsset.toUpperCase()} 现货 ETF 资金流...</div>`;
+        }
+
+        const payload = await fetchEtfFlowData(chartEtfAsset, force);
+        if (!payload || !payload.ok) {
+            if (kpiRow) {
+                kpiRow.innerHTML = `
+                    <div class="etf-setup-box">
+                        <div>
+                            <b>⚡ 尚未在你的 Cloudflare Worker 中部署 <code>/etf</code> 抓取路由</b>
+                            <div style="font-size:11.5px; color:var(--text-muted); margin-top:3px;">
+                                点右侧一键复制新版 Worker 代码，粘贴覆盖到你的 Cloudflare Worker 并点击 Deploy，即可永久免费拉取 Farside Investors 全量 BTC / ETH / SOL 现货 ETF 每日资金流（零 API Key）。
+                            </div>
+                        </div>
+                        <div style="display:flex; gap:6px; flex-shrink:0;">
+                            <button type="button" class="btn-sm active" onclick="copyCloudflareWorkerCode()">📋 复制新版 Worker 代码</button>
+                            <button type="button" class="btn-sm" onclick="toggleRelayDrawer(true)">🌐 检查中继</button>
+                        </div>
+                    </div>
+                `;
+            }
+            if (chartWrap) chartWrap.innerHTML = "";
+            if (issuerGrid) issuerGrid.innerHTML = "";
+            return;
+        }
+
+        const m = computeEtfMetrics(payload);
+        if (!m) return;
+        if (chartEtfAsset === "btc") {
+            syncLatestBtcEtfToGlobal(payload);
+            window.renderChartEtfSummaryAndDeriv();
+        }
+
+        const colOf = (v) => v >= 0 ? "var(--neon-emerald)" : "var(--neon-red)";
+        const streakTxt = m.streak >= 2
+            ? `连续净${m.streakDir > 0 ? "流入" : "流出"} ${m.streak} 天`
+            : (m.latest.total >= 0 ? "当日转为净流入" : "当日转为净流出");
+
+        if (kpiRow) {
+            kpiRow.innerHTML = `
+                <div class="etf-kpi-card">
+                    <div class="etf-kpi-label">最新交易日 (${m.latest.date})</div>
+                    <div class="etf-kpi-val" style="color:${colOf(m.latest.total)};">${formatFlowM(m.latest.total)}</div>
+                    <div class="etf-kpi-sub">${streakTxt}</div>
+                </div>
+                <div class="etf-kpi-card">
+                    <div class="etf-kpi-label">近 5 交易日净流入</div>
+                    <div class="etf-kpi-val" style="color:${colOf(m.sum5)};">${formatFlowM(m.sum5)}</div>
+                    <div class="etf-kpi-sub">短期机构动向</div>
+                </div>
+                <div class="etf-kpi-card">
+                    <div class="etf-kpi-label">近 10 交易日净流入</div>
+                    <div class="etf-kpi-val" style="color:${colOf(m.sum10)};">${formatFlowM(m.sum10)}</div>
+                    <div class="etf-kpi-sub">两周资金净额</div>
+                </div>
+                <div class="etf-kpi-card">
+                    <div class="etf-kpi-label">近 30 交易日净流入</div>
+                    <div class="etf-kpi-val" style="color:${colOf(m.sum30)};">${formatFlowM(m.sum30)}</div>
+                    <div class="etf-kpi-sub">月度趋势</div>
+                </div>
+                <div class="etf-kpi-card">
+                    <div class="etf-kpi-label">历史累计总净流入</div>
+                    <div class="etf-kpi-val" style="color:${colOf(m.totalCum)};">${formatFlowM(m.totalCum)}</div>
+                    <div class="etf-kpi-sub">共 ${m.totalDays} 个已结算交易日</div>
+                </div>
+            `;
+        }
+
+        renderEtfComboSvg(m.enriched, chartEtfAsset);
+        renderEtfIssuerStrip(payload, m);
+
+        // 异步补全发行商美股实时报价
+        fetchEtfIssuerQuotes(payload.issuers).then(() => {
+            if (isChartEtfPanelOpen && chartEtfActiveTab === "flow") {
+                renderEtfIssuerStrip(payload, m);
+            }
+        });
+    };
+
+    window.toggleChartEtfPanel = function (forceState) {
+        const panel = document.getElementById("chartEtfPanel");
+        const card = document.getElementById("tvChartCard");
+        const btn = document.getElementById("btnChartEtfDock");
+        if (!panel) return;
+        isChartEtfPanelOpen = typeof forceState === "boolean" ? forceState : !isChartEtfPanelOpen;
+        panel.style.display = isChartEtfPanelOpen ? "flex" : "none";
+        if (card) card.classList.toggle("etf-panel-open", isChartEtfPanelOpen);
+        if (btn) btn.classList.toggle("active", isChartEtfPanelOpen);
+        if (isChartEtfPanelOpen) {
+            window.refreshChartEtfPanel(false);
+        }
+        requestAnimationFrame(() => {
+            window.dispatchEvent(new Event("resize"));
+            if (typeof resizeAndRenderDrawOverlay === "function") resizeAndRenderDrawOverlay();
+        });
+    };
+
+    window.switchChartEtfTab = function (tab) {
+        chartEtfActiveTab = tab === "deriv" ? "deriv" : "flow";
+        const fEl = document.getElementById("etfTabFlow");
+        const dEl = document.getElementById("etfTabDeriv");
+        const bf = document.getElementById("btnEtfTabFlow");
+        const bd = document.getElementById("btnEtfTabDeriv");
+        if (fEl) fEl.style.display = chartEtfActiveTab === "flow" ? "flex" : "none";
+        if (dEl) dEl.style.display = chartEtfActiveTab === "deriv" ? "flex" : "none";
+        if (bf) bf.classList.toggle("active", chartEtfActiveTab === "flow");
+        if (bd) bd.classList.toggle("active", chartEtfActiveTab === "deriv");
+        window.refreshChartEtfPanel(false);
+    };
+
+    window.setEtfAsset = function (asset) {
+        chartEtfAsset = ["btc", "eth", "sol"].includes(asset) ? asset : "btc";
+        document.querySelectorAll(".etf-asset-btn").forEach(b => {
+            b.classList.toggle("active", b.dataset.etfAsset === chartEtfAsset);
+        });
+        window.refreshChartEtfPanel(false);
+    };
+
+    window.setEtfWindow = function (days) {
+        chartEtfWindow = [30, 60, 120].includes(Number(days)) ? Number(days) : 60;
+        document.querySelectorAll(".etf-win-btn").forEach(b => {
+            b.classList.toggle("active", Number(b.dataset.etfWin) === chartEtfWindow);
+        });
+        window.refreshChartEtfPanel(false);
+    };
+
+    window.initChartEtfPanel = function () {
+        // 静默预拉一次 BTC ETF 缓存供顶部汇总条与周末 4 齿轮过滤器使用
+        fetchEtfFlowData("btc", false).then(() => {
+            window.renderChartEtfSummaryAndDeriv();
+        });
+    };
 })();

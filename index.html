@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261203-timeaxis">
+    <link rel="stylesheet" href="./styles/main.css?v=20261203-etf">
 </head>
 <body>
 
@@ -229,6 +229,9 @@
                     </button>
                     <button type="button" class="om-circle-btn" id="btnChartWatchlistSidebar" onclick="toggleWatchlistSidebar()" title="展开/收起右侧常驻自选报价栏">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>
+                    </button>
+                    <button type="button" class="om-circle-btn" id="btnChartEtfDock" onclick="if(typeof toggleChartEtfPanel==='function') toggleChartEtfPanel();" title="展开/收起底部 ETF 资金流与合约看板（Farside 实时数据）">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx="0.5"/><rect x="12" y="6" width="3" height="11" rx="0.5"/><rect x="17" y="13" width="3" height="4" rx="0.5"/></svg>
                     </button>
                     <button type="button" class="om-circle-btn" id="btnChartQuickDock" onclick="toggleChartQuickDock()" title="展开/收起右侧快捷作战侧栏（边看图边算 5:3:2 滚仓与看磁铁）">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
@@ -736,8 +739,48 @@
             </aside>
             </div>
 
+            <!-- 3D. 底部可折叠 ETF 资金流 & 合约情绪看板（默认收起，零占用 K 线视野） -->
+            <section class="chart-etf-panel" id="chartEtfPanel" style="display:none;" aria-label="ETF 资金流与合约情绪看板">
+                <div class="etf-panel-topbar">
+                    <div class="etf-panel-tabs">
+                        <span class="etf-panel-brand">ETF &amp; 合约看板</span>
+                        <button type="button" class="etf-tab-btn active" id="btnEtfTabFlow" onclick="switchChartEtfTab('flow')">📊 ETF 资金流</button>
+                        <button type="button" class="etf-tab-btn" id="btnEtfTabDeriv" onclick="switchChartEtfTab('deriv')">⚡ 合约与情绪</button>
+                    </div>
+                    <div class="etf-summary-strip" id="etfSummaryStrip"></div>
+                    <div class="etf-panel-actions">
+                        <button type="button" class="btn-sm" onclick="refreshChartEtfPanel(true)" style="padding:2px 8px; font-size:11px;">↻ 刷新</button>
+                        <button type="button" class="btn-sm" onclick="toggleChartEtfPanel(false)" style="padding:2px 7px; font-size:11px; color:var(--text-muted);" title="收起底部看板">✕</button>
+                    </div>
+                </div>
 
+                <div id="etfTabFlow" class="etf-tab-body">
+                    <div class="etf-controls-row">
+                        <div class="etf-ctrl-left">
+                            <div class="btn-group">
+                                <button type="button" class="btn-sm etf-asset-btn active" data-etf-asset="btc" onclick="setEtfAsset('btc')">BTC 现货 ETF</button>
+                                <button type="button" class="btn-sm etf-asset-btn" data-etf-asset="eth" onclick="setEtfAsset('eth')">ETH 现货 ETF</button>
+                                <button type="button" class="btn-sm etf-asset-btn" data-etf-asset="sol" onclick="setEtfAsset('sol')">SOL 现货 ETF</button>
+                            </div>
+                            <div class="btn-group">
+                                <button type="button" class="btn-sm etf-win-btn" data-etf-win="30" onclick="setEtfWindow(30)">近 30 日</button>
+                                <button type="button" class="btn-sm etf-win-btn active" data-etf-win="60" onclick="setEtfWindow(60)">近 60 日</button>
+                                <button type="button" class="btn-sm etf-win-btn" data-etf-win="120" onclick="setEtfWindow(120)">近 120 日</button>
+                            </div>
+                        </div>
+                        <span class="etf-source-hint" id="etfSourceHint">数据来源: Farside Investors (单位: $M) · 点击发行商卡片查看美股 K 线</span>
+                    </div>
+                    <div id="etfKpiRow" class="etf-kpi-row"></div>
+                    <div id="etfComboChartWrap" class="etf-combo-chart-wrap">
+                        <div id="etfChartTooltip" class="etf-chart-tooltip" style="display:none;"></div>
+                    </div>
+                    <div id="etfIssuerGrid" class="etf-issuer-grid"></div>
+                </div>
 
+                <div id="etfTabDeriv" class="etf-tab-body" style="display:none;">
+                    <div id="etfDerivGrid" class="etf-deriv-grid"></div>
+                </div>
+            </section>
         </div>
     </main>
 
@@ -2735,6 +2778,97 @@ export default {
       });
     }
 
+    // 3.5 现货 ETF 每日资金流抓取接口 (/etf?asset=btc|eth|sol · Farside Investors · 15分钟边缘缓存)
+    if (url.pathname === "/etf") {
+      const asset = (url.searchParams.get("asset") || "btc").toLowerCase();
+      const srcMap = {
+        btc: "https://farside.co.uk/btc/",
+        eth: "https://farside.co.uk/eth/",
+        sol: "https://farside.co.uk/solana-etf-flow-all-data/"
+      };
+      const srcUrl = srcMap[asset] || srcMap.btc;
+      const cache = caches.default;
+      const cacheKey = new Request(url.origin + "/etf-v1-" + asset, request);
+      const forceRefresh = url.searchParams.get("refresh") === "1";
+      if (!forceRefresh) {
+        const cached = await cache.match(cacheKey);
+        if (cached) return cached;
+      }
+      try {
+        const htmlRes = await fetch(srcUrl, {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+            "Accept": "text/html,application/xhtml+xml"
+          }
+        });
+        if (!htmlRes.ok) throw new Error("Upstream HTTP " + htmlRes.status);
+        const html = await htmlRes.text();
+        const tables = html.match(/<table[\s\S]*?<\/table>/gi) || [];
+        let bestTable = "";
+        for (const t of tables) {
+          if (/class=["'][^"']*etf/i.test(t) || t.length > bestTable.length) bestTable = t;
+        }
+        const strip = (s) => s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+        const parseVal = (s) => {
+          const t = String(s || "").trim().replace(/,/g, "");
+          if (!t || t === "-" || t === "—" || t === "N/A") return 0;
+          const neg = /^\(.*\)$/.test(t);
+          const num = parseFloat(t.replace(/[()]/g, ""));
+          if (!isFinite(num)) return null;
+          return neg ? -Math.abs(num) : num;
+        };
+        const trList = bestTable.match(/<tr[\s\S]*?<\/tr>/gi) || [];
+        let headers = [];
+        const rows = [];
+        const monthMap = { jan:"01", feb:"02", mar:"03", apr:"04", may:"05", jun:"06", jul:"07", aug:"08", sep:"09", oct:"10", nov:"11", dec:"12" };
+        for (const tr of trList) {
+          const cells = (tr.match(/<t[hd][\s\S]*?<\/t[hd]>/gi) || []).map(strip);
+          if (cells.length < 3) continue;
+          const first = cells[0];
+          if (!headers.length && /date/i.test(first)) {
+            headers = cells.slice(1);
+            continue;
+          }
+          let isoDate = null;
+          const m1 = first.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
+          const m2 = first.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+          if (m1 && monthMap[m1[2].toLowerCase()]) {
+            isoDate = m1[3] + "-" + monthMap[m1[2].toLowerCase()] + "-" + m1[1].padStart(2, "0");
+          } else if (m2) {
+            isoDate = m2[0];
+          }
+          if (!isoDate || !headers.length) continue;
+          const flows = {};
+          let total = null;
+          for (let i = 0; i < headers.length; i++) {
+            const col = headers[i];
+            const val = parseVal(cells[i + 1]);
+            if (val === null) continue;
+            if (/^total$/i.test(col)) total = val;
+            else if (col && !/^fee$/i.test(col)) flows[col] = val;
+          }
+          if (total === null) {
+            const vals = Object.values(flows);
+            if (!vals.length) continue;
+            total = vals.reduce((a, b) => a + b, 0);
+          }
+          rows.push({ date: isoDate, total: Math.round(total * 10) / 10, flows });
+        }
+        const issuers = headers.filter(h => h && !/^total$/i.test(h) && !/^fee$/i.test(h));
+        const payload = { ok: true, asset, source: "Farside Investors", sourceUrl: srcUrl, updatedAt: Date.now(), issuers, rows };
+        const resp = new Response(JSON.stringify(payload), {
+          headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "public, max-age=900" }
+        });
+        if (rows.length > 0) await cache.put(cacheKey, resp.clone());
+        return resp;
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false, asset, error: String(e && e.message || e) }), {
+          status: 502,
+          headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" }
+        });
+      }
+    }
+
     // 4. 行情 API 转发接口 (?url=...)
     const target = url.searchParams.get("url");
     const allowedHosts = [
@@ -2750,10 +2884,11 @@ export default {
       "api.frankfurter.app",
       "date.nager.at",
       "api.alternative.me",
+      "farside.co.uk",
       "jsonblob.com"
     ];
     if (!target) {
-      return new Response(JSON.stringify({ status: "ok", relay: "custom-domain-active", mstrReady: true, hlReady: true, kvBound: Boolean(env && env.QUANT_KV) }), {
+      return new Response(JSON.stringify({ status: "ok", relay: "custom-domain-active", mstrReady: true, hlReady: true, etfReady: true, kvBound: Boolean(env && env.QUANT_KV) }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }
