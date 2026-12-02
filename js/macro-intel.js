@@ -719,10 +719,12 @@
             if (!isoDate || !headers.length) continue;
             const flows = {};
             let total = null;
+            let hasAnyNonZero = false;
             for (let i = 0; i < headers.length; i++) {
                 const col = headers[i];
                 const val = parseVal(cells[i + 1]);
                 if (val === null) continue;
+                if (val !== 0) hasAnyNonZero = true;
                 if (/^total$/i.test(col)) total = val;
                 else if (col && !/^fee$/i.test(col)) flows[col] = val;
             }
@@ -731,6 +733,7 @@
                 if (!vals.length) continue;
                 total = vals.reduce((a, b) => a + b, 0);
             }
+            if (!hasAnyNonZero && total === 0) continue;
             rows.push({ date: isoDate, total: Math.round(total * 10) / 10, flows });
         }
         const issuers = headers.filter(h => h && !/^total$/i.test(h) && !/^fee$/i.test(h));
@@ -802,14 +805,24 @@
 
     async function fetchEtfFlowData(asset = "btc", force = false) {
         const key = String(asset || "btc").toLowerCase();
-        const lsKey = `quant_etf_flow_cache_v3_${key}`;
-        if (!force && etfDataCache[key] && (Date.now() - etfDataCache[key].updatedAt) < 15 * 60 * 1000) {
+        const lsKey = `quant_etf_flow_cache_v4_${key}`;
+        const minExpectedRows = (key === "btc" || key === "eth") ? 30 : 1;
+        const cleanPayloadRows = (payload) => {
+            if (!payload || !Array.isArray(payload.rows)) return payload;
+            const cleaned = payload.rows.filter(r => {
+                const vals = Object.values(r.flows || {});
+                const anyNonZero = vals.some(v => Number(v) !== 0);
+                return anyNonZero || Number(r.total) !== 0;
+            });
+            return { ...payload, rows: cleaned };
+        };
+        if (!force && etfDataCache[key] && (Date.now() - etfDataCache[key].updatedAt) < 15 * 60 * 1000 && etfDataCache[key].rows.length >= minExpectedRows) {
             return etfDataCache[key];
         }
         if (!force) {
             try {
                 const saved = JSON.parse(localStorage.getItem(lsKey) || "null");
-                if (saved && saved.ok && Array.isArray(saved.rows) && saved.rows.length && (Date.now() - (saved.updatedAt || 0)) < 15 * 60 * 1000) {
+                if (saved && saved.ok && Array.isArray(saved.rows) && saved.rows.length >= minExpectedRows && (Date.now() - (saved.updatedAt || 0)) < 15 * 60 * 1000) {
                     etfDataCache[key] = saved;
                     return saved;
                 }
@@ -820,9 +833,10 @@
             || (typeof LEGACY_WORKERS_DEV_URL !== "undefined" ? LEGACY_WORKERS_DEV_URL : "");
         const target = ETF_FARSIDE_URLS[key] || ETF_FARSIDE_URLS.btc;
         let isOldWorker = false;
+        let shortFallback = null;
         const diagErrors = [];
 
-        // 1. 优先走 Cloudflare Worker /etf 专用解析接口
+        // 1. 优先走 Cloudflare Worker /etf 专用解析接口（若旧版 Worker 仅返回 13 天短表则自动跳过拉全量）
         if (relayBase) {
             try {
                 const url = `${relayBase.replace(/\/+$/, "")}/etf?asset=${encodeURIComponent(key)}${force ? "&refresh=1" : ""}`;
@@ -830,12 +844,16 @@
                 let data = null;
                 try { data = await res.json(); } catch (e) {}
                 if (res.ok && data && data.ok && Array.isArray(data.rows) && data.rows.length > 0) {
-                    etfDataCache[key] = data;
-                    try { localStorage.setItem(lsKey, JSON.stringify(data)); } catch (e) {}
-                    if (key === "btc") syncLatestBtcEtfToGlobal(data);
-                    return data;
-                }
-                if (data && data.status === "ok" && !data.etfReady) {
+                    data = cleanPayloadRows(data);
+                    if (data.rows.length >= minExpectedRows) {
+                        etfDataCache[key] = data;
+                        try { localStorage.setItem(lsKey, JSON.stringify(data)); } catch (e) {}
+                        if (key === "btc") syncLatestBtcEtfToGlobal(data);
+                        return data;
+                    }
+                    shortFallback = data;
+                    diagErrors.push(`Worker 仍为旧版短表(${data.rows.length}天)，自动拉取全量`);
+                } else if (data && data.status === "ok" && !data.etfReady) {
                     isOldWorker = true;
                     diagErrors.push("Worker 尚未部署 /etf 路由");
                 } else if (data && data.error) {
@@ -848,21 +866,21 @@
             }
         }
 
-        // 2. 零配置兜底：浏览器直连 Jina Reader 解析 Farside 表格（天然支持 CORS 且绕过 Cloudflare 403）
+        // 2. 零配置全量抓取：浏览器直连 Jina Reader 解析 Farside 全量历史表（天然支持 CORS 且绕过 403）
         try {
             const jinaUrl = `https://r.jina.ai/${target}`;
             const res = await fetch(jinaUrl, { headers: { "Accept": "text/plain" }, cache: "no-store" });
             if (res.ok) {
                 const md = await res.text();
-                const parsed = parseFarsideMarkdownClient(md, key);
-                if (parsed.ok) {
+                const parsed = cleanPayloadRows(parseFarsideMarkdownClient(md, key));
+                if (parsed.ok && parsed.rows.length > 0) {
                     parsed.via = "browser-jina";
                     etfDataCache[key] = parsed;
                     try { localStorage.setItem(lsKey, JSON.stringify(parsed)); } catch (e) {}
                     if (key === "btc") syncLatestBtcEtfToGlobal(parsed);
                     return parsed;
                 }
-                diagErrors.push("Jina 表格解析为空");
+                diagErrors.push("Jina 全量表格解析为空");
             } else {
                 diagErrors.push(`Jina HTTP ${res.status}`);
             }
@@ -870,15 +888,15 @@
             diagErrors.push("Jina 直连不可达");
         }
 
-        // 3. 兜底：走 Worker ?url= 代理抓取 Farside HTML 在前端解析
+        // 3. 兜底：走 Worker ?url= 代理抓取 Farside 全量 HTML 在前端解析
         if (relayBase) {
             try {
                 const proxyUrl = `${relayBase.replace(/\/+$/, "")}/?url=${encodeURIComponent(target)}`;
                 const res = await fetch(proxyUrl, { cache: "no-store" });
                 if (res.ok) {
                     const html = await res.text();
-                    const parsed = parseFarsideHtmlClient(html, key);
-                    if (parsed.ok) {
+                    const parsed = cleanPayloadRows(parseFarsideHtmlClient(html, key));
+                    if (parsed.ok && parsed.rows.length > 0) {
                         etfDataCache[key] = parsed;
                         try { localStorage.setItem(lsKey, JSON.stringify(parsed)); } catch (e) {}
                         if (key === "btc") syncLatestBtcEtfToGlobal(parsed);
@@ -886,6 +904,12 @@
                     }
                 }
             } catch (e) {}
+        }
+
+        if (shortFallback && shortFallback.rows.length > 0) {
+            etfDataCache[key] = shortFallback;
+            if (key === "btc") syncLatestBtcEtfToGlobal(shortFallback);
+            return shortFallback;
         }
 
         return {

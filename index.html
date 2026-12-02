@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261203-etf">
+    <link rel="stylesheet" href="./styles/main.css?v=20261203-v72">
 </head>
 <body>
 
@@ -2104,7 +2104,7 @@
     <script src="./js/indicators.js"></script>
     <script src="./js/pyramid-math.js"></script>
     <script src="./js/macro-calendar.js"></script>
-    <script src="./js/macro-intel.js"></script>
+    <script src="./js/macro-intel.js?v=20261203-v72"></script>
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js"></script>
     <script src="./js/rolling-nav-15m.js"></script>
@@ -2788,7 +2788,7 @@ export default {
       };
       const srcUrl = srcMap[asset] || srcMap.btc;
       const cache = caches.default;
-      const cacheKey = new Request(url.origin + "/etf-v3-" + asset, request);
+      const cacheKey = new Request(url.origin + "/etf-v4-" + asset, request);
       const forceRefresh = url.searchParams.get("refresh") === "1";
       if (!forceRefresh) {
         const cached = await cache.match(cacheKey);
@@ -2831,10 +2831,12 @@ export default {
           if (!isoDate || !headers.length) continue;
           const flows = {};
           let total = null;
+          let hasAnyNonZero = false;
           for (let i = 0; i < headers.length; i++) {
             const col = headers[i];
             const val = parseVal(cells[i + 1]);
             if (val === null) continue;
+            if (val !== 0) hasAnyNonZero = true;
             if (/^total$/i.test(col)) total = val;
             else if (col && !/^fee$/i.test(col)) flows[col] = val;
           }
@@ -2843,6 +2845,7 @@ export default {
             if (!vals.length) continue;
             total = vals.reduce((a, b) => a + b, 0);
           }
+          if (!hasAnyNonZero && total === 0) continue;
           rows.push({ date: isoDate, total: Math.round(total * 10) / 10, flows });
         }
         const issuers = headers.filter(h => h && !/^total$/i.test(h) && !/^fee$/i.test(h));
