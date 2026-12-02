@@ -675,8 +675,8 @@
     window.latestBtcEtfFlow = null;
 
     const ETF_FARSIDE_URLS = {
-        btc: "https://farside.co.uk/btc/",
-        eth: "https://farside.co.uk/eth/",
+        btc: "https://farside.co.uk/bitcoin-etf-flow-all-data/",
+        eth: "https://farside.co.uk/ethereum-etf-flow-all-data/",
         sol: "https://farside.co.uk/solana-etf-flow-all-data/"
     };
 
@@ -802,7 +802,7 @@
 
     async function fetchEtfFlowData(asset = "btc", force = false) {
         const key = String(asset || "btc").toLowerCase();
-        const lsKey = `quant_etf_flow_cache_${key}`;
+        const lsKey = `quant_etf_flow_cache_v3_${key}`;
         if (!force && etfDataCache[key] && (Date.now() - etfDataCache[key].updatedAt) < 15 * 60 * 1000) {
             return etfDataCache[key];
         }
@@ -966,13 +966,10 @@
             wrap.innerHTML = `<div class="etf-empty-msg">暂无足够交易日数据</div>`;
             return;
         }
-        const W = 960;
-        const H = 175;
-        const padL = 62;
-        const padR = 58;
-        const padT = 16;
-        const padB = 24;
-        const plotW = W - padL - padR;
+        const W = 1000;
+        const H = 152;
+        const padT = 8;
+        const padB = 8;
         const plotH = H - padT - padB;
 
         const maxAbsBar = Math.max(10, ...rows.map(r => Math.abs(r.total || 0))) * 1.12;
@@ -988,13 +985,13 @@
         const barToY = (v) => yZero - (v / maxAbsBar) * (plotH / 2);
         const cumToY = (v) => padT + plotH - ((v - minCum) / (maxCum - minCum)) * plotH;
 
-        const stepX = plotW / rows.length;
-        const barW = Math.max(2, Math.min(14, stepX * 0.68));
+        const stepX = W / rows.length;
+        const barW = Math.max(2, Math.min(18, stepX * 0.64));
 
         let barsSvg = "";
         let linePts = [];
         rows.forEach((r, i) => {
-            const cx = padL + i * stepX + stepX / 2;
+            const cx = i * stepX + stepX / 2;
             const yVal = barToY(r.total);
             const yTop = Math.min(yZero, yVal);
             const barH = Math.max(1.2, Math.abs(yVal - yZero));
@@ -1004,12 +1001,10 @@
         });
 
         const xTickCount = Math.min(6, rows.length);
-        let xTicksSvg = "";
+        let xTicksHtml = "";
         for (let k = 0; k < xTickCount; k++) {
             const idx = Math.min(rows.length - 1, Math.round((k / Math.max(1, xTickCount - 1)) * (rows.length - 1)));
-            const cx = padL + idx * stepX + stepX / 2;
-            const lbl = rows[idx].date.slice(5);
-            xTicksSvg += `<text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--text-muted)" font-size="10">${lbl}</text>`;
+            xTicksHtml += `<span>${rows[idx].date.slice(5)}</span>`;
         }
 
         const assetLabel = asset.toUpperCase();
@@ -1022,20 +1017,27 @@
                     <span><i style="background:#38bdf8; height:2px;"></i>累计净流入</span>
                 </span>
             </div>
-            <div style="position:relative; width:100%;">
-                <svg id="etfComboSvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%; height:175px; display:block;">
-                    <line x1="${padL}" y1="${yZero.toFixed(1)}" x2="${W - padR}" y2="${yZero.toFixed(1)}" stroke="var(--border-color)" stroke-dasharray="3,3" />
-                    <text x="${padL - 6}" y="${padT + 8}" text-anchor="end" fill="var(--neon-emerald)" font-size="10">${formatFlowM(maxAbsBar)}</text>
-                    <text x="${padL - 6}" y="${yZero + 3}" text-anchor="end" fill="var(--text-muted)" font-size="10">0</text>
-                    <text x="${padL - 6}" y="${H - padB}" text-anchor="end" fill="var(--neon-red)" font-size="10">${formatFlowM(-maxAbsBar)}</text>
-                    <text x="${W - padR + 6}" y="${padT + 8}" text-anchor="start" fill="#38bdf8" font-size="10">${formatFlowM(maxCum, false)}</text>
-                    <text x="${W - padR + 6}" y="${H - padB}" text-anchor="start" fill="#38bdf8" font-size="10">${formatFlowM(minCum, false)}</text>
-                    ${barsSvg}
-                    <polyline fill="none" stroke="#38bdf8" stroke-width="1.8" points="${linePts.join(" ")}" />
-                    ${xTicksSvg}
-                </svg>
-                <div id="etfChartTooltip" class="etf-chart-tooltip" style="display:none;"></div>
+            <div class="etf-plot-grid">
+                <div class="etf-y-axis etf-y-axis-left">
+                    <span style="color:var(--neon-emerald);">${formatFlowM(maxAbsBar)}</span>
+                    <span style="color:var(--text-muted);">0</span>
+                    <span style="color:var(--neon-red);">${formatFlowM(-maxAbsBar)}</span>
+                </div>
+                <div class="etf-plot-canvas-wrap">
+                    <svg id="etfComboSvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%; height:152px; display:block;">
+                        <line x1="0" y1="${yZero.toFixed(1)}" x2="${W}" y2="${yZero.toFixed(1)}" stroke="var(--border-color)" stroke-dasharray="3,3" vector-effect="non-scaling-stroke" />
+                        ${barsSvg}
+                        <polyline fill="none" stroke="#38bdf8" stroke-width="1.8" vector-effect="non-scaling-stroke" points="${linePts.join(" ")}" />
+                    </svg>
+                    <div id="etfChartTooltip" class="etf-chart-tooltip" style="display:none;"></div>
+                </div>
+                <div class="etf-y-axis etf-y-axis-right">
+                    <span style="color:#38bdf8;">${formatFlowM(maxCum, false)}</span>
+                    <span></span>
+                    <span style="color:#38bdf8;">${formatFlowM(minCum, false)}</span>
+                </div>
             </div>
+            <div class="etf-x-axis">${xTicksHtml}</div>
         `;
 
         const svgEl = document.getElementById("etfComboSvg");
@@ -1043,14 +1045,14 @@
         if (svgEl && tipEl) {
             svgEl.addEventListener("mousemove", (ev) => {
                 const rect = svgEl.getBoundingClientRect();
-                const relX = ((ev.clientX - rect.left) / rect.width) * W;
-                const idx = Math.max(0, Math.min(rows.length - 1, Math.floor((relX - padL) / stepX)));
+                const ratio = Math.max(0, Math.min(0.9999, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+                const idx = Math.floor(ratio * rows.length);
                 const r = rows[idx];
                 if (!r) return;
                 const col = r.total >= 0 ? "var(--neon-emerald)" : "var(--neon-red)";
                 tipEl.innerHTML = `<b>${r.date}</b> · 当日 <b style="color:${col};">${formatFlowM(r.total)}</b> · 累计 <b style="color:#38bdf8;">${formatFlowM(r.cumM)}</b>`;
                 tipEl.style.display = "block";
-                const leftPx = Math.max(8, Math.min(rect.width - 250, ev.clientX - rect.left - 110));
+                const leftPx = Math.max(6, Math.min(rect.width - 245, ev.clientX - rect.left - 105));
                 tipEl.style.left = `${leftPx}px`;
             });
             svgEl.addEventListener("mouseleave", () => {

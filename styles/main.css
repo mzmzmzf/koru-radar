@@ -2813,13 +2813,17 @@ body.swiss-minimal-mode .form-input:focus {
 /* ============================================================================
    📊 底部可折叠 ETF 资金流 & 合约情绪看板（默认收起，零占用主图视野）
    ============================================================================ */
+#tvChartCard.etf-panel-open .chart-split-stage {
+    flex: 0 0 auto !important;
+}
+
 #tvChartCard.etf-panel-open .tv-chart-shell,
 #tvChartCard.etf-panel-open .chart-watchlist-sidebar,
 #tvChartCard.etf-panel-open .chart-quick-dock,
 body.swiss-minimal-mode #tvChartCard.etf-panel-open .tv-chart-shell,
 body.swiss-minimal-mode #tvChartCard.etf-panel-open .chart-watchlist-sidebar,
 body.swiss-minimal-mode #tvChartCard.etf-panel-open .chart-quick-dock {
-    height: clamp(320px, 50dvh, 520px) !important;
+    height: clamp(340px, 52dvh, 520px) !important;
     min-height: 300px !important;
 }
 
@@ -2980,7 +2984,50 @@ body.light-theme .etf-tab-btn.active {
     background: var(--bg-subtle);
     border: 1px solid var(--border-color);
     border-radius: 6px;
-    padding: 10px 12px 6px 12px;
+    padding: 10px 12px 8px 12px;
+}
+
+.etf-plot-grid {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr) 60px;
+    align-items: stretch;
+    gap: 8px;
+}
+
+.etf-plot-canvas-wrap {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+
+.etf-y-axis {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-size: 11px;
+    line-height: 1.2;
+    padding: 4px 0;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.etf-y-axis-left {
+    text-align: right;
+}
+
+.etf-y-axis-right {
+    text-align: left;
+}
+
+.etf-x-axis {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 4px;
+    padding: 0 68px 0 72px;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
 }
 
 .etf-chart-head {

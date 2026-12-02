@@ -2782,13 +2782,13 @@ export default {
     if (url.pathname === "/etf") {
       const asset = (url.searchParams.get("asset") || "btc").toLowerCase();
       const srcMap = {
-        btc: "https://farside.co.uk/btc/",
-        eth: "https://farside.co.uk/eth/",
+        btc: "https://farside.co.uk/bitcoin-etf-flow-all-data/",
+        eth: "https://farside.co.uk/ethereum-etf-flow-all-data/",
         sol: "https://farside.co.uk/solana-etf-flow-all-data/"
       };
       const srcUrl = srcMap[asset] || srcMap.btc;
       const cache = caches.default;
-      const cacheKey = new Request(url.origin + "/etf-v2-" + asset, request);
+      const cacheKey = new Request(url.origin + "/etf-v3-" + asset, request);
       const forceRefresh = url.searchParams.get("refresh") === "1";
       if (!forceRefresh) {
         const cached = await cache.match(cacheKey);
