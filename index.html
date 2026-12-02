@@ -300,6 +300,7 @@
                         <button type="button" class="btn-sm" id="btnToggleLiquidityLines" onclick="toggleLiquidityLines()" title="独立开关：未扫流动性磁铁线（EQH/EQL 等高顶底 + BSL/SSL 关键波段高低点）">💧 流动性</button>
                         <button type="button" class="btn-sm active" id="btnTogglePyrLines" onclick="togglePyramidPositionLines()" title="独立开关：将 BTC / KORU 滚仓底仓、均价、新BEP、新止损与浮动R倍数投射到 K 线主图">📌 滚仓持仓线</button>
                         <button type="button" class="btn-sm" id="btnToggleRollingNav15m" onclick="toggleRollingNav15m()" title="独立开关：专属《15m 滚仓导航指标》，含三段式状态机、+1/5缩量回踩信号、假突破猎杀预警、15EMA±0.5ATR追踪防线与安全垫HUD">🧭 15m滚仓导航</button>
+                        <button type="button" class="btn-sm" id="btnToggleThreeStagePullback" onclick="toggleThreeStagePullback()" title="独立开关：《三阶关键结构回踩战法 v2.1》，按①试盘 / ②确认 / ③顶底转换在主图标注多空关键回踩信号">🎯 三阶回踩</button>
                         <button type="button" class="btn-sm" id="btnToggleAdaptiveTrail" onclick="toggleAdaptiveTrail()" title="独立开关：ATR 自适应趋势追踪丝带（绿多/橙空移动防守带）">🎗️ 追踪丝带</button>
                         <button type="button" class="btn-sm" id="btnToggleVolProfile" onclick="toggleVolumeProfileZones()" title="独立开关：历史筹码峰与流动性支撑/阻力带（显示成交量K与占比%）">📊 筹码阻力带</button>
                         <button type="button" class="btn-sm" id="btnToggleTrendPanel" onclick="toggleTrendSignalsPanel()" title="独立开关：右下角量化状态体检面板（信号得分/趋势强度/动量超买超卖）">📋 量化体检</button>
@@ -3161,6 +3162,84 @@ export default {
         let showPyramidPositionLines = localStorage.getItem("quant_show_pyr_lines") !== "false"; // 默认开启主图滚仓持仓线联动
         let showRollingNav15m = localStorage.getItem("quant_rolling_nav_15m") === "true";
         let lwLastRollingNavSnapshot = null;
+        let showThreeStagePullback = localStorage.getItem("quant_three_stage_pullback") === "true";
+
+        function toggleThreeStagePullback() {
+            showThreeStagePullback = !showThreeStagePullback;
+            try { localStorage.setItem("quant_three_stage_pullback", showThreeStagePullback ? "true" : "false"); } catch (e) {}
+            syncChartControlButtons();
+            if (chartEngineMode === "STRAT") {
+                renderDrawOverlay();
+            }
+            showToast(showThreeStagePullback ? "🎯 已开启《三阶关键结构回踩战法 v2.1》（①试盘 / ②确认 / ③转换）" : "已关闭三阶结构回踩指标");
+        }
+
+        function drawThreeStagePullbackOverlay(ctx, isDark, plotW, canvasH) {
+            if (!showThreeStagePullback || typeof computeThreeStagePullback !== "function" || !Array.isArray(lwLastDataCache) || lwLastDataCache.length < 30) return;
+            const res = computeThreeStagePullback(lwLastDataCache, { pivotLen: 6, cooldown: 8 });
+            if (!res || !Array.isArray(res.markers) || !res.markers.length) return;
+            ctx.save();
+            ctx.font = "700 10.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
+            ctx.textBaseline = "middle";
+            const pillH = 18;
+            const padX = 6;
+            const triH = 4;
+            const gapFromBar = showRollingNav15m ? 28 : 8;
+            const placedBoxes = [];
+
+            for (const m of res.markers) {
+                if (!isFinite(m.anchorPrice)) continue;
+                const x = timeToOverlayX(m.time);
+                const ay = priceToOverlayY(m.anchorPrice);
+                if (x === null || ay === null || x < 8 || x > plotW - 8) continue;
+
+                const label = String(m.text || "");
+                const textW = ctx.measureText(label).width;
+                const pillW = Math.ceil(textW + padX * 2);
+                const isAbove = m.position === "aboveBar";
+                const bx = Math.max(4, Math.min(plotW - pillW - 4, Math.round(x - pillW / 2)));
+                let by = isAbove
+                    ? Math.round(ay - gapFromBar - triH - pillH)
+                    : Math.round(ay + gapFromBar + triH);
+
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    const hit = placedBoxes.some(b =>
+                        bx < b.x + b.w + 3 && bx + pillW + 3 > b.x &&
+                        by < b.y + b.h + 3 && by + pillH + 3 > b.y
+                    );
+                    if (!hit) break;
+                    by += isAbove ? -(pillH + 4) : (pillH + 4);
+                }
+                by = Math.max(6, Math.min(canvasH - pillH - 6, by));
+                placedBoxes.push({ x: bx, y: by, w: pillW, h: pillH });
+
+                ctx.globalAlpha = 0.92;
+                ctx.fillStyle = m.bg;
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(bx, by, pillW, pillH, 5);
+                else ctx.rect(bx, by, pillW, pillH);
+                ctx.fill();
+
+                const tipX = Math.max(bx + 6, Math.min(bx + pillW - 6, x));
+                ctx.beginPath();
+                if (isAbove) {
+                    ctx.moveTo(tipX - 3.5, by + pillH - 0.5);
+                    ctx.lineTo(tipX + 3.5, by + pillH - 0.5);
+                    ctx.lineTo(tipX, by + pillH + triH);
+                } else {
+                    ctx.moveTo(tipX - 3.5, by + 0.5);
+                    ctx.lineTo(tipX + 3.5, by + 0.5);
+                    ctx.lineTo(tipX, by - triH);
+                }
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = "#ffffff";
+                ctx.fillText(label, bx + padX, by + pillH / 2 + 0.5);
+            }
+            ctx.restore();
+        }
 
         function toggleRollingNav15m() {
             showRollingNav15m = !showRollingNav15m;
@@ -4632,6 +4711,10 @@ export default {
             if (nav15Btn) {
                 nav15Btn.classList.toggle("active", showRollingNav15m);
             }
+            const threeStageBtn = document.getElementById("btnToggleThreeStagePullback");
+            if (threeStageBtn) {
+                threeStageBtn.classList.toggle("active", showThreeStagePullback);
+            }
             const trailBtn = document.getElementById("btnToggleAdaptiveTrail");
             if (trailBtn) {
                 trailBtn.classList.toggle("active", showAdaptiveTrail);
@@ -5983,6 +6066,9 @@ export default {
             }
             if (showRollingNav15m) {
                 draw15mRollingNavigatorOverlay(ctx, dec, isDark, plotW, h);
+            }
+            if (showThreeStagePullback) {
+                drawThreeStagePullbackOverlay(ctx, isDark, plotW, h);
             }
 
             // 渲染未锁定水平线的可拖拽控制手柄指示条（方便鼠标与手指精准定位上下拖动）

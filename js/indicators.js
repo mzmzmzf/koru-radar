@@ -838,4 +838,192 @@ function calcLocalStrategy(closes, currentP) {
     return { ema10: Math.round(ema10 * 10) / 10, ema15: Math.round(ema15 * 10) / 10, ma50: Math.round(ma50 * 10) / 10, bias, title, desc, tier1: t1, tier2: t2, tier3: t3, sl, tp };
 }
 
+/**
+ * 三阶关键结构回踩战法 v2.1 (贴近画线版 · 1:1 Pine Script v5 移植)
+ * - 多头：①试盘(#059669) / ②确认(#0284c7) / ③转换(#2563eb)
+ * - 空头：①试盘(#dc2626) / ②确认(#d97706) / ③转换(#7c3aed)
+ */
+function computeThreeStagePullback(candles, opts = {}) {
+    const out = { markers: [], bullKeyLevel: null, bearKeyLevel: null, lastStructHigh: null, lastStructLow: null };
+    if (!Array.isArray(candles) || candles.length < 30) return out;
+
+    const pivotLen = Number.isFinite(opts.pivotLen) ? opts.pivotLen : 6;
+    const cooldown = Number.isFinite(opts.cooldown) ? opts.cooldown : 8;
+    const n = candles.length;
+
+    const closes = candles.map(c => Number(c.close));
+    const highs = candles.map(c => Number(c.high));
+    const lows = candles.map(c => Number(c.low));
+    const opens = candles.map(c => Number(c.open));
+
+    // ta.ema(close, 10) & ta.ema(close, 15)
+    const calcPineEma = (arr, len) => {
+        const res = new Array(arr.length).fill(null);
+        const alpha = 2 / (len + 1);
+        let prev = arr[0];
+        res[0] = prev;
+        for (let i = 1; i < arr.length; i++) {
+            prev = arr[i] * alpha + prev * (1 - alpha);
+            res[i] = prev;
+        }
+        return res;
+    };
+    const ema10Arr = calcPineEma(closes, 10);
+    const ema15Arr = calcPineEma(closes, 15);
+
+    // ta.sma(close, 50)
+    const ma50Arr = new Array(n).fill(null);
+    let sum50 = 0;
+    for (let i = 0; i < n; i++) {
+        sum50 += closes[i];
+        if (i >= 50) sum50 -= closes[i - 50];
+        if (i >= 49) ma50Arr[i] = sum50 / 50;
+    }
+
+    // ta.atr(14) (Wilder's RMA)
+    const trArr = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) {
+        const hl = highs[i] - lows[i];
+        if (i === 0) trArr[i] = hl;
+        else trArr[i] = Math.max(hl, Math.abs(highs[i] - closes[i - 1]), Math.abs(lows[i] - closes[i - 1]));
+    }
+    const atrArr = new Array(n).fill(null);
+    if (n >= 14) {
+        let sum14 = 0;
+        for (let i = 0; i < 14; i++) sum14 += trArr[i];
+        let prevAtr = sum14 / 14;
+        atrArr[13] = prevAtr;
+        for (let i = 14; i < n; i++) {
+            prevAtr = (prevAtr * 13 + trArr[i]) / 14;
+            atrArr[i] = prevAtr;
+        }
+    }
+
+    let lastStructHigh = null;
+    let lastStructLow = null;
+    let bullKeyLevel = null;
+    let bearKeyLevel = null;
+    let lastBullBar = null;
+    let lastBearBar = null;
+
+    for (let i = 0; i < n; i++) {
+        // ta.pivothigh(high, pivotLen, pivotLen) & ta.pivotlow(low, pivotLen, pivotLen)
+        if (i >= pivotLen * 2) {
+            const pIdx = i - pivotLen;
+            const pHigh = highs[pIdx];
+            const pLow = lows[pIdx];
+            let isPivH = true;
+            let isPivL = true;
+            for (let j = pIdx - pivotLen; j <= pIdx + pivotLen; j++) {
+                if (j === pIdx) continue;
+                if (j < pIdx) {
+                    if (highs[j] > pHigh) isPivH = false;
+                    if (lows[j] < pLow) isPivL = false;
+                } else {
+                    if (highs[j] >= pHigh) isPivH = false;
+                    if (lows[j] <= pLow) isPivL = false;
+                }
+                if (!isPivH && !isPivL) break;
+            }
+            if (isPivH) lastStructHigh = pHigh;
+            if (isPivL) lastStructLow = pLow;
+        }
+
+        if (i > 0 && lastStructHigh !== null && closes[i] > lastStructHigh && closes[i - 1] <= lastStructHigh) {
+            bullKeyLevel = lastStructHigh;
+        }
+        if (i > 0 && lastStructLow !== null && closes[i] < lastStructLow && closes[i - 1] >= lastStructLow) {
+            bearKeyLevel = lastStructLow;
+        }
+
+        const atr = atrArr[i];
+        if (atr === null || atr <= 0) continue;
+
+        const c = closes[i];
+        const o = opens[i];
+        const h = highs[i];
+        const l = lows[i];
+        const ema10 = ema10Arr[i];
+        const ema15 = ema15Arr[i];
+        const ma50 = ma50Arr[i];
+        const notBigCandle = Math.abs(c - o) < atr * 1.7;
+
+        let highest8 = -Infinity;
+        let lowest8 = Infinity;
+        for (let k = Math.max(0, i - 7); k <= i; k++) {
+            if (highs[k] > highest8) highest8 = highs[k];
+            if (lows[k] < lowest8) lowest8 = lows[k];
+        }
+
+        // === 多头三阶关键位条件 ===
+        const bullCooldownOk = lastBullBar === null || (i - lastBullBar >= cooldown);
+        const deepDipBull = (highest8 - l) >= atr * 0.75;
+        const nearSwingLow = lastStructLow !== null && Math.abs(l - lastStructLow) <= atr * 1.3;
+        const rawBull1 = bullCooldownOk && deepDipBull && nearSwingLow && c > o && c > ema10 && notBigCandle;
+
+        const aboveFastEma = c > ema10 && c > ema15;
+        const nearBullKey = bullKeyLevel !== null && l <= bullKeyLevel + atr * 0.9 && l >= bullKeyLevel - atr * 0.5 && c > bullKeyLevel * 0.992;
+        const rawBull2 = bullCooldownOk && aboveFastEma && nearBullKey && c > o && notBigCandle;
+
+        const bullTrend = ma50 !== null && ema10 > ema15 && ema15 > ma50;
+        const pullbackToMa50 = bullTrend && l <= ma50 + atr * 0.25 && l >= ma50 - atr * 0.6 && c > ema15 && c > o;
+        const rawBull3 = bullCooldownOk && pullbackToMa50 && notBigCandle;
+
+        const sigBull3 = rawBull3;
+        const sigBull2 = rawBull2 && !sigBull3;
+        const sigBull1 = rawBull1 && !sigBull3 && !sigBull2;
+
+        if (sigBull1 || sigBull2 || sigBull3) {
+            lastBullBar = i;
+            out.markers.push({
+                time: candles[i].time,
+                anchorPrice: l,
+                position: "belowBar",
+                side: "LONG",
+                stage: sigBull3 ? 3 : (sigBull2 ? 2 : 1),
+                text: sigBull3 ? "③转换" : (sigBull2 ? "②确认" : "①试盘"),
+                bg: sigBull3 ? "#2563eb" : (sigBull2 ? "#0284c7" : "#059669")
+            });
+        }
+
+        // === 空头三阶关键位条件（镜像） ===
+        const bearCooldownOk = lastBearBar === null || (i - lastBearBar >= cooldown);
+        const deepDipBear = (h - lowest8) >= atr * 0.75;
+        const nearSwingHigh = lastStructHigh !== null && Math.abs(h - lastStructHigh) <= atr * 1.3;
+        const rawBear1 = bearCooldownOk && deepDipBear && nearSwingHigh && c < o && c < ema10 && notBigCandle;
+
+        const belowFastEma = c < ema10 && c < ema15;
+        const nearBearKey = bearKeyLevel !== null && h >= bearKeyLevel - atr * 0.9 && h <= bearKeyLevel + atr * 0.5 && c < bearKeyLevel * 1.008;
+        const rawBear2 = bearCooldownOk && belowFastEma && nearBearKey && c < o && notBigCandle;
+
+        const bearTrend = ma50 !== null && ema10 < ema15 && ema15 < ma50;
+        const pullbackToMa50Bear = bearTrend && h >= ma50 - atr * 0.25 && h <= ma50 + atr * 0.6 && c < ema15 && c < o;
+        const rawBear3 = bearCooldownOk && pullbackToMa50Bear && notBigCandle;
+
+        const sigBear3 = rawBear3;
+        const sigBear2 = rawBear2 && !sigBear3;
+        const sigBear1 = rawBear1 && !sigBear3 && !sigBear2;
+
+        if (sigBear1 || sigBear2 || sigBear3) {
+            lastBearBar = i;
+            out.markers.push({
+                time: candles[i].time,
+                anchorPrice: h,
+                position: "aboveBar",
+                side: "SHORT",
+                stage: sigBear3 ? 3 : (sigBear2 ? 2 : 1),
+                text: sigBear3 ? "③转换" : (sigBear2 ? "②确认" : "①试盘"),
+                bg: sigBear3 ? "#7c3aed" : (sigBear2 ? "#d97706" : "#dc2626")
+            });
+        }
+    }
+
+    out.bullKeyLevel = bullKeyLevel;
+    out.bearKeyLevel = bearKeyLevel;
+    out.lastStructHigh = lastStructHigh;
+    out.lastStructLow = lastStructLow;
+    return out;
+}
+
+
 
