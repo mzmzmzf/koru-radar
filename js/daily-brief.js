@@ -330,7 +330,7 @@
         ctx.fillStyle = PALETTE.inkMuted;
         ctx.font = `500 11px ${MONO}`;
         ctx.fillText(`${issueStr} · UTC+8`, W - PAD, y + 18);
-        drawAvatar(ctx, W - PAD - 108, y + 4, 15);
+        drawAvatar(ctx, W - PAD - 136, y + 4, 15);
 
         y += 34;
         drawLine(ctx, PAD, y, W - PAD, y, PALETTE.ruleStrong, 1);
@@ -411,7 +411,14 @@
         ctx.fillStyle = data.regimeColor;
         ctx.font = `700 22px ${SERIF}`;
         ctx.fillText(data.regimeTag, m3X, y + 42);
-        const flashTxt = data.flash ? `闪崩脆弱度 ${data.flash.score}/100` : "四层隔离 · 宁缺毋滥";
+        let flashTxt = "四层隔离 · 宁缺毋滥";
+        if (data.flash && Array.isArray(data.flash.lamps)) {
+            const warnCnt = data.flash.lamps.filter(l => l.level !== "ok").length;
+            const dangerCnt = data.flash.lamps.filter(l => l.level === "danger").length;
+            flashTxt = dangerCnt > 0
+                ? `闪崩预警 ${warnCnt}/4 项亮灯`
+                : (warnCnt > 0 ? `轻度脆弱 ${warnCnt}/4 项预警` : "微观结构 0/4 正常");
+        }
         ctx.fillStyle = PALETTE.inkMuted;
         ctx.font = `500 11.5px ${SANS}`;
         ctx.fillText(flashTxt, m3X, y + 62);
@@ -845,6 +852,54 @@
         }
     }
 
+    async function hydrateMissingBriefData(force = false) {
+        const tasks = [];
+
+        // 1. 批量拉取自选标的实时报价（ETH、ZEC、NVDA、QQQ、EWY、KORU、SOXX、SMH 等）
+        if (typeof refreshWatchlistSidebarQuotes === "function") {
+            tasks.push(
+                refreshWatchlistSidebarQuotes(force).then(() => {
+                    const modal = document.getElementById("dailyBriefModal");
+                    if (modal && modal.style.display === "flex") renderBriefCanvas();
+                }).catch(() => {})
+            );
+        }
+
+        // 2. 拉取美股成交额 Top 3
+        if (typeof window.ensureUsRankSnapshot === "function") {
+            tasks.push(
+                window.ensureUsRankSnapshot(force).then(() => {
+                    const modal = document.getElementById("dailyBriefModal");
+                    if (modal && modal.style.display === "flex") renderBriefCanvas();
+                }).catch(() => {})
+            );
+        }
+
+        // 3. 若 VIX 尚未拉取，通过智能中继直接补拉一次 ^VIX
+        if ((force || !Number.isFinite(window.liveVixValue)) && typeof smartFetchJson === "function") {
+            tasks.push(
+                smartFetchJson("https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?interval=1d&range=2d", { timeoutMs: 6500 })
+                    .then((res) => {
+                        const meta = res?.data?.chart?.result?.[0]?.meta;
+                        const p = Number(meta?.regularMarketPrice);
+                        if (Number.isFinite(p) && p > 0) {
+                            window.liveVixValue = p;
+                            const modal = document.getElementById("dailyBriefModal");
+                            if (modal && modal.style.display === "flex") renderBriefCanvas();
+                        }
+                    })
+                    .catch(() => {})
+            );
+        }
+
+        // 4. 顺手刷新一次宏观情报（MSTR/OI/DXY/US10Y/CB溢价）
+        if (force && typeof window.refreshAutomatedMacroIntel === "function") {
+            tasks.push(window.refreshAutomatedMacroIntel(false).catch(() => {}));
+        }
+
+        await Promise.allSettled(tasks);
+    }
+
     window.openDailyBriefModal = async function () {
         ensureModalDom();
         const modal = document.getElementById("dailyBriefModal");
@@ -875,12 +930,10 @@
         modal.style.display = "flex";
         preloadAvatar(renderBriefCanvas);
 
-        // 后台顺手补拉一次美股成交额 Top 3（如果还没缓存）
-        if (typeof window.ensureUsRankSnapshot === "function") {
-            window.ensureUsRankSnapshot().then(() => {
-                if (modal.style.display === "flex") renderBriefCanvas();
-            }).catch(() => {});
-        }
+        // 打开弹窗时自动并行补全所有缺失报价（ETH/美股/VIX/美股成交额Top3）
+        hydrateMissingBriefData(false).then(() => {
+            if (modal.style.display === "flex") renderBriefCanvas();
+        });
     };
 
     window.closeDailyBriefModal = function () {
@@ -889,19 +942,15 @@
     };
 
     window.refreshDailyBriefData = async function () {
-        if (typeof window.refreshAutomatedMacroIntel === "function") {
-            try { await window.refreshAutomatedMacroIntel(false); } catch (_) {}
-        }
-        if (typeof window.ensureUsRankSnapshot === "function") {
-            try { await window.ensureUsRankSnapshot(true); } catch (_) {}
-        }
+        if (typeof showToast === "function") showToast("⏳ 正在同步全市场实时行情与美股成交榜...");
+        await hydrateMissingBriefData(true);
         const data = collectBriefData();
         const l1El = document.getElementById("briefLine1");
         const l2El = document.getElementById("briefLine2");
         if (l1El) l1El.value = data.autoLine1;
         if (l2El) l2El.value = data.autoLine2;
         persistInputsAndRedraw();
-        if (typeof showToast === "function") showToast("✅ 简报实时数据已刷新");
+        if (typeof showToast === "function") showToast("✅ 简报全市场实时数据已补齐");
     };
 
     window.exportDailyBriefPng = function () {
