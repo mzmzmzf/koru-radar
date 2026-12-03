@@ -667,7 +667,7 @@
     // 底部可折叠 ETF 资金流 & 合约情绪看板（Farside Investors + Yahoo + 本机实时衍生品）
     // =========================================================================
     let isChartEtfPanelOpen = false;
-    let chartEtfActiveTab = "flow"; // 'flow' | 'deriv'
+    let chartEtfActiveTab = "flow"; // 'flow' | 'deriv' | 'usrank'
     let chartEtfAsset = "btc";      // 'btc' | 'eth' | 'sol'
     let chartEtfWindow = 60;        // 30 | 60 | 120
     const etfDataCache = {};
@@ -1176,6 +1176,10 @@
 
     window.refreshChartEtfPanel = async function (force = false) {
         window.renderChartEtfSummaryAndDeriv();
+        if (chartEtfActiveTab === "usrank") {
+            await window.refreshUsTurnoverRank(force);
+            return;
+        }
         if (chartEtfActiveTab !== "flow") return;
         const kpiRow = document.getElementById("etfKpiRow");
         const chartWrap = document.getElementById("etfComboChartWrap");
@@ -1287,15 +1291,19 @@
     };
 
     window.switchChartEtfTab = function (tab) {
-        chartEtfActiveTab = tab === "deriv" ? "deriv" : "flow";
+        chartEtfActiveTab = (tab === "deriv" || tab === "usrank") ? tab : "flow";
         const fEl = document.getElementById("etfTabFlow");
         const dEl = document.getElementById("etfTabDeriv");
+        const uEl = document.getElementById("etfTabUsRank");
         const bf = document.getElementById("btnEtfTabFlow");
         const bd = document.getElementById("btnEtfTabDeriv");
+        const bu = document.getElementById("btnEtfTabUsRank");
         if (fEl) fEl.style.display = chartEtfActiveTab === "flow" ? "flex" : "none";
         if (dEl) dEl.style.display = chartEtfActiveTab === "deriv" ? "flex" : "none";
+        if (uEl) uEl.style.display = chartEtfActiveTab === "usrank" ? "flex" : "none";
         if (bf) bf.classList.toggle("active", chartEtfActiveTab === "flow");
         if (bd) bd.classList.toggle("active", chartEtfActiveTab === "deriv");
+        if (bu) bu.classList.toggle("active", chartEtfActiveTab === "usrank");
         window.refreshChartEtfPanel(false);
     };
 
@@ -1313,6 +1321,262 @@
             b.classList.toggle("active", Number(b.dataset.etfWin) === chartEtfWindow);
         });
         window.refreshChartEtfPanel(false);
+    };
+
+    // ==================== 🇺🇸 美股实时成交额排行榜 ====================
+    let usRankMarket = "all"; // 'all' | 'nasdaq' | 'nyse' | 'amex'
+    let usRankFid = "f6";     // 'f6' 成交额 | 'f3' 涨跌幅 | 'f5' 成交量 | 'f20' 市值
+    const usRankCache = {};
+    const US_RANK_CACHE_TTL_MS = 45 * 1000;
+    const US_RANK_FS_MAP = {
+        all: "m:105,m:106,m:107",
+        nasdaq: "m:105",
+        nyse: "m:106",
+        amex: "m:107"
+    };
+    const US_RANK_MKT_LABELS = {
+        all: "全部美股",
+        nasdaq: "纳斯达克",
+        nyse: "纽交所",
+        amex: "美交所"
+    };
+    const US_RANK_FOCUS_SET = new Set([
+        "NVDA", "QQQ", "SOXL", "SOXX", "SMH", "EWY", "KORU",
+        "AMD", "MU", "AVGO", "INTC", "TSM", "SPY", "MSTR", "COIN", "IBIT"
+    ]);
+
+    function formatCnUnit(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n) || n === 0) return "--";
+        const abs = Math.abs(n);
+        const sign = n < 0 ? "-" : "";
+        if (abs >= 1e12) return `${sign}${(abs / 1e12).toFixed(2)}万亿`;
+        if (abs >= 1e8) return `${sign}${(abs / 1e8).toFixed(2)}亿`;
+        if (abs >= 1e4) return `${sign}${(abs / 1e4).toFixed(2)}万`;
+        return `${sign}${abs.toFixed(0)}`;
+    }
+
+    function escapeUsRankHtml(str) {
+        return String(str == null ? "" : str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function buildUsRankQuery(market, fid, pz) {
+        const fs = US_RANK_FS_MAP[market] || US_RANK_FS_MAP.all;
+        const params = new URLSearchParams({
+            pn: "1",
+            pz: String(pz || 30),
+            po: "1",
+            np: "1",
+            fltt: "2",
+            invt: "2",
+            fid: fid || "f6",
+            fs,
+            fields: "f12,f14,f2,f3,f5,f6,f20,f13"
+        });
+        return params;
+    }
+
+    function fetchUsRankJsonp(market, fid, pz = 30) {
+        return new Promise((resolve, reject) => {
+            const cbName = "__emUsRankCb_" + Date.now() + "_" + Math.floor(Math.random() * 100000);
+            const params = buildUsRankQuery(market, fid, pz);
+            params.set("cb", cbName);
+            const endpoint = new URL("/api/qt/clist/get", "https://push2.eastmoney.com");
+            endpoint.search = params.toString();
+
+            const el = document.createElement("script");
+            let settled = false;
+            const cleanup = () => {
+                try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
+                if (el.parentNode) el.parentNode.removeChild(el);
+            };
+            const timer = setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                reject(new Error("请求超时"));
+            }, 9000);
+
+            window[cbName] = (payload) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                cleanup();
+                const diff = payload && payload.data && Array.isArray(payload.data.diff) ? payload.data.diff : null;
+                if (diff && diff.length > 0) {
+                    resolve({ ok: true, rows: diff, source: "东方财富直连 (JSONP)" });
+                } else {
+                    reject(new Error("返回空数据"));
+                }
+            };
+
+            el.onerror = () => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                cleanup();
+                reject(new Error("直连加载失败"));
+            };
+
+            el.async = true;
+            el.src = endpoint.toString();
+            document.head.appendChild(el);
+        });
+    }
+
+    async function fetchUsTurnoverRank(market, fid, force = false) {
+        const key = `${market}_${fid}`;
+        const cached = usRankCache[key];
+        if (!force && cached && (Date.now() - cached.ts) < US_RANK_CACHE_TTL_MS) {
+            return { ok: true, rows: cached.rows, source: cached.source, ts: cached.ts };
+        }
+
+        try {
+            const jsonpRes = await fetchUsRankJsonp(market, fid, 30);
+            const ts = Date.now();
+            usRankCache[key] = { rows: jsonpRes.rows, source: jsonpRes.source, ts };
+            return { ok: true, rows: jsonpRes.rows, source: jsonpRes.source, ts };
+        } catch (jsonpErr) {
+            try {
+                const relayBase = (typeof getRelayBaseUrl === "function"
+                    ? getRelayBaseUrl()
+                    : (localStorage.getItem("quant_custom_relay") || "https://quant-relay.zhefeng0513.workers.dev")
+                ).replace(/\/+$/, "");
+                const workerUrl = `${relayBase}/us-rank?market=${encodeURIComponent(market)}&fid=${encodeURIComponent(fid)}&pz=30${force ? "&force=1" : ""}`;
+                const res = await fetch(workerUrl, { cache: "no-store" });
+                if (!res.ok) throw new Error(`Worker HTTP ${res.status}`);
+                const data = await res.json();
+                if (data && data.ok && Array.isArray(data.rows) && data.rows.length > 0) {
+                    const ts = Date.now();
+                    const source = "Cloudflare Worker /us-rank";
+                    usRankCache[key] = { rows: data.rows, source, ts };
+                    return { ok: true, rows: data.rows, source, ts };
+                }
+                throw new Error(data?.error || "Worker 返回空列表");
+            } catch (workerErr) {
+                return {
+                    ok: false,
+                    error: `${jsonpErr?.message || jsonpErr} / ${workerErr?.message || workerErr}`
+                };
+            }
+        }
+    }
+
+    window.refreshUsTurnoverRank = async function (force = false) {
+        const wrap = document.getElementById("usRankTableWrap");
+        const key = `${usRankMarket}_${usRankFid}`;
+        if (wrap && (!usRankCache[key] || force)) {
+            const mktLabel = US_RANK_MKT_LABELS[usRankMarket] || "全部美股";
+            wrap.innerHTML = `<div class="etf-loading-msg">⏳ 正在同步 ${mktLabel} 实时成交额排行榜...</div>`;
+        }
+        const res = await fetchUsTurnoverRank(usRankMarket, usRankFid, force);
+        if (!res || !res.ok) {
+            if (wrap) {
+                wrap.innerHTML = `
+                    <div class="etf-empty-msg">
+                        ⚠️ 美股成交额榜暂时拉取失败（${escapeUsRankHtml(res?.error || "网络异常")}）
+                        <button type="button" class="etf-pill-btn" style="margin-left:8px;" onclick="refreshUsTurnoverRank(true)">重试</button>
+                    </div>
+                `;
+            }
+            return;
+        }
+        renderUsTurnoverRank(res.rows, res);
+    };
+
+    function renderUsTurnoverRank(rows, meta) {
+        const wrap = document.getElementById("usRankTableWrap");
+        const hint = document.getElementById("usRankSourceHint");
+        if (!wrap) return;
+
+        if (hint && meta) {
+            const dt = new Date(meta.ts || Date.now());
+            const hh = String(dt.getHours()).padStart(2, "0");
+            const mm = String(dt.getMinutes()).padStart(2, "0");
+            const ss = String(dt.getSeconds()).padStart(2, "0");
+            const mktLabel = US_RANK_MKT_LABELS[usRankMarket] || "全部美股";
+            hint.textContent = `${mktLabel} Top ${rows.length} · ${meta.source} · 更新于 ${hh}:${mm}:${ss} · 点击任意行直达美股 K 线`;
+        }
+
+        const sortArrow = (fid) => (usRankFid === fid ? " ↓" : "");
+        const sortCls = (fid) => (usRankFid === fid ? "is-sorted" : "");
+
+        const bodyHtml = rows.map((r, idx) => {
+            const rawTicker = String(r.f12 || "").trim().toUpperCase();
+            const safeTicker = rawTicker.replace(/[^A-Z0-9._-]/g, "");
+            const name = escapeUsRankHtml(r.f14 || rawTicker || "--");
+            const priceNum = Number(r.f2);
+            const chgNum = Number(r.f3);
+            const isFocus = US_RANK_FOCUS_SET.has(safeTicker);
+            const mktTag = r.f13 === 105 ? "NSDQ" : (r.f13 === 106 ? "NYSE" : (r.f13 === 107 ? "AMEX" : ""));
+
+            const priceStr = Number.isFinite(priceNum) && r.f2 !== "-" ? `$${priceNum.toFixed(2)}` : "--";
+            let chgStr = "--";
+            let chgColor = "var(--text-muted)";
+            if (Number.isFinite(chgNum) && r.f3 !== "-") {
+                chgStr = `${chgNum > 0 ? "+" : ""}${chgNum.toFixed(2)}%`;
+                chgColor = chgNum > 0 ? "var(--neon-green)" : (chgNum < 0 ? "var(--neon-red)" : "var(--text-muted)");
+            }
+
+            const volStr = (r.f5 != null && r.f5 !== "-") ? formatCnUnit(r.f5) : "--";
+            const amtStr = (r.f6 != null && r.f6 !== "-") ? `$${formatCnUnit(r.f6)}` : "--";
+            const mcapStr = (r.f20 != null && r.f20 !== "-") ? `$${formatCnUnit(r.f20)}` : "--";
+
+            return `
+                <tr class="us-rank-row${isFocus ? " is-focus" : ""}" onclick="if(typeof jumpToUsEtfChart==='function') jumpToUsEtfChart('${safeTicker}')" title="点击切换主图至美股 ${safeTicker}">
+                    <td class="col-rank">${idx + 1}</td>
+                    <td class="col-ticker">
+                        <span class="us-rank-code">${escapeUsRankHtml(safeTicker)}</span>
+                        ${isFocus ? '<span class="us-rank-badge">★</span>' : (mktTag ? `<span class="us-rank-mkt">${mktTag}</span>` : "")}
+                    </td>
+                    <td class="col-name">${name}</td>
+                    <td class="col-num">${priceStr}</td>
+                    <td class="col-num" style="color:${chgColor}; font-weight:700;">${chgStr}</td>
+                    <td class="col-num">${volStr}</td>
+                    <td class="col-num us-rank-turnover">${amtStr}</td>
+                    <td class="col-num col-mcap">${mcapStr}</td>
+                </tr>
+            `;
+        }).join("");
+
+        wrap.innerHTML = `
+            <table class="us-rank-table">
+                <thead>
+                    <tr>
+                        <th class="col-rank">#</th>
+                        <th class="col-ticker">代码</th>
+                        <th class="col-name">名称</th>
+                        <th class="col-num">现价</th>
+                        <th class="col-num sortable ${sortCls("f3")}" onclick="setUsRankSort('f3')">涨跌幅${sortArrow("f3")}</th>
+                        <th class="col-num sortable ${sortCls("f5")}" onclick="setUsRankSort('f5')">成交量${sortArrow("f5")}</th>
+                        <th class="col-num sortable ${sortCls("f6")}" onclick="setUsRankSort('f6')">成交额${sortArrow("f6")}</th>
+                        <th class="col-num col-mcap sortable ${sortCls("f20")}" onclick="setUsRankSort('f20')">市值${sortArrow("f20")}</th>
+                    </tr>
+                </thead>
+                <tbody>${bodyHtml}</tbody>
+            </table>
+        `;
+    }
+
+    window.setUsRankMarket = function (market) {
+        usRankMarket = ["all", "nasdaq", "nyse", "amex"].includes(market) ? market : "all";
+        document.querySelectorAll(".us-rank-mkt-btn").forEach(b => {
+            b.classList.toggle("active", b.dataset.usMkt === usRankMarket);
+        });
+        window.refreshUsTurnoverRank(false);
+    };
+
+    window.setUsRankSort = function (fid) {
+        usRankFid = ["f6", "f3", "f5", "f20"].includes(fid) ? fid : "f6";
+        document.querySelectorAll(".us-rank-sort-btn").forEach(b => {
+            b.classList.toggle("active", b.dataset.usFid === usRankFid);
+        });
+        window.refreshUsTurnoverRank(false);
     };
 
     window.initChartEtfPanel = function () {

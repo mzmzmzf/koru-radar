@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261203-v72">
+    <link rel="stylesheet" href="./styles/main.css?v=20261203-v73">
 </head>
 <body>
 
@@ -746,6 +746,7 @@
                         <span class="etf-panel-brand">ETF &amp; 合约看板</span>
                         <button type="button" class="etf-tab-btn active" id="btnEtfTabFlow" onclick="switchChartEtfTab('flow')">📊 ETF 资金流</button>
                         <button type="button" class="etf-tab-btn" id="btnEtfTabDeriv" onclick="switchChartEtfTab('deriv')">⚡ 合约与情绪</button>
+                        <button type="button" class="etf-tab-btn" id="btnEtfTabUsRank" onclick="switchChartEtfTab('usrank')">🇺🇸 美股成交额榜</button>
                     </div>
                     <div class="etf-summary-strip" id="etfSummaryStrip"></div>
                     <div class="etf-panel-actions">
@@ -779,6 +780,24 @@
 
                 <div id="etfTabDeriv" class="etf-tab-body" style="display:none;">
                     <div id="etfDerivGrid" class="etf-deriv-grid"></div>
+                </div>
+                <div id="etfTabUsRank" class="etf-tab-body" style="display:none;">
+                    <div class="etf-controls-row">
+                        <div class="etf-pill-group">
+                            <button type="button" class="etf-pill-btn us-rank-mkt-btn active" data-us-mkt="all" onclick="setUsRankMarket('all')">全部美股</button>
+                            <button type="button" class="etf-pill-btn us-rank-mkt-btn" data-us-mkt="nasdaq" onclick="setUsRankMarket('nasdaq')">纳斯达克</button>
+                            <button type="button" class="etf-pill-btn us-rank-mkt-btn" data-us-mkt="nyse" onclick="setUsRankMarket('nyse')">纽交所</button>
+                            <button type="button" class="etf-pill-btn us-rank-mkt-btn" data-us-mkt="amex" onclick="setUsRankMarket('amex')">美交所</button>
+                        </div>
+                        <div class="etf-pill-group">
+                            <button type="button" class="etf-pill-btn us-rank-sort-btn active" data-us-fid="f6" onclick="setUsRankSort('f6')">成交额 ↓</button>
+                            <button type="button" class="etf-pill-btn us-rank-sort-btn" data-us-fid="f3" onclick="setUsRankSort('f3')">涨跌幅 ↓</button>
+                            <button type="button" class="etf-pill-btn us-rank-sort-btn" data-us-fid="f5" onclick="setUsRankSort('f5')">成交量 ↓</button>
+                            <button type="button" class="etf-pill-btn us-rank-sort-btn" data-us-fid="f20" onclick="setUsRankSort('f20')">市值 ↓</button>
+                        </div>
+                        <span class="etf-source-hint" id="usRankSourceHint">数据来源: 东方财富美股实时行情 · 点击任意行直达美股 K 线</span>
+                    </div>
+                    <div id="usRankTableWrap" class="us-rank-table-wrap"></div>
                 </div>
             </section>
         </div>
@@ -2104,7 +2123,7 @@
     <script src="./js/indicators.js"></script>
     <script src="./js/pyramid-math.js"></script>
     <script src="./js/macro-calendar.js"></script>
-    <script src="./js/macro-intel.js?v=20261203-v72"></script>
+    <script src="./js/macro-intel.js?v=20261203-v73"></script>
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js"></script>
     <script src="./js/rolling-nav-15m.js"></script>
@@ -2930,6 +2949,61 @@ export default {
       });
     }
 
+    // 3.6 美股成交额排行榜接口 (/us-rank?market=all|nasdaq|nyse|amex&fid=f6)
+    if (url.pathname === "/us-rank") {
+      const market = (url.searchParams.get("market") || "all").toLowerCase();
+      const fidRaw = (url.searchParams.get("fid") || "f6").toLowerCase();
+      const fsMap = { all: "m:105,m:106,m:107", nasdaq: "m:105", nyse: "m:106", amex: "m:107" };
+      const allowedFids = ["f6", "f3", "f5", "f20"];
+      const fs = fsMap[market] || fsMap.all;
+      const fid = allowedFids.includes(fidRaw) ? fidRaw : "f6";
+      const pz = Math.min(50, Math.max(10, Number(url.searchParams.get("pz")) || 30));
+      const force = url.searchParams.get("force") === "1";
+      const cache = caches.default;
+      const cacheKey = new Request(`${url.origin}/__cache/us-rank/${market}/${fid}/${pz}`);
+      if (!force) {
+        const cached = await cache.match(cacheKey);
+        if (cached) return cached;
+      }
+      try {
+        const emUrl = new URL("/api/qt/clist/get", "https://push2.eastmoney.com");
+        emUrl.search = new URLSearchParams({
+          pn: "1",
+          pz: String(pz),
+          po: "1",
+          np: "1",
+          fltt: "2",
+          invt: "2",
+          fid,
+          fs,
+          fields: "f12,f14,f2,f3,f5,f6,f20,f13"
+        }).toString();
+        const res = await fetch(emUrl.toString());
+        if (!res.ok) throw new Error("Eastmoney HTTP " + res.status);
+        const json = await res.json();
+        const diff = (json && json.data && Array.isArray(json.data.diff)) ? json.data.diff : [];
+        const resp = new Response(JSON.stringify({
+          ok: true,
+          market,
+          fid,
+          source: "Eastmoney US Realtime",
+          updatedAt: new Date().toISOString(),
+          rows: diff
+        }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "public, max-age=60" }
+        });
+        if (diff.length > 0 && ctx && typeof ctx.waitUntil === "function") {
+          ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+        }
+        return resp;
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false, market, fid, error: String(e && e.message || e) }), {
+          status: 502,
+          headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" }
+        });
+      }
+    }
+
     // 4. 行情 API 转发接口 (?url=...)
     const target = url.searchParams.get("url");
     const allowedHosts = [
@@ -2947,10 +3021,11 @@ export default {
       "api.alternative.me",
       "farside.co.uk",
       "r.jina.ai",
+      "push2.eastmoney.com",
       "jsonblob.com"
     ];
     if (!target) {
-      return new Response(JSON.stringify({ status: "ok", relay: "custom-domain-active", mstrReady: true, hlReady: true, etfReady: true, kvBound: Boolean(env && env.QUANT_KV) }), {
+      return new Response(JSON.stringify({ status: "ok", relay: "custom-domain-active", mstrReady: true, hlReady: true, etfReady: true, usRankReady: true, kvBound: Boolean(env && env.QUANT_KV) }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" }
       });
     }

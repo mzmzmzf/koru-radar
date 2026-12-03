@@ -3137,3 +3137,134 @@ body.light-theme .etf-tab-btn.active {
     font-size: 12px;
     color: var(--text-muted);
 }
+
+/* 🇺🇸 美股实时成交额榜（底部面板第 3 标签） */
+.us-rank-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-subtle);
+    max-height: 360px;
+    overflow-y: auto;
+}
+
+.us-rank-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.us-rank-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bg-card);
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 11px;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border-color);
+    text-align: right;
+    user-select: none;
+}
+
+.us-rank-table thead th:nth-child(1) {
+    text-align: center;
+    width: 38px;
+}
+
+.us-rank-table thead th:nth-child(2),
+.us-rank-table thead th:nth-child(3) {
+    text-align: left;
+}
+
+.us-rank-table thead th.us-rank-sortable {
+    cursor: pointer;
+    transition: color 0.15s ease;
+}
+
+.us-rank-table thead th.us-rank-sortable:hover,
+.us-rank-table thead th.us-rank-sort-active {
+    color: var(--neon-cyan);
+}
+
+.us-rank-row {
+    cursor: pointer;
+    border-bottom: 1px solid var(--border-color);
+    transition: background-color 0.12s ease;
+}
+
+.us-rank-row:last-child {
+    border-bottom: none;
+}
+
+.us-rank-row:hover {
+    background: var(--bg-card);
+}
+
+.us-rank-row.is-focus {
+    background: rgba(56, 189, 248, 0.08);
+}
+
+body.light-theme .us-rank-row.is-focus {
+    background: rgba(37, 99, 235, 0.07);
+}
+
+.us-rank-row td {
+    padding: 6px 10px;
+    text-align: right;
+    color: var(--text-main);
+}
+
+.us-rank-row td:nth-child(1) {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+.us-rank-row td:nth-child(2) {
+    text-align: left;
+    font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.us-rank-row td:nth-child(3) {
+    text-align: left;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.us-rank-badge {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 9.5px;
+    font-weight: 700;
+    background: rgba(56, 189, 248, 0.16);
+    color: var(--neon-cyan);
+    vertical-align: middle;
+}
+
+body.light-theme .us-rank-badge {
+    background: #eef4ff;
+    color: #1d4ed8;
+}
+
+.us-rank-turnover {
+    font-weight: 700;
+}
+
+@media (max-width: 720px) {
+    .us-rank-table {
+        font-size: 11px;
+    }
+    .us-rank-table thead th,
+    .us-rank-row td {
+        padding: 6px 7px;
+    }
+}
