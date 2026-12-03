@@ -149,7 +149,10 @@
         const cbPrem = (typeof window.coinbasePremiumPct === "number" && Number.isFinite(window.coinbasePremiumPct))
             ? window.coinbasePremiumPct
             : (Number.isFinite(intel.cbPremiumPct) ? intel.cbPremiumPct : null);
-        const vix = (typeof window.liveVixValue !== "undefined" && Number.isFinite(window.liveVixValue)) ? window.liveVixValue : null;
+        const vix = (typeof window.liveVixValue !== "undefined" && Number.isFinite(window.liveVixValue) && window.liveVixValue > 0)
+            ? window.liveVixValue
+            : (Number.isFinite(Number(intel.vixPrice)) && Number(intel.vixPrice) > 0 ? Number(intel.vixPrice) : null);
+        const vixChgPct = Number.isFinite(Number(intel.vixChgPct)) ? Number(intel.vixChgPct) : null;
         const usdJpy = (typeof latestUsdJpy !== "undefined" && Number.isFinite(latestUsdJpy)) ? latestUsdJpy : null;
         const usdKrw = (typeof latestUsdKrw !== "undefined" && Number.isFinite(latestUsdKrw)) ? latestUsdKrw : null;
 
@@ -195,7 +198,7 @@
             dateStr: getTodayDateStr(),
             btcQ, ethQ, zecQ, ewyQ, koruQ, qqqQ, nvdaQ, soxxQ, smhQ,
             intel, etf, flash,
-            longPct, fundingPct, cbPrem, vix, usdJpy, usdKrw,
+            longPct, fundingPct, cbPrem, vix, vixChgPct, usdJpy, usdKrw,
             usTop3, macroEvents,
             autoLine1, autoLine2, regimeTag, regimeColor
         };
@@ -620,7 +623,7 @@
             { label: "ZEC", val: data.zecQ ? fmtUsdPrice(data.zecQ.price, 2) : "--", chg: data.zecQ?.chgPct },
             { label: "DXY", val: Number.isFinite(data.intel.dxyPrice) ? data.intel.dxyPrice.toFixed(2) : "--", chg: data.intel.dxyChgPct },
             { label: "US10Y", val: Number.isFinite(data.intel.us10yYield) ? `${data.intel.us10yYield.toFixed(2)}%` : "--", chg: data.intel.us10yChgPct },
-            { label: "VIX", val: data.vix !== null ? data.vix.toFixed(2) : "--", chg: null },
+            { label: "VIX", val: data.vix !== null ? data.vix.toFixed(2) : "--", chg: data.vixChgPct },
             { label: "USD/JPY", val: data.usdJpy !== null ? data.usdJpy.toFixed(2) : "--", chg: null }
         ];
 
@@ -875,26 +878,16 @@
             );
         }
 
-        // 3. 若 VIX 尚未拉取，通过智能中继直接补拉一次 ^VIX
-        if ((force || !Number.isFinite(window.liveVixValue)) && typeof smartFetchJson === "function") {
+        // 3. 若 VIX 尚未拉取或强制刷新，统一通过宏观情报通道补拉（与 DXY/US10Y 同源中继）
+        const intelNow = typeof window.getMacroIntelSnapshot === "function" ? (window.getMacroIntelSnapshot() || {}) : {};
+        const needMacroRefresh = force || !Number.isFinite(window.liveVixValue) || !Number.isFinite(Number(intelNow.vixPrice));
+        if (needMacroRefresh && typeof window.refreshAutomatedMacroIntel === "function") {
             tasks.push(
-                smartFetchJson("https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?interval=1d&range=2d", { timeoutMs: 6500 })
-                    .then((res) => {
-                        const meta = res?.data?.chart?.result?.[0]?.meta;
-                        const p = Number(meta?.regularMarketPrice);
-                        if (Number.isFinite(p) && p > 0) {
-                            window.liveVixValue = p;
-                            const modal = document.getElementById("dailyBriefModal");
-                            if (modal && modal.style.display === "flex") renderBriefCanvas();
-                        }
-                    })
-                    .catch(() => {})
+                window.refreshAutomatedMacroIntel(false).then(() => {
+                    const modal = document.getElementById("dailyBriefModal");
+                    if (modal && modal.style.display === "flex") renderBriefCanvas();
+                }).catch(() => {})
             );
-        }
-
-        // 4. 顺手刷新一次宏观情报（MSTR/OI/DXY/US10Y/CB溢价）
-        if (force && typeof window.refreshAutomatedMacroIntel === "function") {
-            tasks.push(window.refreshAutomatedMacroIntel(false).catch(() => {}));
         }
 
         await Promise.allSettled(tasks);

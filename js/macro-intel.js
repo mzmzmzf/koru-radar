@@ -18,6 +18,8 @@
         dxyChgPct: null,
         us10yYield: null,
         us10yChgPct: null,
+        vixPrice: null,
+        vixChgPct: null,
         updatedAt: 0,
         viaWorker: false
     };
@@ -29,6 +31,9 @@
         } catch (e) {}
         return { ...DEFAULT_STATE };
     })();
+    if (Number.isFinite(Number(intelState.vixPrice)) && Number(intelState.vixPrice) > 0 && !Number.isFinite(window.liveVixValue)) {
+        window.liveVixValue = Number(intelState.vixPrice);
+    }
 
     let isFetchingIntel = false;
 
@@ -165,9 +170,10 @@
     }
 
     async function fetchDxyAndUs10yIntel() {
-        const [dxy, tnx] = await Promise.all([
+        const [dxy, tnx, vix] = await Promise.all([
             fetchYahooSnapshot("DX-Y.NYB"),
-            fetchYahooSnapshot("^TNX")
+            fetchYahooSnapshot("^TNX"),
+            fetchYahooSnapshot("^VIX")
         ]);
         if (dxy) {
             intelState.dxyPrice = dxy.price;
@@ -176,6 +182,11 @@
         if (tnx) {
             intelState.us10yYield = tnx.price;
             intelState.us10yChgPct = tnx.chgPct;
+        }
+        if (vix && Number.isFinite(vix.price) && vix.price > 0) {
+            intelState.vixPrice = vix.price;
+            intelState.vixChgPct = vix.chgPct;
+            window.liveVixValue = vix.price;
         }
     }
 
