@@ -3268,3 +3268,200 @@ body.light-theme .us-rank-badge {
         padding: 6px 7px;
     }
 }
+
+/* ==================== 📰 报刊风格每日风控简报导出弹窗 ==================== */
+.brief-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9990;
+    background: rgba(8, 10, 14, 0.72);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.brief-modal-shell {
+    width: min(1140px, 96vw);
+    max-height: 92vh;
+    background: var(--bg-panel, #131722);
+    border: 1px solid var(--border-color, #2a2e39);
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+}
+
+.brief-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--border-color, #2a2e39);
+    gap: 12px;
+}
+
+.brief-modal-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--text-main, #e5e7eb);
+    display: block;
+}
+
+.brief-modal-sub {
+    font-size: 11.5px;
+    color: var(--text-muted, #8b949e);
+    display: block;
+    margin-top: 2px;
+}
+
+.brief-close-btn {
+    background: transparent;
+    border: 1px solid var(--border-color, #2a2e39);
+    color: var(--text-muted, #8b949e);
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.brief-close-btn:hover {
+    color: var(--text-main, #fff);
+    border-color: var(--text-muted, #8b949e);
+}
+
+.brief-modal-body {
+    display: grid;
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 18px;
+    padding: 16px 18px;
+    overflow-y: auto;
+}
+
+.brief-editor-col {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+}
+
+.brief-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.brief-field label,
+.brief-field-row label {
+    font-size: 11.5px;
+    color: var(--text-muted, #8b949e);
+    font-weight: 600;
+}
+
+.brief-field-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.brief-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border-color, #2a2e39);
+    background: var(--bg-main, #0b0d10);
+    color: var(--text-main, #e5e7eb);
+    font-size: 12.5px;
+    outline: none;
+}
+
+.brief-input:focus {
+    border-color: #9a7b4f;
+}
+
+.brief-input-sm {
+    width: 78px;
+}
+
+.brief-news-row {
+    display: grid;
+    grid-template-columns: 56px 1fr 78px;
+    gap: 6px;
+}
+
+.brief-btn-ghost {
+    padding: 6px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border-color, #2a2e39);
+    background: transparent;
+    color: var(--text-main, #e5e7eb);
+    font-size: 12px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.brief-btn-ghost:hover {
+    border-color: #9a7b4f;
+}
+
+.brief-actions {
+    margin-top: 4px;
+}
+
+.brief-btn-primary {
+    width: 100%;
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: none;
+    background: #9a7b4f;
+    color: #fffef9;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 0.3px;
+}
+
+.brief-btn-primary:hover {
+    filter: brightness(1.08);
+}
+
+.brief-tip {
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--text-muted, #8b949e);
+}
+
+.brief-preview-col {
+    background: #e9e5da;
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    overflow-y: auto;
+    max-height: 76vh;
+}
+
+.brief-preview-col canvas {
+    max-width: 560px;
+    width: 100%;
+    height: auto;
+    border-radius: 6px;
+    box-shadow: 0 10px 30px rgba(28, 25, 23, 0.18);
+}
+
+@media (max-width: 860px) {
+    .brief-modal-body {
+        grid-template-columns: 1fr;
+    }
+    .brief-preview-col {
+        max-height: none;
+        padding: 10px;
+    }
+}

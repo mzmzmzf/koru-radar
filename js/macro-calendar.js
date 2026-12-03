@@ -131,6 +131,10 @@
         return `${d.getUTCMonth() + 1}/${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
     }
 
+    window.getUpcomingMacroEventsList = function (limit = 4) {
+        return getUpcomingMacroEvents(Date.now()).slice(0, limit);
+    };
+
     window.toggleMacroCalendarDrawer = function (forceState) {
         const el = document.getElementById("macroCalendarDrawer");
         if (!el) return;

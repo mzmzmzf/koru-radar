@@ -1579,6 +1579,14 @@
         window.refreshUsTurnoverRank(false);
     };
 
+    window.getUsRankSnapshot = function () {
+        return usRankCache["all_f6"] || null;
+    };
+
+    window.ensureUsRankSnapshot = async function (force = false) {
+        return await fetchUsTurnoverRank("all", "f6", force);
+    };
+
     window.initChartEtfPanel = function () {
         // 静默预拉一次 BTC ETF 缓存供顶部汇总条与周末 4 齿轮过滤器使用
         fetchEtfFlowData("btc", false).then(() => {

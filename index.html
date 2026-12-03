@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261203-v73">
+    <link rel="stylesheet" href="./styles/main.css?v=20261203-v75">
 </head>
 <body>
 
@@ -43,6 +43,7 @@
                 <span id="cbUsLabel">🇺🇸 美股 0/4</span>
             </button>
             <button type="button" class="badge" id="btnMacroClockBadge" onclick="toggleMacroCalendarDrawer()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main);" title="关键时间节点倒计时与宏观核弹日历（资金费率、美股开盘、期权交割、FOMC/CPI/非农）">⏱️ 关键节点</button>
+            <button type="button" class="badge" id="btnDailyBriefToggle" onclick="openDailyBriefModal()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main); font-weight:600;" title="一键生成《轻装见天地》报刊编辑部风格高清每日风控简报长图">📰 简报</button>
             <button type="button" class="badge" id="btnSwissMinimalToggle" onclick="toggleSwissMinimalMode()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main); font-weight:600;" title="一键切换瑞士极简设计预览（随时可切回原版，保留全部实盘与指标功能）">✦ 极简预览</button>
             <button type="button" class="badge" id="btnSystemSettingsToggle" onclick="toggleSystemSettingsDrawer()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main); font-weight:700;" title="展开系统设置：浅色/深色主题、多端云同步、中继路由、整页全屏与连接延迟">⚙️ 系统</button>
         </div>
@@ -2122,8 +2123,9 @@
     <script src="./js/market-feed.js"></script>
     <script src="./js/indicators.js"></script>
     <script src="./js/pyramid-math.js"></script>
-    <script src="./js/macro-calendar.js"></script>
-    <script src="./js/macro-intel.js?v=20261203-v73"></script>
+    <script src="./js/macro-calendar.js?v=20261203-v75"></script>
+    <script src="./js/macro-intel.js?v=20261203-v75"></script>
+    <script src="./js/daily-brief.js?v=20261203-v75"></script>
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js"></script>
     <script src="./js/rolling-nav-15m.js"></script>
