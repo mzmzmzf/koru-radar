@@ -362,7 +362,7 @@
         y += 28;
         ctx.fillStyle = PALETTE.inkMuted;
         ctx.font = `500 11px ${MONO}`;
-        ctx.fillText("BTC / USDC", PAD, y);
+        ctx.fillText("BTC / USD", PAD, y);
 
         const btcPriceStr = data.btcQ ? fmtUsdPrice(data.btcQ.price, 0) : "--";
         const btcChgStr = data.btcQ ? fmtPct(data.btcQ.chgPct) : "--";
@@ -445,7 +445,7 @@
             : "--";
         ctx.fillStyle = PALETTE.ink;
         ctx.font = `500 13px ${SANS}`;
-        ctx.fillText("OKX 多空比", c1X, cy);
+        ctx.fillText("合约多空比", c1X, cy);
         ctx.textAlign = "right";
         ctx.font = `700 14px ${MONO}`;
         ctx.fillText(longRatio, c1X + colW, cy);
@@ -545,7 +545,7 @@
         drawKv(c2X, cy + 54, "ETF 5日累计", etf5, etf5Col);
         drawKv(c2X, cy + 82, "ETF 10日累计", etf10, etf10Col);
         drawKv(c2X, cy + 110, "历史累计总流入", etfCum, PALETTE.ink);
-        drawKv(c2X, cy + 138, "CB-BN 现货溢价", cbStr, cbCol);
+        drawKv(c2X, cy + 138, "北美现货溢价", cbStr, cbCol);
 
         ctx.textAlign = "left";
         ctx.fillStyle = PALETTE.inkMuted;
@@ -727,7 +727,7 @@
         ctx.textAlign = "right";
         ctx.fillStyle = PALETTE.inkMuted;
         ctx.font = `500 9.5px ${MONO}`;
-        ctx.fillText("BINANCE · OKX · FARSIDE · EASTMONEY", W - PAD, footY - 5);
+        ctx.fillText("PUBLIC MARKET DATA · FARSIDE · MACRO", W - PAD, footY - 5);
         ctx.font = `400 10px ${SANS}`;
         ctx.fillText("客观数据记录 · 不构成任何投资建议", W - PAD, footY + 11);
     }
