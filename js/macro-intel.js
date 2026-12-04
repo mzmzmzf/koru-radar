@@ -1122,18 +1122,279 @@
         }).join("");
     }
 
+    // ==================== ⚡ 衍生品微观结构引擎 (币本位OI / 大户劈叉 / Taker / 基差) ====================
+    const MICRO_CACHE_KEY = "quant_deriv_micro_v1";
+    const MICRO_TTL_MS = 2 * 60 * 1000;
+    let derivMicroState = (() => {
+        try {
+            const saved = JSON.parse(localStorage.getItem(MICRO_CACHE_KEY) || "null");
+            if (saved && typeof saved === "object") return saved;
+        } catch (_) {}
+        return {
+            oiBtc: null,
+            oi24hDeltaBtc: null,
+            oi24hDeltaPct: null,
+            oi1hDeltaBtc: null,
+            retailRatio: null,
+            retailLongPct: null,
+            whaleRatio: null,
+            whaleLongPct: null,
+            takerBuyPct12h: null,
+            takerSellPct12h: null,
+            takerRatio12h: null,
+            basisBps: null,
+            fundingPct: null,
+            bars: [],
+            verdict: "",
+            verdictColor: "var(--text-muted)",
+            updatedAt: 0
+        };
+    })();
+    let isFetchingMicro = false;
+
+    function saveDerivMicroState() {
+        try { localStorage.setItem(MICRO_CACHE_KEY, JSON.stringify(derivMicroState)); } catch (_) {}
+    }
+
+    function fmtBtcCoins(val, signed = false) {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return "--";
+        const sign = signed ? (n > 0 ? "+" : (n < 0 ? "-" : "")) : (n < 0 ? "-" : "");
+        const abs = Math.abs(n);
+        if (abs >= 10000) return `${sign}${(abs / 1000).toFixed(1)}K BTC`;
+        if (abs >= 1000) return `${sign}${Math.round(abs).toLocaleString("en-US")} BTC`;
+        return `${sign}${abs.toFixed(0)} BTC`;
+    }
+
+    window.getDerivativesMicrostructure = function () {
+        return derivMicroState;
+    };
+
+    window.refreshDerivativesMicrostructure = async function (force = false) {
+        if (isFetchingMicro) return derivMicroState;
+        if (!force && derivMicroState.updatedAt && (Date.now() - derivMicroState.updatedAt) < MICRO_TTL_MS && derivMicroState.oiBtc) {
+            return derivMicroState;
+        }
+        isFetchingMicro = true;
+        try {
+            const base = "https://fapi.binance.com";
+            const [oiRes, retailRes, whaleRes, takerRes, premRes, klineRes] = await Promise.all([
+                fetchJsonSafe(`${base}/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=25`, 7000),
+                fetchJsonSafe(`${base}/futures/data/globalLongShortAccountRatio?symbol=BTCUSDT&period=1h&limit=2`, 7000),
+                fetchJsonSafe(`${base}/futures/data/topLongShortPositionRatio?symbol=BTCUSDT&period=1h&limit=2`, 7000),
+                fetchJsonSafe(`${base}/futures/data/takerlongshortRatio?symbol=BTCUSDT&period=1h&limit=12`, 7000),
+                fetchJsonSafe(`${base}/fapi/v1/premiumIndex?symbol=BTCUSDT`, 7000),
+                fetchJsonSafe(`${base}/fapi/v1/klines?symbol=BTCUSDT&interval=1h&limit=13`, 7000)
+            ]);
+
+            if (Array.isArray(oiRes) && oiRes.length >= 2) {
+                const last = oiRes[oiRes.length - 1];
+                const prev1 = oiRes[oiRes.length - 2];
+                const first = oiRes[0];
+                const curBtc = Number(last.sumOpenInterest);
+                const prev1Btc = Number(prev1.sumOpenInterest);
+                const firstBtc = Number(first.sumOpenInterest);
+                if (Number.isFinite(curBtc) && curBtc > 0) {
+                    derivMicroState.oiBtc = curBtc;
+                    derivMicroState.oi1hDeltaBtc = Number.isFinite(prev1Btc) ? (curBtc - prev1Btc) : null;
+                    if (Number.isFinite(firstBtc) && firstBtc > 0) {
+                        derivMicroState.oi24hDeltaBtc = curBtc - firstBtc;
+                        derivMicroState.oi24hDeltaPct = ((curBtc - firstBtc) / firstBtc) * 100;
+                    }
+                }
+            }
+
+            if (Array.isArray(retailRes) && retailRes.length > 0) {
+                const r = retailRes[retailRes.length - 1];
+                const ratio = Number(r.longShortRatio);
+                const lp = Number(r.longAccount) * 100;
+                if (Number.isFinite(ratio)) derivMicroState.retailRatio = ratio;
+                if (Number.isFinite(lp)) derivMicroState.retailLongPct = lp;
+            }
+
+            if (Array.isArray(whaleRes) && whaleRes.length > 0) {
+                const w = whaleRes[whaleRes.length - 1];
+                const ratio = Number(w.longShortRatio);
+                const lp = Number(w.longAccount) * 100;
+                if (Number.isFinite(ratio)) derivMicroState.whaleRatio = ratio;
+                if (Number.isFinite(lp)) derivMicroState.whaleLongPct = lp;
+            }
+
+            if (Array.isArray(takerRes) && takerRes.length > 0) {
+                let buySum = 0;
+                let sellSum = 0;
+                takerRes.forEach(item => {
+                    const b = Number(item.buyVol);
+                    const s = Number(item.sellVol);
+                    if (Number.isFinite(b)) buySum += b;
+                    if (Number.isFinite(s)) sellSum += s;
+                });
+                const tot = buySum + sellSum;
+                if (tot > 0) {
+                    derivMicroState.takerBuyPct12h = (buySum / tot) * 100;
+                    derivMicroState.takerSellPct12h = (sellSum / tot) * 100;
+                    derivMicroState.takerRatio12h = sellSum > 0 ? (buySum / sellSum) : null;
+                }
+            }
+
+            if (premRes && typeof premRes === "object") {
+                const mark = Number(premRes.markPrice);
+                const idx = Number(premRes.indexPrice);
+                const fr = Number(premRes.lastFundingRate);
+                if (Number.isFinite(mark) && Number.isFinite(idx) && idx > 0) {
+                    derivMicroState.basisBps = ((mark - idx) / idx) * 10000;
+                }
+                if (Number.isFinite(fr)) {
+                    derivMicroState.fundingPct = fr * 100;
+                }
+            }
+
+            // 构建近 12H「价格 vs 币本位 ΔOI」联动指纹
+            if (Array.isArray(oiRes) && oiRes.length >= 13 && Array.isArray(klineRes) && klineRes.length >= 13) {
+                const oiTail = oiRes.slice(-13);
+                const klTail = klineRes.slice(-13);
+                const bars = [];
+                let shortBuildCnt = 0;
+                let longBuildCnt = 0;
+                let longFlushCnt = 0;
+                for (let i = 1; i < 13; i++) {
+                    const prevOi = Number(oiTail[i - 1]?.sumOpenInterest);
+                    const curOi = Number(oiTail[i]?.sumOpenInterest);
+                    const prevClose = Number(klTail[i - 1]?.[4]);
+                    const curClose = Number(klTail[i]?.[4]);
+                    const ts = Number(oiTail[i]?.timestamp || klTail[i]?.[0] || 0);
+                    if (!Number.isFinite(prevOi) || !Number.isFinite(curOi) || !Number.isFinite(prevClose) || !Number.isFinite(curClose) || prevClose <= 0) continue;
+                    const deltaOiBtc = curOi - prevOi;
+                    const chgPct = ((curClose - prevClose) / prevClose) * 100;
+                    let regime = "LONG_FLUSH";
+                    if (chgPct < 0 && deltaOiBtc > 0) { regime = "SHORT_BUILD"; shortBuildCnt++; }
+                    else if (chgPct >= 0 && deltaOiBtc < 0) { regime = "SHORT_COVER"; }
+                    else if (chgPct >= 0 && deltaOiBtc >= 0) { regime = "LONG_BUILD"; longBuildCnt++; }
+                    else { regime = "LONG_FLUSH"; longFlushCnt++; }
+                    const dt = new Date(ts);
+                    const label = `${String(dt.getHours()).padStart(2, "0")}:00`;
+                    bars.push({ ts, label, close: curClose, chgPct, deltaOiBtc, regime });
+                }
+                derivMicroState.bars = bars;
+
+                // 自动微观结构诊断
+                const rRatio = derivMicroState.retailRatio;
+                const wRatio = derivMicroState.whaleRatio;
+                const oi24 = derivMicroState.oi24hDeltaPct;
+                const sellDom = Number.isFinite(derivMicroState.takerSellPct12h) && derivMicroState.takerSellPct12h >= 51;
+                if (shortBuildCnt >= 4 && sellDom) {
+                    derivMicroState.verdict = "跌则增仓 · 空头主动加仓砸盘，谨防被动接飞刀";
+                    derivMicroState.verdictColor = "var(--neon-red)";
+                } else if (Number.isFinite(rRatio) && Number.isFinite(wRatio) && rRatio >= 2.2 && wRatio <= 1.05) {
+                    derivMicroState.verdict = `散户极多 (${rRatio.toFixed(2)}) vs 大户偏空 (${wRatio.toFixed(2)}) · 多空显著劈叉`;
+                    derivMicroState.verdictColor = "var(--neon-red)";
+                } else if (longBuildCnt >= 5 && Number.isFinite(oi24) && oi24 > 1) {
+                    derivMicroState.verdict = "价涨增仓 · 真实多头资金主动进场";
+                    derivMicroState.verdictColor = "var(--neon-emerald)";
+                } else if (longFlushCnt >= 4) {
+                    derivMicroState.verdict = "价跌减仓 · 杠杆多头正在止损出清，等待企稳";
+                    derivMicroState.verdictColor = "var(--neon-amber)";
+                } else {
+                    derivMicroState.verdict = "微观结构震荡换手 · 关注 ΔOI 与现货溢价共振";
+                    derivMicroState.verdictColor = "var(--text-muted)";
+                }
+            }
+
+            derivMicroState.updatedAt = Date.now();
+            saveDerivMicroState();
+            window.renderChartEtfSummaryAndDeriv();
+        } catch (_) {}
+        isFetchingMicro = false;
+        return derivMicroState;
+    };
+
+    function buildDerivFingerprintSvg(bars) {
+        if (!Array.isArray(bars) || bars.length < 3) {
+            return `<div class="etf-empty-msg" style="padding:14px;">⏳ 正在同步近 12H 价格与币本位 ΔOI 联动指纹...</div>`;
+        }
+        const W = 680;
+        const H = 136;
+        const padL = 44;
+        const padR = 46;
+        const padT = 18;
+        const padB = 22;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+        const zeroY = padT + plotH * 0.56;
+
+        const maxAbsOi = Math.max(200, ...bars.map(b => Math.abs(b.deltaOiBtc)));
+        const prices = bars.map(b => b.close);
+        const minP = Math.min(...prices);
+        const maxP = Math.max(...prices);
+        const pSpan = Math.max(1, maxP - minP);
+
+        const stepX = plotW / bars.length;
+        const barW = Math.max(10, Math.min(26, stepX * 0.52));
+
+        const colorMap = {
+            SHORT_BUILD: "#ef4444",
+            SHORT_COVER: "#0ea5e9",
+            LONG_BUILD: "#10b981",
+            LONG_FLUSH: "#64748b"
+        };
+
+        const barRects = bars.map((b, idx) => {
+            const cx = padL + stepX * (idx + 0.5);
+            const hRatio = Math.min(1, Math.abs(b.deltaOiBtc) / maxAbsOi);
+            const bh = Math.max(3, hRatio * (plotH * 0.44));
+            const y = b.deltaOiBtc >= 0 ? (zeroY - bh) : zeroY;
+            const fill = colorMap[b.regime] || "#64748b";
+            const signTxt = `${b.deltaOiBtc >= 0 ? "+" : ""}${Math.round(b.deltaOiBtc)}`;
+            const tipY = b.deltaOiBtc >= 0 ? (y - 3) : (y + bh + 9);
+            return `
+                <rect x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${fill}" opacity="0.88">
+                    <title>${b.label} · 币本位 ΔOI ${signTxt} BTC · 涨跌 ${b.chgPct >= 0 ? "+" : ""}${b.chgPct.toFixed(2)}% · 收盘 $${Math.round(b.close).toLocaleString()}</title>
+                </rect>
+                <text x="${cx.toFixed(1)}" y="${tipY.toFixed(1)}" text-anchor="middle" font-size="8.5" fill="${fill}" font-family="monospace">${signTxt}</text>
+                <text x="${cx.toFixed(1)}" y="${(H - 6).toFixed(1)}" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.58" font-family="monospace">${b.label}</text>
+            `;
+        }).join("");
+
+        const linePts = bars.map((b, idx) => {
+            const cx = padL + stepX * (idx + 0.5);
+            const py = padT + (1 - (b.close - minP) / pSpan) * (plotH * 0.86);
+            return `${cx.toFixed(1)},${py.toFixed(1)}`;
+        }).join(" ");
+
+        return `
+            <svg viewBox="0 0 ${W} ${H}" class="deriv-micro-svg" preserveAspectRatio="xMidYMid meet">
+                <line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${W - padR}" y2="${zeroY.toFixed(1)}" stroke="currentColor" stroke-opacity="0.18" stroke-dasharray="3,3" />
+                <text x="${padL - 4}" y="${padT + 8}" text-anchor="end" font-size="8.5" fill="currentColor" opacity="0.55" font-family="monospace">+${Math.round(maxAbsOi)}</text>
+                <text x="${padL - 4}" y="${zeroY + 3}" text-anchor="end" font-size="8.5" fill="currentColor" opacity="0.55" font-family="monospace">0</text>
+                <text x="${W - padR + 4}" y="${padT + 8}" text-anchor="start" font-size="8.5" fill="#f59e0b" font-family="monospace">$${Math.round(maxP).toLocaleString()}</text>
+                <text x="${W - padR + 4}" y="${padT + plotH * 0.86 + 3}" text-anchor="start" font-size="8.5" fill="#f59e0b" font-family="monospace">$${Math.round(minP).toLocaleString()}</text>
+                ${barRects}
+                <polyline fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-linejoin="round" points="${linePts}" />
+            </svg>
+        `;
+    }
+
     window.renderChartEtfSummaryAndDeriv = function () {
         const strip = document.getElementById("etfSummaryStrip");
         const btcEtf = window.latestBtcEtfFlow;
+        const micro = derivMicroState;
         const lp = typeof latestBtcLongPct !== "undefined" && isFinite(latestBtcLongPct) ? latestBtcLongPct : null;
-        const fr = typeof latestFundingRate !== "undefined" && isFinite(latestFundingRate) ? latestFundingRate * 100 : null;
-        const vix = typeof window.liveVixValue !== "undefined" && isFinite(window.liveVixValue) ? window.liveVixValue : null;
+        const fr = typeof latestFundingRate !== "undefined" && isFinite(latestFundingRate)
+            ? latestFundingRate * 100
+            : (Number.isFinite(micro.fundingPct) ? micro.fundingPct : null);
+        const vix = typeof window.liveVixValue !== "undefined" && isFinite(window.liveVixValue)
+            ? window.liveVixValue
+            : (Number.isFinite(Number(intelState.vixPrice)) ? Number(intelState.vixPrice) : null);
 
         if (strip) {
             const parts = [];
             if (lp !== null) {
                 const c = lp >= 63 ? "var(--neon-red)" : "var(--neon-emerald)";
-                parts.push(`<span>OKX多头 <b style="color:${c};">${lp.toFixed(1)}%</b></span>`);
+                parts.push(`<span>多头 <b style="color:${c};">${lp.toFixed(1)}%</b></span>`);
+            }
+            if (Number.isFinite(micro.oiBtc)) {
+                const dPct = Number.isFinite(micro.oi24hDeltaPct) ? ` (${micro.oi24hDeltaPct >= 0 ? "+" : ""}${micro.oi24hDeltaPct.toFixed(1)}%)` : "";
+                parts.push(`<span>币本位OI <b>${fmtBtcCoins(micro.oiBtc)}${dPct}</b></span>`);
             }
             if (fr !== null) {
                 parts.push(`<span>费率 <b>${fr >= 0 ? "+" : ""}${fr.toFixed(4)}%</b></span>`);
@@ -1155,31 +1416,77 @@
             const krw = typeof latestUsdKrw !== "undefined" && isFinite(latestUsdKrw) ? latestUsdKrw.toFixed(2) : "--";
             const jpy = typeof latestUsdJpy !== "undefined" && isFinite(latestUsdJpy) ? latestUsdJpy.toFixed(2) : "--";
             const ws = typeof window.evaluateWeekendSniperSignal === "function" ? window.evaluateWeekendSniperSignal() : null;
+
+            const oiVal = Number.isFinite(micro.oiBtc) ? fmtBtcCoins(micro.oiBtc) : "--";
+            const oiSub = Number.isFinite(micro.oi24hDeltaBtc)
+                ? `24H ${fmtBtcCoins(micro.oi24hDeltaBtc, true)} (${micro.oi24hDeltaPct >= 0 ? "+" : ""}${micro.oi24hDeltaPct.toFixed(1)}%)`
+                : "真实合约张数 · 剔除币价波动";
+            const oiCol = Number.isFinite(micro.oi24hDeltaPct) && micro.oi24hDeltaPct > 3 ? "var(--neon-amber)" : "var(--text-main)";
+
+            const hasSplit = Number.isFinite(micro.retailRatio) && Number.isFinite(micro.whaleRatio);
+            const splitVal = hasSplit ? `${micro.retailRatio.toFixed(2)} / ${micro.whaleRatio.toFixed(2)}` : (lp !== null ? `${lp.toFixed(1)}%` : "--");
+            const splitCol = (hasSplit && micro.retailRatio >= 2.0 && micro.whaleRatio <= 1.05) || (lp !== null && lp >= 63)
+                ? "var(--neon-red)" : "var(--neon-emerald)";
+            const splitSub = hasSplit
+                ? `散户多 ${micro.retailLongPct.toFixed(1)}% vs 大户持仓多 ${micro.whaleLongPct.toFixed(1)}%`
+                : (lp !== null && lp >= 63 ? "超过 63% 拥挤警戒线" : "等待散户/大户劈叉数据");
+
+            const hasTaker = Number.isFinite(micro.takerSellPct12h) && Number.isFinite(micro.takerBuyPct12h);
+            const takerVal = hasTaker
+                ? (micro.takerSellPct12h >= 50 ? `卖 ${micro.takerSellPct12h.toFixed(1)}%` : `买 ${micro.takerBuyPct12h.toFixed(1)}%`)
+                : "--";
+            const takerCol = hasTaker ? (micro.takerSellPct12h >= 51 ? "var(--neon-red)" : (micro.takerBuyPct12h >= 51 ? "var(--neon-emerald)" : "var(--text-main)")) : "var(--text-muted)";
+            const takerSub = hasTaker
+                ? `近12H 买 ${micro.takerBuyPct12h.toFixed(1)}% / 卖 ${micro.takerSellPct12h.toFixed(1)}%`
+                : "主动吃单买卖失衡度";
+
+            const basisVal = Number.isFinite(micro.basisBps) ? `${micro.basisBps >= 0 ? "+" : ""}${micro.basisBps.toFixed(1)} bps` : "--";
+            const basisCol = Number.isFinite(micro.basisBps) ? (micro.basisBps < -1 ? "var(--neon-red)" : (micro.basisBps > 2 ? "var(--neon-emerald)" : "var(--text-main)")) : "var(--text-muted)";
+            const basisSub = Number.isFinite(micro.basisBps)
+                ? (micro.basisBps < -1 ? "永续贴水 · 无多头追价" : (micro.basisBps > 2 ? "永续升水 · 资金抢筹" : "期现贴近 · 费率 " + (fr !== null ? `${fr >= 0 ? "+" : ""}${fr.toFixed(4)}%` : "--")))
+                : "永续标记价 vs 现货指数价";
+
             derivGrid.innerHTML = `
                 <div class="etf-kpi-card">
-                    <div class="etf-kpi-label">OKX BTC 多头账户占比</div>
-                    <div class="etf-kpi-val" style="color:${lp !== null && lp >= 63 ? "var(--neon-red)" : "var(--neon-emerald)"};">${lp !== null ? lp.toFixed(1) + "%" : "--"}</div>
-                    <div class="etf-kpi-sub">${lp !== null && lp >= 63 ? "超过 63% 拥挤警戒线" : "多空相对均衡"}</div>
+                    <div class="etf-kpi-label">币本位 OI (BTC 枚数)</div>
+                    <div class="etf-kpi-val" style="color:${oiCol};">${oiVal}</div>
+                    <div class="etf-kpi-sub">${oiSub}</div>
                 </div>
                 <div class="etf-kpi-card">
-                    <div class="etf-kpi-label">8H 永续资金费率</div>
-                    <div class="etf-kpi-val">${fr !== null ? (fr >= 0 ? "+" : "") + fr.toFixed(4) + "%" : "--"}</div>
-                    <div class="etf-kpi-sub">正费率=多头付空头</div>
+                    <div class="etf-kpi-label">散户账户 vs 大户持仓比</div>
+                    <div class="etf-kpi-val" style="color:${splitCol};">${splitVal}</div>
+                    <div class="etf-kpi-sub">${splitSub}</div>
                 </div>
                 <div class="etf-kpi-card">
-                    <div class="etf-kpi-label">Coinbase 现货溢价</div>
-                    <div class="etf-kpi-val">${cbPrem}</div>
-                    <div class="etf-kpi-sub">衡量北美现货真实承接</div>
+                    <div class="etf-kpi-label">12H Taker 主动买卖</div>
+                    <div class="etf-kpi-val" style="color:${takerCol};">${takerVal}</div>
+                    <div class="etf-kpi-sub">${takerSub}</div>
                 </div>
                 <div class="etf-kpi-card">
-                    <div class="etf-kpi-label">美股恐慌指数 VIX</div>
-                    <div class="etf-kpi-val">${vix !== null ? vix.toFixed(2) : "--"}</div>
-                    <div class="etf-kpi-sub">USDKRW ${krw} · USDJPY ${jpy}</div>
+                    <div class="etf-kpi-label">永续-现货基差 / 溢价</div>
+                    <div class="etf-kpi-val" style="color:${basisCol};">${basisVal}</div>
+                    <div class="etf-kpi-sub">北美溢价 ${cbPrem} · ${basisSub.split(" · ")[0]}</div>
                 </div>
                 <div class="etf-kpi-card">
-                    <div class="etf-kpi-label">周末 4 齿轮狙击状态</div>
-                    <div class="etf-kpi-val" style="font-size:15px;">${ws ? `${ws.passed}/4 达标` : "--"}</div>
-                    <div class="etf-kpi-sub">${ws ? (ws.inWindow ? "处于周末猎杀窗" : "非周末窗口 · 点宏观页可预演") : "等待数据"}</div>
+                    <div class="etf-kpi-label">VIX / 汇率 / 周末4齿轮</div>
+                    <div class="etf-kpi-val" style="font-size:15px;">VIX ${vix !== null ? vix.toFixed(2) : "--"} · ${ws ? `${ws.passed}/4` : "--"}</div>
+                    <div class="etf-kpi-sub">JPY ${jpy} · KRW ${krw}</div>
+                </div>
+                <div class="deriv-micro-panel">
+                    <div class="deriv-micro-head">
+                        <div class="deriv-micro-title">
+                            <span>🔬 近 12H 价格 vs 币本位 ΔOI 联动指纹</span>
+                            <span class="deriv-micro-verdict" style="color:${micro.verdictColor};">${micro.verdict || "正在同步微观结构..."}</span>
+                        </div>
+                        <div class="deriv-micro-legend">
+                            <span><i style="background:#ef4444;"></i>跌+增仓(空头开空)</span>
+                            <span><i style="background:#0ea5e9;"></i>涨+减仓(空头平仓)</span>
+                            <span><i style="background:#10b981;"></i>涨+增仓(多头建仓)</span>
+                            <span><i style="background:#64748b;"></i>跌+减仓(多头出清)</span>
+                            <span><i style="background:#f59e0b;height:2px;"></i>1H 价格</span>
+                        </div>
+                    </div>
+                    ${buildDerivFingerprintSvg(micro.bars)}
                 </div>
             `;
         }
@@ -1187,6 +1494,10 @@
 
     window.refreshChartEtfPanel = async function (force = false) {
         window.renderChartEtfSummaryAndDeriv();
+        if (chartEtfActiveTab === "deriv") {
+            await window.refreshDerivativesMicrostructure(force);
+            return;
+        }
         if (chartEtfActiveTab === "usrank") {
             await window.refreshUsTurnoverRank(force);
             return;
@@ -1599,9 +1910,10 @@
     };
 
     window.initChartEtfPanel = function () {
-        // 静默预拉一次 BTC ETF 缓存供顶部汇总条与周末 4 齿轮过滤器使用
+        // 静默预拉一次 BTC ETF 缓存与衍生品微观结构供顶部汇总条、简报与周末 4 齿轮过滤器使用
         fetchEtfFlowData("btc", false).then(() => {
             window.renderChartEtfSummaryAndDeriv();
         });
+        window.refreshDerivativesMicrostructure(false);
     };
 })();

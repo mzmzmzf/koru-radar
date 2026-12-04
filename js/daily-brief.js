@@ -129,6 +129,7 @@
 
     function collectBriefData() {
         const intel = typeof window.getMacroIntelSnapshot === "function" ? (window.getMacroIntelSnapshot() || {}) : {};
+        const micro = typeof window.getDerivativesMicrostructure === "function" ? (window.getDerivativesMicrostructure() || {}) : {};
         const etf = window.latestBtcEtfFlow || null;
         const flash = typeof window.evaluateFlashCrashAndKnifeRadar === "function" ? window.evaluateFlashCrashAndKnifeRadar() : null;
         const usRankSnap = typeof window.getUsRankSnapshot === "function" ? window.getUsRankSnapshot() : null;
@@ -197,7 +198,7 @@
         return {
             dateStr: getTodayDateStr(),
             btcQ, ethQ, zecQ, ewyQ, koruQ, qqqQ, nvdaQ, soxxQ, smhQ,
-            intel, etf, flash,
+            intel, micro, etf, flash,
             longPct, fundingPct, cbPrem, vix, vixChgPct, usdJpy, usdKrw,
             usTop3, macroEvents,
             autoLine1, autoLine2, regimeTag, regimeColor
@@ -480,48 +481,77 @@
         ctx.font = `600 11px ${SANS}`;
         ctx.fillText(data.longPct !== null ? (data.longPct >= 68 ? "极多" : (data.longPct >= 63 ? "偏挤" : "均衡")) : "--", c1X + colW, cy);
 
-        // 资金费率
-        cy += 26;
-        ctx.textAlign = "left";
-        ctx.fillStyle = PALETTE.inkSub;
-        ctx.font = `400 12.5px ${SANS}`;
-        ctx.fillText("8H 资金费率", c1X, cy);
-        ctx.textAlign = "right";
-        ctx.fillStyle = PALETTE.ink;
-        ctx.font = `600 12.5px ${MONO}`;
-        ctx.fillText(data.fundingPct !== null ? `${data.fundingPct >= 0 ? "+" : ""}${data.fundingPct.toFixed(4)}%` : "--", c1X + colW, cy);
-
-        // BTC 合约持仓 OI
+        // 大户持仓比 vs 散户劈叉（无交易所名称）
         cy += 24;
         ctx.textAlign = "left";
         ctx.fillStyle = PALETTE.inkSub;
         ctx.font = `400 12.5px ${SANS}`;
-        ctx.fillText("BTC 合约 OI", c1X, cy);
+        ctx.fillText("大户持仓比", c1X, cy);
         ctx.textAlign = "right";
-        ctx.fillStyle = PALETTE.ink;
-        ctx.font = `600 12.5px ${MONO}`;
-        const oiTxt = Number.isFinite(data.intel.oiUsd) ? fmtCnDollar(data.intel.oiUsd) : "--";
-        ctx.fillText(oiTxt, c1X + colW, cy);
+        const wRatio = Number(data.micro?.whaleRatio);
+        const wCol = Number.isFinite(wRatio) ? (wRatio < 1 ? PALETTE.red : (wRatio > 1.2 ? PALETTE.green : PALETTE.ink)) : PALETTE.inkMuted;
+        ctx.fillStyle = wCol;
+        ctx.font = `700 12.5px ${MONO}`;
+        const wTag = Number.isFinite(wRatio) ? (wRatio < 0.95 ? " 偏空" : (wRatio > 1.25 ? " 偏多" : " 中性")) : "";
+        ctx.fillText(Number.isFinite(wRatio) ? `${wRatio.toFixed(2)}${wTag}` : "--", c1X + colW, cy);
 
-        // 汇率总阀
-        cy += 24;
+        // 币本位 OI（BTC 枚数 + 24H 变动）
+        cy += 23;
         ctx.textAlign = "left";
         ctx.fillStyle = PALETTE.inkSub;
         ctx.font = `400 12.5px ${SANS}`;
-        ctx.fillText("USD/JPY · KRW", c1X, cy);
+        ctx.fillText("币本位 OI", c1X, cy);
         ctx.textAlign = "right";
+        const oiBtc = Number(data.micro?.oiBtc);
+        const oi24Pct = Number(data.micro?.oi24hDeltaPct);
+        let oiTxt = Number.isFinite(data.intel.oiUsd) ? fmtCnDollar(data.intel.oiUsd) : "--";
+        if (Number.isFinite(oiBtc) && oiBtc > 0) {
+            const kStr = oiBtc >= 10000 ? `${(oiBtc / 1000).toFixed(1)}K` : Math.round(oiBtc).toLocaleString("en-US");
+            const dStr = Number.isFinite(oi24Pct) ? ` (${oi24Pct >= 0 ? "+" : ""}${oi24Pct.toFixed(1)}%)` : "";
+            oiTxt = `${kStr} BTC${dStr}`;
+        }
         ctx.fillStyle = PALETTE.ink;
         ctx.font = `600 12px ${MONO}`;
-        const fxTxt = `${data.usdJpy ? data.usdJpy.toFixed(1) : "--"} / ${data.usdKrw ? Math.round(data.usdKrw) : "--"}`;
-        ctx.fillText(fxTxt, c1X + colW, cy);
+        ctx.fillText(oiTxt, c1X + colW, cy);
+
+        // 主动买卖 / 永续基差
+        cy += 23;
+        ctx.textAlign = "left";
+        ctx.fillStyle = PALETTE.inkSub;
+        ctx.font = `400 12.5px ${SANS}`;
+        ctx.fillText("主动吃单 / 基差", c1X, cy);
+        ctx.textAlign = "right";
+        const tSell = Number(data.micro?.takerSellPct12h);
+        const tBuy = Number(data.micro?.takerBuyPct12h);
+        const basis = Number(data.micro?.basisBps);
+        const tPart = Number.isFinite(tSell) && Number.isFinite(tBuy)
+            ? (tSell >= 50 ? `卖${tSell.toFixed(1)}%` : `买${tBuy.toFixed(1)}%`)
+            : "--";
+        const bPart = Number.isFinite(basis) ? `${basis >= 0 ? "+" : ""}${basis.toFixed(1)}bp` : "--";
+        ctx.fillStyle = Number.isFinite(tSell) && tSell >= 51 ? PALETTE.red : (Number.isFinite(tBuy) && tBuy >= 51 ? PALETTE.green : PALETTE.ink);
+        ctx.font = `600 11.5px ${MONO}`;
+        ctx.fillText(`${tPart} · ${bPart}`, c1X + colW, cy);
+
+        // 资金费率 + 汇率总阀
+        cy += 23;
+        ctx.textAlign = "left";
+        ctx.fillStyle = PALETTE.inkSub;
+        ctx.font = `400 12px ${SANS}`;
+        ctx.fillText("8H 费率 · JPY/KRW", c1X, cy);
+        ctx.textAlign = "right";
+        ctx.fillStyle = PALETTE.ink;
+        ctx.font = `600 11.5px ${MONO}`;
+        const frVal = data.fundingPct !== null ? data.fundingPct : (Number.isFinite(data.micro?.fundingPct) ? data.micro.fundingPct : null);
+        const frShort = frVal !== null ? `${frVal >= 0 ? "+" : ""}${frVal.toFixed(3)}%` : "--";
+        ctx.fillText(`${frShort} · ${data.usdJpy ? data.usdJpy.toFixed(0) : "--"}/${data.usdKrw ? Math.round(data.usdKrw) : "--"}`, c1X + colW, cy);
 
         // 风控纪律提示
-        cy += 26;
+        cy += 22;
         ctx.textAlign = "left";
         ctx.fillStyle = PALETTE.inkMuted;
         ctx.font = `400 10.5px ${SANS}`;
         ctx.fillText("底仓物理锁死 · 顺势浮盈才加仓", c1X, cy);
-        ctx.fillText("多单等 4H CHoCH + Long%<63%", c1X, cy + 16);
+        ctx.fillText("多单等 4H CHoCH + Long%<63%", c1X, cy + 15);
 
         // --- 中栏：ETF 与资金流向 ---
         cy = colTop + 10;
@@ -884,6 +914,16 @@
         if (needMacroRefresh && typeof window.refreshAutomatedMacroIntel === "function") {
             tasks.push(
                 window.refreshAutomatedMacroIntel(false).then(() => {
+                    const modal = document.getElementById("dailyBriefModal");
+                    if (modal && modal.style.display === "flex") renderBriefCanvas();
+                }).catch(() => {})
+            );
+        }
+
+        // 4. 同步衍生品微观结构（币本位OI / 大户持仓比 / 主动买卖 / 永续基差）
+        if (typeof window.refreshDerivativesMicrostructure === "function") {
+            tasks.push(
+                window.refreshDerivativesMicrostructure(force).then(() => {
                     const modal = document.getElementById("dailyBriefModal");
                     if (modal && modal.style.display === "flex") renderBriefCanvas();
                 }).catch(() => {})

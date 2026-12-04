@@ -3465,3 +3465,66 @@ body.light-theme .us-rank-badge {
         padding: 10px;
     }
 }
+
+/* ==================== 🔬 合约与情绪 · 微观结构联动指纹面板 ==================== */
+.deriv-micro-panel {
+    grid-column: 1 / -1;
+    background: var(--bg-main, #0b0d10);
+    border: 1px solid var(--border-color, #2a2e39);
+    border-radius: 10px;
+    padding: 10px 12px 8px;
+}
+
+.deriv-micro-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.deriv-micro-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-main, #e5e7eb);
+}
+
+.deriv-micro-verdict {
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.deriv-micro-legend {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 10.5px;
+    color: var(--text-muted, #8b949e);
+}
+
+.deriv-micro-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.deriv-micro-legend i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+}
+
+.deriv-micro-svg {
+    width: 100%;
+    height: auto;
+    max-height: 148px;
+    display: block;
+    color: var(--text-main, #e5e7eb);
+}
