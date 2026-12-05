@@ -1,5 +1,5 @@
-// 🎯 BTC 期权交割雷达（Deribit 实时免费公开数据）(v84)
-// 自动计算最近交割与最大月/季交割的名义金额、最大痛点 (Max Pain)、Call/Put 墙与 P/C 比，支持一键投射到 K 线主图
+// 🎯 BTC 期权交割雷达（Deribit 实时免费公开数据 + 实战有效性智能筛选）(v85)
+// 自动按「体量门槛 / 48H时间窗口 / 痛点偏离度」三维度给出【重点关注 / 仅作参考 / 建议忽略】结论，自动识别跌破的 Put 墙转压力
 
 (function () {
     const CACHE_TTL_MS = 60 * 1000;
@@ -159,14 +159,77 @@
         if (!summaries.length) return null;
         summaries.sort((a, b) => a.expiryMs - b.expiryMs);
 
-        // 最近一次有实质体量（>= 500 BTC）的交割，若无则取最近一个
         const nearest = summaries.find(s => s.totalOi >= 500) || summaries[0];
-        // 未来 90 天内名义价值最大的月度/季度交割
         const within90d = summaries.filter(s => (s.expiryMs - now) <= 95 * 86400 * 1000);
         const pool = within90d.length ? within90d : summaries;
         const biggest = pool.reduce((best, cur) => (cur.totalOi > best.totalOi ? cur : best), pool[0]);
 
         return { spotPrice, nearest, biggest, allCount: summaries.length, ts: now };
+    }
+
+    // 三维实战有效性智能筛选器：体量 (>= $1.5B) × 时间窗口 (<= 48H) × 痛点偏离 (<= 8%)
+    function evaluateExpiryActionability(item, spotPrice) {
+        const hrsLeft = Math.max(0, (item.expiryMs - Date.now()) / 3600000);
+        const daysLeft = hrsLeft / 24;
+        const mpDiffPct = (spotPrice > 0 && item.maxPain > 0)
+            ? ((item.maxPain - spotPrice) / spotPrice) * 100
+            : null;
+        const absDiff = Number.isFinite(mpDiffPct) ? Math.abs(mpDiffPct) : 999;
+
+        const sizePass = item.notionalUsd >= 1.5e9;
+        const sizeMega = item.notionalUsd >= 5e9;
+        const timePass = hrsLeft <= 48;
+        const timeNear = hrsLeft <= 120;
+        const distPass = absDiff <= 8;
+        const distFar = absDiff > 15;
+
+        const putBroken = spotPrice > 0 && item.putWallStrike > 0 && spotPrice < item.putWallStrike;
+        const callBroken = spotPrice > 0 && item.callWallStrike > 0 && spotPrice > item.callWallStrike;
+
+        let level = "IGNORE"; // 'FOCUS' | 'WATCH' | 'IGNORE'
+        let badge = "⚪ 建议忽略 · 痛点无牵引力";
+        let color = "#94a3b8";
+        let bg = "rgba(148, 163, 184, 0.08)";
+        let reason = "";
+
+        if (sizePass && timePass && distPass) {
+            level = "FOCUS";
+            badge = "🔴 重点关注 · 交割磁力生效";
+            color = "#ef4444";
+            bg = "rgba(239, 68, 68, 0.10)";
+            reason = `体量 ${fmtUsdB(item.notionalUsd)} 达标 + 已进 48H 窗口 + 痛点偏离仅 ${absDiff.toFixed(1)}%（≤8%射程内），周四五极易围绕 ${fmtPrice(item.maxPain)} 画门钉价，严禁追突破，等 16:00 交割落地后再看真方向。`;
+        } else if (!sizePass) {
+            level = "IGNORE";
+            badge = "⚪ 建议忽略 · 体量过小";
+            color = "#94a3b8";
+            bg = "rgba(148, 163, 184, 0.08)";
+            reason = `名义总价值仅 ${fmtUsdB(item.notionalUsd)}（低于 $1.5B 有效门槛）${distFar ? `且痛点偏离 ${absDiff.toFixed(1)}%（>15%失效区）` : ""}，无法左右现货趋势，直接忽略不计${putBroken ? `；仅留意跌破的 Put 墙 ${fmtPrice(item.putWallStrike)} 转短线反弹阻力` : ""}。`;
+        } else if (distFar) {
+            level = sizeMega ? "WATCH" : "IGNORE";
+            badge = sizeMega ? "🟡 痛点已失效 · 仅记大交割日" : "⚪ 建议忽略 · 偏离过远失效";
+            color = sizeMega ? "#f59e0b" : "#94a3b8";
+            bg = sizeMega ? "rgba(245, 158, 11, 0.10)" : "rgba(148, 163, 184, 0.08)";
+            reason = `虽然体量达 ${fmtUsdB(item.notionalUsd)}，但痛点偏离现价高达 ${absDiff.toFixed(1)}%（>15% 属历史旧仓位，绝不幻想拉回）${!timeNear ? `且距交割还有 ${Math.round(daysLeft)} 天，痛点会随新仓动态下移` : ""}${putBroken ? `；实战仅把已跌破的 Put 墙 ${fmtPrice(item.putWallStrike)} 视作上方强压力位` : ""}。`;
+        } else if (!timePass) {
+            level = "WATCH";
+            badge = "🟡 暂未进窗口 · 提前观察";
+            color = "#f59e0b";
+            bg = "rgba(245, 158, 11, 0.10)";
+            reason = `体量（${fmtUsdB(item.notionalUsd)}）与偏离度（${absDiff.toFixed(1)}%）有效，但距交割还有 ${daysLeft.toFixed(1)} 天（>48H 窗外），等临近交割前 2 天再看最新痛点即可。`;
+        } else {
+            level = "WATCH";
+            badge = "🟡 边缘射程 · 轻度留意";
+            color = "#f59e0b";
+            bg = "rgba(245, 158, 11, 0.10)";
+            reason = `已进 48H 窗口且体量达标（${fmtUsdB(item.notionalUsd)}），但痛点偏离 ${absDiff.toFixed(1)}%（处于 8%–15% 边缘区），仅作方向阻力参考，不强求回归痛点。`;
+        }
+
+        return {
+            level, badge, color, bg, reason,
+            hrsLeft, mpDiffPct, absDiff,
+            sizePass, timePass, distPass, distFar,
+            putBroken, callBroken
+        };
     }
 
     function fmtUsdB(val) {
@@ -219,18 +282,39 @@
 
         const target = selectedMode === "biggest" ? cachedData.biggest : cachedData.nearest;
         if (!target) return;
+        const spot = cachedData.spotPrice || 0;
+        const ev = evaluateExpiryActionability(target, spot);
 
         attachedSeriesRef = lwCandleSeries;
-        const tag = target.dateKey.slice(5); // MM-DD
+        const tag = target.dateKey.slice(5);
+        const withinRange = (px) => !(spot > 0 && Math.abs((px - spot) / spot) > 0.25);
 
         const specs = [
-            { price: target.maxPain, color: "#f59e0b", lineWidth: 2, lineStyle: 2, title: `🎯 期权痛点 ${tag} ${fmtPrice(target.maxPain)}` },
-            { price: target.callWallStrike, color: "#f43f5e", lineWidth: 1, lineStyle: 3, title: `🧱 Call墙 ${tag} ${fmtPrice(target.callWallStrike)}` },
-            { price: target.putWallStrike, color: "#10b981", lineWidth: 1, lineStyle: 3, title: `🛡️ Put墙 ${tag} ${fmtPrice(target.putWallStrike)}` }
+            {
+                price: target.maxPain,
+                color: ev.distFar ? "#94a3b8" : "#f59e0b",
+                lineWidth: ev.level === "FOCUS" ? 2 : 1,
+                lineStyle: 2,
+                title: ev.distFar ? `⚪ 旧痛点(偏远) ${tag} ${fmtPrice(target.maxPain)}` : `🎯 期权痛点 ${tag} ${fmtPrice(target.maxPain)}`
+            },
+            {
+                price: target.callWallStrike,
+                color: ev.callBroken ? "#10b981" : "#f43f5e",
+                lineWidth: 1,
+                lineStyle: 3,
+                title: ev.callBroken ? `🛡️ 已破Call转支 ${tag} ${fmtPrice(target.callWallStrike)}` : `🧱 Call墙 ${tag} ${fmtPrice(target.callWallStrike)}`
+            },
+            {
+                price: target.putWallStrike,
+                color: ev.putBroken ? "#f97316" : "#10b981",
+                lineWidth: 1,
+                lineStyle: 3,
+                title: ev.putBroken ? `⚠️ 已破Put转压 ${tag} ${fmtPrice(target.putWallStrike)}` : `🛡️ Put墙 ${tag} ${fmtPrice(target.putWallStrike)}`
+            }
         ];
 
         specs.forEach(sp => {
-            if (!Number.isFinite(sp.price) || sp.price <= 0) return;
+            if (!Number.isFinite(sp.price) || sp.price <= 0 || !withinRange(sp.price)) return;
             try {
                 const pl = lwCandleSeries.createPriceLine({
                     price: sp.price,
@@ -255,24 +339,10 @@
         }
 
         const item = selectedMode === "biggest" ? data.biggest : data.nearest;
-        const hrsLeft = Math.max(0, (item.expiryMs - Date.now()) / 3600000);
-        const inMagnetWindow = hrsLeft <= 48;
+        const ev = evaluateExpiryActionability(item, data.spotPrice);
 
-        let scaleBadge = "⚪ 常规周度交割（影响有限）";
-        let scaleColor = "#94a3b8";
-        if (item.notionalUsd >= 5e9) {
-            scaleBadge = "🔴 巨量月/季交割（高警戒）";
-            scaleColor = "#ef4444";
-        } else if (item.notionalUsd >= 2e9) {
-            scaleBadge = "🟠 中大型交割（防周四五画门）";
-            scaleColor = "#f59e0b";
-        }
-
-        const mpDiffPct = (data.spotPrice > 0 && item.maxPain > 0)
-            ? ((item.maxPain - data.spotPrice) / data.spotPrice) * 100
-            : null;
-        const mpDiffStr = Number.isFinite(mpDiffPct)
-            ? `${mpDiffPct >= 0 ? "+" : ""}${mpDiffPct.toFixed(2)}%`
+        const mpDiffStr = Number.isFinite(ev.mpDiffPct)
+            ? `${ev.mpDiffPct >= 0 ? "+" : ""}${ev.mpDiffPct.toFixed(2)}%`
             : "--";
 
         const pcColor = item.pcRatio >= 0.8 ? "#f59e0b" : (item.pcRatio <= 0.5 ? "#10b981" : "var(--text-main)");
@@ -289,21 +359,42 @@
             ? "padding:2px 8px; font-size:10.5px; font-weight:700; color:#f59e0b; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.55); border-radius:4px; cursor:pointer;"
             : "padding:2px 8px; font-size:10.5px; font-weight:600; color:var(--text-muted); background:transparent; border:1px solid var(--border-color); border-radius:4px; cursor:pointer;";
 
+        const checkChip = (ok, label) => {
+            const c = ok ? "#10b981" : "#94a3b8";
+            return `<span style="font-size:10px; font-weight:700; color:${c}; padding:1px 6px; border-radius:999px; border:1px solid ${c}44; background:${c}12;">${ok ? "✓" : "✕"} ${label}</span>`;
+        };
+
+        const putLabel = ev.putBroken ? "已破转压" : "支";
+        const putColor = ev.putBroken ? "#f97316" : "#10b981";
+        const callLabel = ev.callBroken ? "已破转支" : "阻";
+        const callColor = ev.callBroken ? "#10b981" : "#f43f5e";
+
         const deribitHref = buildUrl("www.coinglass.com", "/pro/options/max-pain");
 
         return `
-            <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-left:3px solid ${scaleColor}; border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:8px;">
+            <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-left:3px solid ${ev.color}; border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:8px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
                         <span style="font-size:12.5px; font-weight:800; color:var(--text-main);">🎯 BTC 期权交割雷达（Deribit 实时）</span>
-                        <span style="font-size:10.5px; font-weight:800; color:${scaleColor}; padding:1px 6px; border-radius:4px; background:${scaleColor}18;">${scaleBadge}</span>
-                        ${inMagnetWindow ? `<span style="font-size:10.5px; font-weight:800; color:#f59e0b; padding:1px 6px; border-radius:4px; background:rgba(245,158,11,0.16);">⚡ 已进入 48H 交割磁力窗口</span>` : ""}
+                        <span style="font-size:10.5px; font-weight:800; color:${ev.color}; padding:1px 7px; border-radius:4px; background:${ev.bg}; border:1px solid ${ev.color}44;">${ev.badge}</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                         <button type="button" onclick="selectOptionsExpiryMode('nearest')" style="${btnStyle(selectedMode === "nearest")}">最近交割 (${data.nearest.dateKey.slice(5)})</button>
                         ${!sameExpiry ? `<button type="button" onclick="selectOptionsExpiryMode('biggest')" style="${btnStyle(selectedMode === "biggest")}">最大月/季 (${data.biggest.dateKey.slice(5)})</button>` : ""}
-                        <button type="button" onclick="toggleOptionsExpiryChartLines()" style="${lineBtnStyle}" title="在 BTC K 线主图上画出最大痛点 / Call墙 / Put墙三条虚线">${drawLinesOnChart ? "✓ 已投射K线" : "🎯 投射到K线"}</button>
+                        <button type="button" onclick="toggleOptionsExpiryChartLines()" style="${lineBtnStyle}" title="仅投射距现价 ±25% 内的有效价位线，自动标出跌破转压力">${drawLinesOnChart ? "✓ 已投射K线" : "🎯 投射到K线"}</button>
                         <a href="${deribitHref}" target="_blank" rel="noopener noreferrer" style="font-size:10.5px; color:var(--neon-cyan); text-decoration:none; border:1px solid rgba(56,189,248,0.35); border-radius:4px; padding:1px 6px;">CoinGlass 期权 ↗</a>
+                    </div>
+                </div>
+
+                <!-- 智能筛选判定条：三门槛同时达标才值得重点盯 -->
+                <div style="background:${ev.bg}; border:1px solid ${ev.color}33; border-radius:6px; padding:7px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <div style="font-size:11px; color:var(--text-main); line-height:1.45; flex:1; min-width:240px;">
+                        <b style="color:${ev.color};">筛选结论：</b>${ev.reason}
+                    </div>
+                    <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                        ${checkChip(ev.sizePass, "体量≥$1.5B")}
+                        ${checkChip(ev.timePass, "≤48H窗口")}
+                        ${checkChip(ev.distPass, "痛点偏离≤8%")}
                     </div>
                 </div>
 
@@ -311,27 +402,27 @@
                     <div style="background:rgba(15,23,42,0.06); border:1px solid var(--border-color); border-radius:6px; padding:7px 9px;">
                         <div style="font-size:10px; color:var(--text-muted); font-family:sans-serif;">交割时间 (UTC+8 16:00)</div>
                         <div style="font-size:14px; font-weight:800; color:var(--text-main); margin-top:2px;">${item.dateKey}</div>
-                        <div style="font-size:10.5px; color:${inMagnetWindow ? "#f59e0b" : "var(--text-muted)"}; margin-top:2px;">倒计时 ${fmtCountdown(item.expiryMs)}</div>
+                        <div style="font-size:10.5px; color:${ev.timePass ? "#f59e0b" : "var(--text-muted)"}; margin-top:2px;">倒计时 ${fmtCountdown(item.expiryMs)}</div>
                     </div>
 
                     <div style="background:rgba(15,23,42,0.06); border:1px solid var(--border-color); border-radius:6px; padding:7px 9px;">
                         <div style="font-size:10px; color:var(--text-muted); font-family:sans-serif;">名义总价值 / 总持仓</div>
-                        <div style="font-size:14px; font-weight:800; color:${scaleColor}; margin-top:2px;">${fmtUsdB(item.notionalUsd)}</div>
+                        <div style="font-size:14px; font-weight:800; color:${ev.sizePass ? "#f59e0b" : "#94a3b8"}; margin-top:2px;">${fmtUsdB(item.notionalUsd)}</div>
                         <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">${Math.round(item.totalOi).toLocaleString("en-US")} BTC 合约</div>
                     </div>
 
                     <div style="background:rgba(15,23,42,0.06); border:1px solid var(--border-color); border-radius:6px; padding:7px 9px;">
                         <div style="font-size:10px; color:var(--text-muted); font-family:sans-serif;">最大痛点 (Max Pain)</div>
-                        <div style="font-size:14px; font-weight:800; color:#f59e0b; margin-top:2px;">${fmtPrice(item.maxPain)}</div>
-                        <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">距现价 ${mpDiffStr}</div>
+                        <div style="font-size:14px; font-weight:800; color:${ev.distFar ? "#94a3b8" : "#f59e0b"}; margin-top:2px; ${ev.distFar ? "text-decoration:line-through; opacity:0.75;" : ""}">${fmtPrice(item.maxPain)}</div>
+                        <div style="font-size:10.5px; color:${ev.distFar ? "#94a3b8" : "var(--text-muted)"}; margin-top:2px;">距现价 ${mpDiffStr}${ev.distFar ? " (失效)" : ""}</div>
                     </div>
 
                     <div style="background:rgba(15,23,42,0.06); border:1px solid var(--border-color); border-radius:6px; padding:7px 9px;">
                         <div style="font-size:10px; color:var(--text-muted); font-family:sans-serif;">最大 Call 墙 / Put 墙</div>
-                        <div style="font-size:12.5px; font-weight:800; margin-top:2px;">
-                            <span style="color:#f43f5e;">阻 ${fmtPrice(item.callWallStrike)}</span>
+                        <div style="font-size:12px; font-weight:800; margin-top:2px;">
+                            <span style="color:${callColor};">${callLabel} ${fmtPrice(item.callWallStrike)}</span>
                             <span style="color:var(--text-muted); margin:0 3px;">/</span>
-                            <span style="color:#10b981;">支 ${fmtPrice(item.putWallStrike)}</span>
+                            <span style="color:${putColor};">${putLabel} ${fmtPrice(item.putWallStrike)}</span>
                         </div>
                         <div style="font-size:10px; color:var(--text-muted); margin-top:2px;">Call ${Math.round(item.callWallOi).toLocaleString()} · Put ${Math.round(item.putWallOi).toLocaleString()} BTC</div>
                     </div>
@@ -341,10 +432,6 @@
                         <div style="font-size:14px; font-weight:800; color:${pcColor}; margin-top:2px;">${item.pcRatio.toFixed(2)}</div>
                         <div style="font-size:10px; color:var(--text-muted); margin-top:2px; font-family:sans-serif;">${pcHint}</div>
                     </div>
-                </div>
-
-                <div style="font-size:10.5px; color:var(--text-muted); line-height:1.45;">
-                    💡 实战用法：中大型/巨量交割前 48H（周四～周五 16:00 UTC+8）做市商 Gamma 对冲强，防假突破画门；交割落地后枷锁解除，再配合成交量与结构看真方向。
                 </div>
             </div>
         `;
@@ -366,7 +453,7 @@
         if (typeof showToast === "function") {
             if (drawLinesOnChart) {
                 showToast(detectIsBtcChart()
-                    ? "🎯 已将 BTC 期权最大痛点 / Call墙 / Put墙 投射到 K 线主图"
+                    ? "🎯 已将 ±25% 射程内的有效 BTC 期权墙投射到 K 线主图"
                     : "🎯 已开启期权墙投射（切换至 BTC K 线自动显示）");
             } else {
                 showToast("已清除 K 线上的期权交割墙虚线");
