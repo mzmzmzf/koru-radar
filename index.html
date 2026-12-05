@@ -316,6 +316,7 @@
                         <button type="button" class="btn-sm" id="btnSubchartNetPos" onclick="toggleNetposSubchart()">⚖️ 净多空持仓</button>
                         <button type="button" class="btn-sm" id="btnSubchartMacd" onclick="toggleMacdSubchart()">📉 MACD</button>
                         <button type="button" class="btn-sm" id="btnSubchartObvCvd" onclick="toggleObvCvdSubchart()" title="独立开关：OBV + CVD 量能双核资金共振能量柱（绿=双多一致，红=双空一致，灰=打架静默，第5门确认过滤器）">⚡ OBV+CVD共振</button>
+                        <button type="button" class="btn-sm" id="btnSubchartOiHist" onclick="toggleOiHistSubchart()" title="独立开关：币本位持仓量 OI 曲线 + 四色 ΔOI 柱状图（🟠价涨OI减=空头平仓虚火 / 🟢价涨OI增=真多头 / 🔴价跌OI增=空头加仓）">📊 OI持仓</button>
                     </div>
                     <button type="button" class="btn-sm" onclick="closeAllOmDrawers()" style="color:var(--text-muted);">✕</button>
                 </div>
@@ -625,6 +626,14 @@
                             <span id="lwObvCvdControls" style="display:inline-flex; align-items:center; gap:4px;"></span>
                         </div>
                         <div id="lwObvCvdChartContainer" style="width:100%; height:100%;"></div>
+                    </div>
+                    <div id="lwOiHistPane" class="lw-subchart-pane">
+                        <div class="lw-subchart-hud" id="lwOiHistHud">
+                            <span id="lwOiHistTitle" style="font-weight:800; color:#38bdf8;">📊 币本位持仓量 OI</span>
+                            <span id="lwOiHistValues">--</span>
+                            <span id="lwOiHistControls" style="display:inline-flex; align-items:center; gap:4px;"></span>
+                        </div>
+                        <div id="lwOiHistChartContainer" style="width:100%; height:100%;"></div>
                     </div>
                     <div id="lwCrosshairTimePill" class="lw-crosshair-time-pill" aria-hidden="true"></div>
                 </div>
@@ -2130,6 +2139,7 @@
     <script src="./js/macro-intel.js?v=20261206-v81"></script>
     <script src="./js/daily-brief.js?v=20261206-v81"></script>
     <script src="./js/orderbook-wall.js?v=20261205-v80"></script>
+    <script src="./js/oi-subchart.js?v=20261206-v82"></script>
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js"></script>
     <script src="./js/rolling-nav-15m.js"></script>
@@ -3883,6 +3893,7 @@ export default {
             : legacySubMode === "netpos";
         let showMacdSubchart = localStorage.getItem("quant_show_macd_subchart") === "true";
         let showObvCvdSubchart = localStorage.getItem("quant_show_obvcvd_subchart") === "true";
+        let showOiHistSubchart = localStorage.getItem("quant_show_oihist_subchart") === "true";
         let cvdDailyReset = localStorage.getItem("quant_cvd_daily_reset") === "true";
         let netposDisplayMode = localStorage.getItem("quant_netpos_mode") || "lines"; // 'lines' | 'delta' | 'rsi'
 
@@ -3921,6 +3932,12 @@ export default {
         let lwObvCvdChart = null;
         let lwObvCvdHistSeries = null;
         let lwObvCvdCache = [];
+
+        let lwOiHistChart = null;
+        let lwOiHistLineSeries = null;
+        let lwOiHistDeltaSeries = null;
+        let lwOiHistCache = [];
+        let lwOiHistBaseAsset = "";
 
         let isSyncingTimeScale = false;
 
@@ -5026,23 +5043,28 @@ export default {
             const btnMacd = document.getElementById("btnSubchartMacd");
             const obvCvdPane = document.getElementById("lwObvCvdPane");
             const btnObvCvd = document.getElementById("btnSubchartObvCvd");
+            const oiHistPane = document.getElementById("lwOiHistPane");
+            const btnOiHist = document.getElementById("btnSubchartOiHist");
             const cvdHud = document.getElementById("lwCvdHud");
             const netposHud = document.getElementById("lwNetposHud");
             const macdHud = document.getElementById("lwMacdHud");
             const obvCvdHud = document.getElementById("lwObvCvdHud");
+            const oiHistHud = document.getElementById("lwOiHistHud");
 
             const isStrat = chartEngineMode === "STRAT";
             const activeCvd = showCvdSubchart && isStrat;
             const activeNetpos = showNetposSubchart && isStrat;
             const activeMacd = showMacdSubchart && isStrat;
             const activeObvCvd = showObvCvdSubchart && isStrat;
-            const activeCount = (activeCvd ? 1 : 0) + (activeNetpos ? 1 : 0) + (activeMacd ? 1 : 0) + (activeObvCvd ? 1 : 0);
+            const activeOiHist = showOiHistSubchart && isStrat;
+            const activeCount = (activeCvd ? 1 : 0) + (activeNetpos ? 1 : 0) + (activeMacd ? 1 : 0) + (activeObvCvd ? 1 : 0) + (activeOiHist ? 1 : 0);
 
             if (btnCvd) btnCvd.classList.toggle("active", showCvdSubchart);
             if (btnNetPos) btnNetPos.classList.toggle("active", showNetposSubchart);
             if (btnMacd) btnMacd.classList.toggle("active", showMacdSubchart);
             if (btnObvCvd) btnObvCvd.classList.toggle("active", showObvCvdSubchart);
-            [ [cvdPane, activeCvd, cvdHud], [netposPane, activeNetpos, netposHud], [macdPane, activeMacd, macdHud], [obvCvdPane, activeObvCvd, obvCvdHud] ].forEach(([pane, vis, hudEl]) => {
+            if (btnOiHist) btnOiHist.classList.toggle("active", showOiHistSubchart);
+            [ [cvdPane, activeCvd, cvdHud], [netposPane, activeNetpos, netposHud], [macdPane, activeMacd, macdHud], [obvCvdPane, activeObvCvd, obvCvdHud], [oiHistPane, activeOiHist, oiHistHud] ].forEach(([pane, vis, hudEl]) => {
                 if (pane) {
                     pane.style.display = vis ? "block" : "none";
                     pane.style.background = p.bg;
@@ -5128,6 +5150,7 @@ export default {
             const tickMode = getTickFormatModeForInterval(tvInterval);
             const p = getChartPalette();
             const candidates = [
+                { chart: lwOiHistChart, active: isStrat && showOiHistSubchart },
                 { chart: lwObvCvdChart, active: isStrat && showObvCvdSubchart },
                 { chart: lwMacdChart,   active: isStrat && showMacdSubchart },
                 { chart: lwNetposChart, active: isStrat && showNetposSubchart },
@@ -5141,7 +5164,7 @@ export default {
                     break;
                 }
             }
-            const allCharts = [lwChart, lwCvdChart, lwNetposChart, lwMacdChart, lwObvCvdChart];
+            const allCharts = [lwChart, lwCvdChart, lwNetposChart, lwMacdChart, lwObvCvdChart, lwOiHistChart];
             allCharts.forEach(ch => {
                 if (!ch) return;
                 const isBottom = ch === bottomChart;
@@ -5215,6 +5238,9 @@ export default {
                 if (lwObvCvdChart && sourceChart !== lwObvCvdChart) {
                     lwObvCvdChart.timeScale().setVisibleLogicalRange(range);
                 }
+                if (lwOiHistChart && sourceChart !== lwOiHistChart) {
+                    lwOiHistChart.timeScale().setVisibleLogicalRange(range);
+                }
             } catch (e) {}
             isSyncingTimeScale = false;
         }
@@ -5228,10 +5254,11 @@ export default {
             if (lwNetposCache.length) updateNetposHudValues(lwNetposCache[lwNetposCache.length - 1]);
             if (lwMacdCache.length) updateMacdHudValues(lwMacdCache[lwMacdCache.length - 1]);
             if (lwObvCvdCache.length) updateObvCvdHudValues(lwObvCvdCache[lwObvCvdCache.length - 1]);
+            if (lwOiHistCache.length) updateOiHistHudValues(lwOiHistCache[lwOiHistCache.length - 1]);
             if (isSyncingCrosshair) return;
             isSyncingCrosshair = true;
             try {
-                [lwChart, lwCvdChart, lwNetposChart, lwMacdChart, lwObvCvdChart].forEach(ch => {
+                [lwChart, lwCvdChart, lwNetposChart, lwMacdChart, lwObvCvdChart, lwOiHistChart].forEach(ch => {
                     if (ch && ch !== sourceChart && typeof ch.clearCrosshairPosition === "function") {
                         try { ch.clearCrosshairPosition(); } catch (e) {}
                     }
@@ -5288,6 +5315,13 @@ export default {
                     updateObvCvdHudValues(ocFound);
                     if (lwObvCvdChart && sourceChart !== lwObvCvdChart && lwObvCvdHistSeries && typeof lwObvCvdChart.setCrosshairPosition === "function") {
                         try { lwObvCvdChart.setCrosshairPosition(ocFound.normOsc, time, lwObvCvdHistSeries); } catch (e) {}
+                    }
+                }
+                const oiFound = lwOiHistCache.length ? lwOiHistCache.find(x => x.time === time) : null;
+                if (oiFound) {
+                    updateOiHistHudValues(oiFound);
+                    if (lwOiHistChart && sourceChart !== lwOiHistChart && lwOiHistLineSeries && typeof lwOiHistChart.setCrosshairPosition === "function") {
+                        try { lwOiHistChart.setCrosshairPosition(oiFound.oiCoins, time, lwOiHistLineSeries); } catch (e) {}
                     }
                 }
             } finally {
@@ -5592,7 +5626,7 @@ export default {
                 if (savedRange) {
                     const shiftedRange = { from: savedRange.from + addedCount, to: savedRange.to + addedCount };
                     lwChart.timeScale().setVisibleLogicalRange(shiftedRange);
-                    if (showCvdSubchart || showNetposSubchart || showMacdSubchart || showObvCvdSubchart) {
+                    if (showCvdSubchart || showNetposSubchart || showMacdSubchart || showObvCvdSubchart || showOiHistSubchart) {
                         await renderActiveSubcharts(enriched, symObj, reqInterval, shiftedRange);
                     }
                 }
@@ -5783,7 +5817,7 @@ export default {
                     }
                 }
                 renderDrawOverlay();
-                if ((showCvdSubchart || showNetposSubchart || showMacdSubchart || showObvCvdSubchart) && !canIncrementalUpdate) {
+                if ((showCvdSubchart || showNetposSubchart || showMacdSubchart || showObvCvdSubchart || showOiHistSubchart) && !canIncrementalUpdate) {
                     await renderActiveSubcharts(enriched, symObj, reqInterval, targetViewportRange);
                 }
 
@@ -7635,6 +7669,12 @@ export default {
                 lwObvCvdChart = null;
                 lwObvCvdHistSeries = null;
             }
+            if (lwOiHistChart) {
+                try { lwOiHistChart.remove(); } catch (e) {}
+                lwOiHistChart = null;
+                lwOiHistLineSeries = null;
+                lwOiHistDeltaSeries = null;
+            }
         }
 
         // [computeMacdSeries] 已拆分至 ./js/indicators.js
@@ -7814,6 +7854,96 @@ export default {
                 const ro = new ResizeObserver(() => {
                     if (lwObvCvdChart && container.clientWidth > 0 && container.clientHeight > 0) {
                         lwObvCvdChart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+                    }
+                });
+                ro.observe(container);
+            }
+        }
+
+        function updateOiHistHudValues(row) {
+            const valEl = document.getElementById("lwOiHistValues");
+            if (!valEl || !row) return;
+            const fmt = typeof formatOiSubchartCoins === "function"
+                ? formatOiSubchartCoins
+                : (v, b, s) => `${s && v > 0 ? "+" : ""}${Math.round(v)} ${b}`;
+            const base = lwOiHistBaseAsset || "";
+            const oiStr = fmt(row.oiCoins, base, false);
+            const dStr = fmt(row.deltaCoins, base, true);
+            const pctNum = Number(row.deltaPct);
+            const pctStr = Number.isFinite(pctNum) ? `${pctNum >= 0 ? "+" : ""}${pctNum.toFixed(2)}%` : "--";
+            valEl.innerHTML = `<span style="color:#38bdf8; font-weight:700;">OI ${oiStr}</span> <span style="color:${row.color}; font-weight:700; margin-left:6px;">Δ ${dStr} (${pctStr})</span> <span style="color:${row.color}; font-weight:800; margin-left:6px; padding:1px 6px; border-radius:4px; background:rgba(15,23,42,0.12);">${row.label}</span>`;
+        }
+
+        function initOiHistSubChartInstance() {
+            const container = document.getElementById("lwOiHistChartContainer");
+            if (!container || typeof LightweightCharts === "undefined") return;
+            container.innerHTML = "";
+
+            const p = getChartPalette();
+            lwOiHistChart = LightweightCharts.createChart(container, {
+                width: container.clientWidth || 600,
+                height: container.clientHeight || 148,
+                layout: {
+                    background: { type: "solid", color: p.bg },
+                    textColor: p.text,
+                    fontSize: 10
+                },
+                grid: getGridOptions(),
+                crosshair: {
+                    mode: LightweightCharts.CrosshairMode.Normal,
+                    vertLine: { color: p.crosshairColor },
+                    horzLine: { color: p.crosshairColor }
+                },
+                rightPriceScale: {
+                    borderColor: p.border,
+                    minimumWidth: 68,
+                    scaleMargins: { top: 0.16, bottom: 0.42 }
+                },
+                timeScale: {
+                    borderColor: p.border,
+                    rightOffset: 28,
+                    minBarSpacing: 2,
+                    visible: false
+                }
+            });
+
+            lwOiHistDeltaSeries = lwOiHistChart.addHistogramSeries({
+                priceScaleId: "oiDelta",
+                priceLineVisible: false,
+                lastValueVisible: false
+            });
+            try {
+                lwOiHistChart.priceScale("oiDelta").applyOptions({
+                    scaleMargins: { top: 0.58, bottom: 0.04 },
+                    visible: false
+                });
+            } catch (e) {}
+
+            lwOiHistLineSeries = lwOiHistChart.addLineSeries({
+                color: "#38bdf8",
+                lineWidth: 2,
+                priceLineVisible: false,
+                lastValueVisible: true,
+                crosshairMarkerVisible: true,
+                crosshairMarkerRadius: 3
+            });
+
+            lwOiHistChart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+                syncAllTimeScalesFrom(lwOiHistChart, range);
+            });
+
+            lwOiHistChart.subscribeCrosshairMove((param) => {
+                if (!param || !param.time || !param.point) {
+                    restoreAllChartHudsAndCrosshairs(lwOiHistChart);
+                    return;
+                }
+                syncCrosshairAcrossCharts(lwOiHistChart, param.time);
+            });
+
+            if (typeof ResizeObserver !== "undefined") {
+                const ro = new ResizeObserver(() => {
+                    if (lwOiHistChart && container.clientWidth > 0 && container.clientHeight > 0) {
+                        lwOiHistChart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
                     }
                 });
                 ro.observe(container);
@@ -8108,6 +8238,7 @@ export default {
                 if (lwNetposChart) lwNetposChart.timeScale().setVisibleLogicalRange(targetRange);
                 if (lwMacdChart) lwMacdChart.timeScale().setVisibleLogicalRange(targetRange);
                 if (lwObvCvdChart) lwObvCvdChart.timeScale().setVisibleLogicalRange(targetRange);
+                if (lwOiHistChart) lwOiHistChart.timeScale().setVisibleLogicalRange(targetRange);
             } catch (e) {}
             isSyncingTimeScale = false;
         }
@@ -8228,6 +8359,49 @@ export default {
                             ctrlEl.innerHTML = `<button type="button" class="btn-sm" onclick="toggleObvCvdSubchart()" style="padding:1px 7px; font-size:10px;">收起 ✕</button>`;
                         }
                         if (ocRows.length > 0) updateObvCvdHudValues(ocRows[ocRows.length - 1]);
+                    }
+                }
+                // 5. 渲染币本位持仓量 (OI) + 四色 ΔOI 副图
+                if (showOiHistSubchart && typeof fetchAlignedOiSubchartData === "function") {
+                    if (!lwOiHistChart) initOiHistSubChartInstance();
+                    const ctrlEl = document.getElementById("lwOiHistControls");
+                    if (ctrlEl && !ctrlEl.innerHTML) {
+                        ctrlEl.innerHTML = `<button type="button" class="btn-sm" onclick="toggleOiHistSubchart()" style="padding:1px 7px; font-size:10px;">收起 ✕</button>`;
+                    }
+                    const titleEl = document.getElementById("lwOiHistTitle");
+                    const valEl = document.getElementById("lwOiHistValues");
+                    if (valEl && lwOiHistCache.length === 0) {
+                        valEl.innerHTML = `<span style="color:var(--text-muted);">正在同步币本位 OI 历史...</span>`;
+                    }
+                    const oiRes = await fetchAlignedOiSubchartData(enrichedCandles, symObj, interval);
+                    if (oiRes && oiRes.ok && Array.isArray(oiRes.rows) && oiRes.rows.length >= 2 && lwOiHistChart) {
+                        lwOiHistCache = oiRes.rows;
+                        lwOiHistBaseAsset = oiRes.base || "";
+                        if (titleEl) {
+                            titleEl.textContent = `📊 ${oiRes.base} 币本位 OI (${oiRes.sourceLabel})`;
+                        }
+                        if (lwOiHistLineSeries) {
+                            lwOiHistLineSeries.setData(oiRes.rows.map(r => ({
+                                time: r.time,
+                                value: r.oiCoins
+                            })));
+                        }
+                        if (lwOiHistDeltaSeries) {
+                            lwOiHistDeltaSeries.setData(oiRes.rows.map(r => ({
+                                time: r.time,
+                                value: r.deltaCoins,
+                                color: r.color
+                            })));
+                        }
+                        updateOiHistHudValues(oiRes.rows[oiRes.rows.length - 1]);
+                    } else {
+                        lwOiHistCache = [];
+                        if (lwOiHistLineSeries) lwOiHistLineSeries.setData([]);
+                        if (lwOiHistDeltaSeries) lwOiHistDeltaSeries.setData([]);
+                        if (titleEl) titleEl.textContent = "📊 币本位持仓量 OI";
+                        if (valEl) {
+                            valEl.innerHTML = `<span style="color:var(--text-muted);">${(oiRes && oiRes.message) ? oiRes.message : "暂无合约持仓量数据"}</span>`;
+                        }
                     }
                 }
             } finally {
@@ -8373,6 +8547,40 @@ export default {
             } else {
                 if (lockedRange) requestAnimationFrame(() => lockMainAndSubchartRanges(lockedRange));
                 showToast("已收起【OBV+CVD 双核共振】副图");
+            }
+        }
+
+        async function toggleOiHistSubchart() {
+            if (chartEngineMode !== "STRAT") {
+                switchChartEngine("STRAT", document.getElementById("btnEngineStrat"));
+            }
+            const lockedRange = lwChart ? lwChart.timeScale().getVisibleLogicalRange() : null;
+
+            showOiHistSubchart = !showOiHistSubchart;
+            localStorage.setItem("quant_show_oihist_subchart", showOiHistSubchart ? "true" : "false");
+
+            if (!showOiHistSubchart && lwOiHistChart) {
+                try { lwOiHistChart.remove(); } catch (e) {}
+                lwOiHistChart = null;
+                lwOiHistLineSeries = null;
+                lwOiHistDeltaSeries = null;
+                lwOiHistCache = [];
+            }
+
+            syncChartControlButtons();
+            resizeAndRenderDrawOverlay();
+            if (lockedRange) lockMainAndSubchartRanges(lockedRange);
+
+            if (showOiHistSubchart) {
+                if (lwLastDataCache.length > 0) {
+                    await renderActiveSubcharts(lwLastDataCache, getActiveSymbolObj(), tvInterval, lockedRange);
+                } else {
+                    await fetchAndRenderStrategyChart(true);
+                }
+                showToast("已开启【📊 币本位持仓量 OI】副图（🟠价涨OI减=空头回补虚火 / 🟢价涨OI增=真多头）");
+            } else {
+                if (lockedRange) requestAnimationFrame(() => lockMainAndSubchartRanges(lockedRange));
+                showToast("已收起【币本位持仓量 OI】副图");
             }
         }
 
@@ -9070,6 +9278,7 @@ export default {
         let customNetposChartHeight = Math.max(70, Math.min(340, parseInt(localStorage.getItem("quant_netpos_chart_h") || "140", 10) || 140));
         let customMacdChartHeight = Math.max(70, Math.min(340, parseInt(localStorage.getItem("quant_macd_chart_h") || "140", 10) || 140));
         let customObvCvdChartHeight = Math.max(70, Math.min(340, parseInt(localStorage.getItem("quant_obvcvd_chart_h") || "130", 10) || 130));
+        let customOiHistChartHeight = Math.max(70, Math.min(340, parseInt(localStorage.getItem("quant_oihist_chart_h") || "148", 10) || 148));
         let isHeightControlBarOpen = false;
         let isCompactFsHeader = localStorage.getItem("quant_compact_fs_header") !== "false";
 
@@ -9105,6 +9314,9 @@ export default {
             } else if (which === "obvcvd") {
                 customObvCvdChartHeight = Math.max(70, Math.min(340, customObvCvdChartHeight + delta));
                 localStorage.setItem("quant_obvcvd_chart_h", String(customObvCvdChartHeight));
+            } else if (which === "oihist") {
+                customOiHistChartHeight = Math.max(70, Math.min(340, customOiHistChartHeight + delta));
+                localStorage.setItem("quant_oihist_chart_h", String(customOiHistChartHeight));
             } else {
                 customNetposChartHeight = Math.max(70, Math.min(340, customNetposChartHeight + delta));
                 localStorage.setItem("quant_netpos_chart_h", String(customNetposChartHeight));
@@ -9118,11 +9330,13 @@ export default {
             customNetposChartHeight = 140;
             customMacdChartHeight = 140;
             customObvCvdChartHeight = 130;
+            customOiHistChartHeight = 148;
             localStorage.setItem("quant_main_chart_h", "440");
             localStorage.setItem("quant_cvd_chart_h", "140");
             localStorage.setItem("quant_netpos_chart_h", "140");
             localStorage.setItem("quant_macd_chart_h", "140");
             localStorage.setItem("quant_obvcvd_chart_h", "130");
+            localStorage.setItem("quant_oihist_chart_h", "148");
             applyCustomChartHeights();
             showToast("已恢复主图与副图默认高度");
         }
@@ -9134,6 +9348,7 @@ export default {
             const netposPane = document.getElementById("lwNetposPane");
             const macdPane = document.getElementById("lwMacdPane");
             const obvCvdPane = document.getElementById("lwObvCvdPane");
+            const oiHistPane = document.getElementById("lwOiHistPane");
             const resMainSub = document.getElementById("resizerMainToFirstSub");
             const resCvdNet = document.getElementById("resizerCvdToNetpos");
             const resBeforeMacd = document.getElementById("resizerBeforeMacd");
@@ -9147,12 +9362,14 @@ export default {
             const activeNetpos = showNetposSubchart && isStrat;
             const activeMacd = showMacdSubchart && isStrat;
             const activeObvCvd = showObvCvdSubchart && isStrat;
-            const activeCount = (activeCvd ? 1 : 0) + (activeNetpos ? 1 : 0) + (activeMacd ? 1 : 0) + (activeObvCvd ? 1 : 0);
+            const activeOiHist = showOiHistSubchart && isStrat;
+            const activeCount = (activeCvd ? 1 : 0) + (activeNetpos ? 1 : 0) + (activeMacd ? 1 : 0) + (activeObvCvd ? 1 : 0) + (activeOiHist ? 1 : 0);
 
             if (cvdPane) cvdPane.style.height = `${customCvdChartHeight}px`;
             if (netposPane) netposPane.style.height = `${customNetposChartHeight}px`;
             if (macdPane) macdPane.style.height = `${customMacdChartHeight}px`;
             if (obvCvdPane) obvCvdPane.style.height = `${customObvCvdChartHeight}px`;
+            if (oiHistPane) oiHistPane.style.height = `${customOiHistChartHeight}px`;
 
             if (resMainSub) resMainSub.style.display = activeCount >= 1 ? "flex" : "none";
             if (resCvdNet) resCvdNet.style.display = (activeCvd && activeNetpos) ? "flex" : "none";
@@ -9169,6 +9386,7 @@ export default {
                         + (activeNetpos ? customNetposChartHeight : 0)
                         + (activeMacd ? customMacdChartHeight : 0)
                         + (activeObvCvd ? customObvCvdChartHeight : 0)
+                        + (activeOiHist ? customOiHistChartHeight : 0)
                         + splitterExtra;
                     shell.style.height = `${totalH}px`;
                 } else {
@@ -14088,6 +14306,16 @@ export default {
                         chart: lwObvCvdChart,
                         pane: ocPane,
                         title: (document.getElementById("lwObvCvdTitle")?.textContent || "OBV+CVD 双核资金共振") + "  " + (document.getElementById("lwObvCvdValues")?.textContent || "")
+                    });
+                }
+            }
+            if (showOiHistSubchart && lwOiHistChart) {
+                const oiPane = document.getElementById("lwOiHistPane");
+                if (oiPane && oiPane.clientHeight > 0) {
+                    activeSubPanes.push({
+                        chart: lwOiHistChart,
+                        pane: oiPane,
+                        title: (document.getElementById("lwOiHistTitle")?.textContent || "币本位持仓量 OI") + "  " + (document.getElementById("lwOiHistValues")?.textContent || "")
                     });
                 }
             }
