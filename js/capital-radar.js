@@ -443,6 +443,9 @@
                         <div style="font-size:10.5px; color:var(--text-muted); margin-top:3px;">${esc(volHint)} · Kaito/Santiment 需付费，此处用真实成交额萎缩度替代</div>
                     </div>
                 </div>
+
+                <!-- BTC 期权交割雷达（Deribit 实时） -->
+                <div id="etfOptionsExpiryWrap"></div>
             </div>
         `;
     }
@@ -457,6 +460,9 @@
 
         if (!force && capitalRadarCache && (Date.now() - capitalRadarTs) < CAPITAL_CACHE_TTL_MS) {
             wrap.innerHTML = renderCapitalRadarHtml(capitalRadarCache);
+            if (typeof window.renderOptionsExpirySection === "function") {
+                window.renderOptionsExpirySection("etfOptionsExpiryWrap", false);
+            }
             return;
         }
 
@@ -473,5 +479,8 @@
         capitalRadarCache = { stable, spot, deriv, ts: Date.now() };
         capitalRadarTs = Date.now();
         wrap.innerHTML = renderCapitalRadarHtml(capitalRadarCache);
+        if (typeof window.renderOptionsExpirySection === "function") {
+            window.renderOptionsExpirySection("etfOptionsExpiryWrap", force);
+        }
     };
 })();
