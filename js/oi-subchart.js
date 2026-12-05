@@ -1,5 +1,5 @@
-// 📊 K 线时间轴 1:1 对齐的币本位持仓量 (OI) + 四色 ΔOI 副图数据引擎
-// 免费公开接口 · 复用终端 smartFetchJson · 专为「价涨 OI 减 = 空头平仓虚火」实战自测打造
+// 📊 K 线时间轴 1:1 对齐的币本位持仓量 (OI) + 四色 ΔOI 副图数据引擎 (v86)
+// 免费公开接口 · 复用终端 smartFetchJson · 兼容 TradingView 周期码 (5/15/30/60/240/D) · 专为「价涨 OI 减 = 空头平仓虚火」实战自测打造
 
 (function () {
     const OI_CACHE = new Map();
@@ -18,20 +18,14 @@
     }
 
     function mapIntervalToOiPeriod(interval) {
-        const iv = String(interval || "1h").toLowerCase();
-        if (iv === "1m" || iv === "5m") return "5m";
-        if (iv === "15m") return "15m";
-        if (iv === "30m") return "30m";
-        if (iv === "1h" || iv === "2h") return "1h";
-        if (iv === "4h" || iv === "6h" || iv === "12h") return "4h";
+        const raw = String(interval || "60").trim();
+        const iv = raw.toLowerCase();
+        if (iv === "1" || iv === "3" || iv === "5" || iv === "1m" || iv === "3m" || iv === "5m") return "5m";
+        if (iv === "15" || iv === "15m") return "15m";
+        if (iv === "30" || iv === "30m") return "30m";
+        if (iv === "60" || iv === "120" || iv === "1h" || iv === "2h") return "1h";
+        if (iv === "240" || iv === "360" || iv === "720" || iv === "4h" || iv === "6h" || iv === "12h") return "4h";
         return "1d";
-    }
-
-    function mapPeriodToOkx(period) {
-        if (period === "5m") return "5m";
-        if (period === "1h") return "1H";
-        if (period === "1d") return "1D";
-        return null;
     }
 
     async function fetchOiJson(host, path, paramsObj) {
@@ -40,7 +34,7 @@
         const url = u.toString();
         if (typeof smartFetchJson === "function") {
             try {
-                const res = await smartFetchJson(url, { timeoutMs: 7000 });
+                const res = await smartFetchJson(url, { timeoutMs: 7500 });
                 if (res && res.ok && res.data) return res.data;
             } catch (_) {}
         }
@@ -77,31 +71,18 @@
         const cacheKey = `${resolved.bnSymbol}_${period}`;
         const cached = OI_CACHE.get(cacheKey);
         let rawBn = null;
-        let rawOkx = null;
 
         if (cached && (Date.now() - cached.ts) < OI_CACHE_TTL_MS) {
             rawBn = cached.rawBn;
-            rawOkx = cached.rawOkx;
         } else {
-            const okxPeriod = mapPeriodToOkx(period);
-            const jobs = [
-                fetchOiJson("fapi.binance.com", "/futures/data/openInterestHist", {
-                    symbol: resolved.bnSymbol,
-                    period,
-                    limit: "200"
-                })
-            ];
-            if (okxPeriod) {
-                jobs.push(fetchOiJson("www.okx.com", "/api/v5/rubik/stat/contracts/open-interest-volume", {
-                    ccy: resolved.base,
-                    period: okxPeriod
-                }));
-            }
-            const [bnRes, okxRes] = await Promise.all(jobs);
+            const bnRes = await fetchOiJson("fapi.binance.com", "/futures/data/openInterestHist", {
+                symbol: resolved.bnSymbol,
+                period,
+                limit: "500"
+            });
             rawBn = Array.isArray(bnRes) ? bnRes : null;
-            rawOkx = (okxRes && Array.isArray(okxRes.data)) ? okxRes.data : null;
             if (rawBn && rawBn.length > 0) {
-                OI_CACHE.set(cacheKey, { rawBn, rawOkx, ts: Date.now() });
+                OI_CACHE.set(cacheKey, { rawBn, ts: Date.now() });
             }
         }
 
@@ -109,19 +90,7 @@
             return { ok: false, reason: "FETCH_FAILED", message: `暂未获取到 ${resolved.base} 币本位持仓量 OI 数据` };
         }
 
-        // 建立 OKX 币本位 OI 时间映射（OKX 返回 [tsMs, oiUsd, volUsd]，折算为币本位约 oiUsd / close）
-        const okxBySec = new Map();
-        if (Array.isArray(rawOkx)) {
-            rawOkx.forEach(item => {
-                const sec = Math.floor(Number(item[0]) / 1000);
-                const oiUsd = Number(item[1]);
-                if (Number.isFinite(sec) && Number.isFinite(oiUsd) && oiUsd > 0) {
-                    okxBySec.set(sec, oiUsd);
-                }
-            });
-        }
-
-        // 建立 Binance 币本位 OI 时间序列
+        // 建立连续无断层的币本位 OI 时间序列（单一深度源，杜绝跨所历史长度不一致导致的阶梯跳变）
         const bnPoints = rawBn
             .map(r => ({
                 sec: Math.floor(Number(r.timestamp) / 1000),
@@ -135,12 +104,10 @@
             return { ok: false, reason: "EMPTY", message: `${resolved.base} 持仓量历史数据不足` };
         }
 
-        // 对齐到主图 K 线时间戳（找每个 K 线时间点最近且 <= 它的 OI 快照，跨度不超过 1.5 个周期）
         const periodSec = period === "5m" ? 300 : (period === "15m" ? 900 : (period === "30m" ? 1800 : (period === "1h" ? 3600 : (period === "4h" ? 14400 : 86400))));
-        const maxGap = Math.max(periodSec * 1.6, 3600);
+        const maxGap = Math.max(periodSec * 1.6, 1800);
 
         let ptr = 0;
-        let okxMatchedCount = 0;
         const rows = [];
 
         for (let i = 0; i < candles.length; i++) {
@@ -152,27 +119,25 @@
             const pt = bnPoints[ptr];
             if (!pt || Math.abs(t - pt.sec) > maxGap) continue;
 
-            let totalCoins = pt.oiCoins;
-            const okxUsd = okxBySec.get(pt.sec);
-            if (Number.isFinite(okxUsd) && Number.isFinite(c.close) && c.close > 0) {
-                totalCoins += okxUsd / c.close;
-                okxMatchedCount++;
-            }
-
+            const totalCoins = pt.oiCoins;
             const prevRow = rows.length > 0 ? rows[rows.length - 1] : null;
             const deltaCoins = prevRow ? (totalCoins - prevRow.oiCoins) : 0;
             const deltaPct = prevRow && prevRow.oiCoins > 0 ? (deltaCoins / prevRow.oiCoins) * 100 : 0;
             const priceUp = c.close >= c.open;
 
-            let regime = "LONG_FLUSH";
-            let label = "⚪ 价跌减仓（多头出清）";
+            let regime = "FLAT";
+            let label = "⚪ 持仓持平";
             let color = "#94a3b8";
 
-            if (priceUp && deltaCoins < 0) {
+            if (Math.abs(deltaCoins) < 1e-6) {
+                regime = "FLAT";
+                label = "⚪ 持仓持平";
+                color = "#94a3b8";
+            } else if (priceUp && deltaCoins < 0) {
                 regime = "SHORT_COVER";
                 label = "🟠 价涨减仓（空头回补虚火 · 勿追多）";
                 color = "#f59e0b";
-            } else if (priceUp && deltaCoins >= 0) {
+            } else if (priceUp && deltaCoins > 0) {
                 regime = "LONG_BUILD";
                 label = "🟢 价涨增仓（真多头进场）";
                 color = "#10b981";
@@ -180,6 +145,10 @@
                 regime = "SHORT_BUILD";
                 label = "🔴 价跌增仓（空头主动加仓）";
                 color = "#ef4444";
+            } else {
+                regime = "LONG_FLUSH";
+                label = "⚪ 价跌减仓（多头出清）";
+                color = "#94a3b8";
             }
 
             rows.push({
@@ -194,15 +163,11 @@
             });
         }
 
-        const sourceLabel = okxMatchedCount >= Math.floor(rows.length * 0.5)
-            ? `双所聚合 · 币本位 (${period})`
-            : `主力合约 · 币本位 (${period})`;
-
         return {
             ok: rows.length >= 2,
             base: resolved.base,
             period,
-            sourceLabel,
+            sourceLabel: `币本位 (${period})`,
             rows
         };
     };
