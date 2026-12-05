@@ -759,6 +759,7 @@
                         <span class="etf-panel-brand">ETF &amp; 合约看板</span>
                         <button type="button" class="etf-tab-btn active" id="btnEtfTabFlow" onclick="switchChartEtfTab('flow')">📊 ETF 资金流</button>
                         <button type="button" class="etf-tab-btn" id="btnEtfTabDeriv" onclick="switchChartEtfTab('deriv')">⚡ 合约与情绪</button>
+                        <button type="button" class="etf-tab-btn" id="btnEtfTabCapital" onclick="switchChartEtfTab('capital')">🧲 真资金雷达</button>
                         <button type="button" class="etf-tab-btn" id="btnEtfTabUsRank" onclick="switchChartEtfTab('usrank')">🇺🇸 美股成交额榜</button>
                     </div>
                     <div class="etf-summary-strip" id="etfSummaryStrip"></div>
@@ -793,6 +794,9 @@
 
                 <div id="etfTabDeriv" class="etf-tab-body" style="display:none;">
                     <div id="etfDerivGrid" class="etf-deriv-grid"></div>
+                </div>
+                <div id="etfTabCapital" class="etf-tab-body" style="display:none;">
+                    <div id="etfCapitalRadarWrap"></div>
                 </div>
                 <div id="etfTabUsRank" class="etf-tab-body" style="display:none;">
                     <div class="etf-controls-row">
@@ -2140,6 +2144,7 @@
     <script src="./js/daily-brief.js?v=20261206-v81"></script>
     <script src="./js/orderbook-wall.js?v=20261205-v80"></script>
     <script src="./js/oi-subchart.js?v=20261206-v82"></script>
+    <script src="./js/capital-radar.js?v=20261206-v83"></script>
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js"></script>
     <script src="./js/rolling-nav-15m.js"></script>

@@ -1544,6 +1544,12 @@
             await window.refreshDerivativesMicrostructure(force);
             return;
         }
+        if (chartEtfActiveTab === "capital") {
+            if (typeof window.refreshCapitalRadarTab === "function") {
+                await window.refreshCapitalRadarTab(force);
+            }
+            return;
+        }
         if (chartEtfActiveTab === "usrank") {
             await window.refreshUsTurnoverRank(force);
             return;
@@ -1659,18 +1665,22 @@
     };
 
     window.switchChartEtfTab = function (tab) {
-        chartEtfActiveTab = (tab === "deriv" || tab === "usrank") ? tab : "flow";
+        chartEtfActiveTab = (tab === "deriv" || tab === "usrank" || tab === "capital") ? tab : "flow";
         const fEl = document.getElementById("etfTabFlow");
         const dEl = document.getElementById("etfTabDeriv");
+        const cEl = document.getElementById("etfTabCapital");
         const uEl = document.getElementById("etfTabUsRank");
         const bf = document.getElementById("btnEtfTabFlow");
         const bd = document.getElementById("btnEtfTabDeriv");
+        const bc = document.getElementById("btnEtfTabCapital");
         const bu = document.getElementById("btnEtfTabUsRank");
         if (fEl) fEl.style.display = chartEtfActiveTab === "flow" ? "flex" : "none";
         if (dEl) dEl.style.display = chartEtfActiveTab === "deriv" ? "flex" : "none";
+        if (cEl) cEl.style.display = chartEtfActiveTab === "capital" ? "flex" : "none";
         if (uEl) uEl.style.display = chartEtfActiveTab === "usrank" ? "flex" : "none";
         if (bf) bf.classList.toggle("active", chartEtfActiveTab === "flow");
         if (bd) bd.classList.toggle("active", chartEtfActiveTab === "deriv");
+        if (bc) bc.classList.toggle("active", chartEtfActiveTab === "capital");
         if (bu) bu.classList.toggle("active", chartEtfActiveTab === "usrank");
         window.refreshChartEtfPanel(false);
     };
