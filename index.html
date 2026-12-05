@@ -2143,7 +2143,7 @@
     <script src="./js/macro-intel.js?v=20261206-v81"></script>
     <script src="./js/daily-brief.js?v=20261206-v81"></script>
     <script src="./js/orderbook-wall.js?v=20261205-v80"></script>
-    <script src="./js/oi-subchart.js?v=20261206-v86"></script>
+    <script src="./js/oi-subchart.js?v=20261206-v88"></script>
     <script src="./js/capital-radar.js?v=20261206-v87"></script>
     <script src="./js/options-expiry.js?v=20261206-v85"></script>
     <script src="./js/key-levels.js"></script>
@@ -5324,7 +5324,7 @@ export default {
                     }
                 }
                 const oiFound = lwOiHistCache.length ? lwOiHistCache.find(x => x.time === time) : null;
-                if (oiFound) {
+                if (oiFound && oiFound.oiCoins !== null) {
                     updateOiHistHudValues(oiFound);
                     if (lwOiHistChart && sourceChart !== lwOiHistChart && lwOiHistLineSeries && typeof lwOiHistChart.setCrosshairPosition === "function") {
                         try { lwOiHistChart.setCrosshairPosition(oiFound.oiCoins, time, lwOiHistLineSeries); } catch (e) {}
@@ -8387,19 +8387,17 @@ export default {
                             titleEl.textContent = `📊 ${oiRes.base} 币本位 OI (${oiRes.sourceLabel})`;
                         }
                         if (lwOiHistLineSeries) {
-                            lwOiHistLineSeries.setData(oiRes.rows.map(r => ({
-                                time: r.time,
-                                value: r.oiCoins
-                            })));
+                            lwOiHistLineSeries.setData(oiRes.rows.map(r =>
+                                r.oiCoins !== null ? { time: r.time, value: r.oiCoins } : { time: r.time }
+                            ));
                         }
                         if (lwOiHistDeltaSeries) {
-                            lwOiHistDeltaSeries.setData(oiRes.rows.map(r => ({
-                                time: r.time,
-                                value: r.deltaCoins,
-                                color: r.color
-                            })));
+                            lwOiHistDeltaSeries.setData(oiRes.rows.map(r =>
+                                r.deltaCoins !== null ? { time: r.time, value: r.deltaCoins, color: r.color } : { time: r.time }
+                            ));
                         }
-                        updateOiHistHudValues(oiRes.rows[oiRes.rows.length - 1]);
+                        const latestValidOi = [...oiRes.rows].reverse().find(r => r.oiCoins !== null);
+                        if (latestValidOi) updateOiHistHudValues(latestValidOi);
                     } else {
                         lwOiHistCache = [];
                         if (lwOiHistLineSeries) lwOiHistLineSeries.setData([]);

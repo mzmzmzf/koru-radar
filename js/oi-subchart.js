@@ -1,5 +1,5 @@
-// 📊 K 线时间轴 1:1 对齐的币本位持仓量 (OI) + 四色 ΔOI 副图数据引擎 (v86)
-// 免费公开接口 · 复用终端 smartFetchJson · 兼容 TradingView 周期码 (5/15/30/60/240/D) · 专为「价涨 OI 减 = 空头平仓虚火」实战自测打造
+// 📊 K 线时间轴 1:1 对齐的币本位持仓量 (OI) + 四色 ΔOI 副图数据引擎 (v88)
+// 免费公开接口 · 严格与主图 candles 1:1 等长对齐（早期缺历史 OI 的 K 线使用空白占位点，杜绝逻辑索引左偏）
 
 (function () {
     const OI_CACHE = new Map();
@@ -90,7 +90,6 @@
             return { ok: false, reason: "FETCH_FAILED", message: `暂未获取到 ${resolved.base} 币本位持仓量 OI 数据` };
         }
 
-        // 建立连续无断层的币本位 OI 时间序列（单一深度源，杜绝跨所历史长度不一致导致的阶梯跳变）
         const bnPoints = rawBn
             .map(r => ({
                 sec: Math.floor(Number(r.timestamp) / 1000),
@@ -108,8 +107,11 @@
         const maxGap = Math.max(periodSec * 1.6, 1800);
 
         let ptr = 0;
+        let lastValidOi = null;
+        let validCount = 0;
         const rows = [];
 
+        // 严格保持与主图 candles 1:1 等长（缺历史 OI 的早期 K 线用 oiCoins:null 空白占位，确保逻辑索引完全对齐）
         for (let i = 0; i < candles.length; i++) {
             const c = candles[i];
             const t = Number(c.time);
@@ -117,12 +119,25 @@
                 ptr++;
             }
             const pt = bnPoints[ptr];
-            if (!pt || Math.abs(t - pt.sec) > maxGap) continue;
+            if (!pt || t < pt.sec || (t - pt.sec) > maxGap) {
+                rows.push({
+                    time: t,
+                    oiCoins: null,
+                    deltaCoins: null,
+                    deltaPct: null,
+                    priceUp: c.close >= c.open,
+                    regime: "NONE",
+                    label: "",
+                    color: "transparent"
+                });
+                continue;
+            }
 
             const totalCoins = pt.oiCoins;
-            const prevRow = rows.length > 0 ? rows[rows.length - 1] : null;
-            const deltaCoins = prevRow ? (totalCoins - prevRow.oiCoins) : 0;
-            const deltaPct = prevRow && prevRow.oiCoins > 0 ? (deltaCoins / prevRow.oiCoins) * 100 : 0;
+            const deltaCoins = lastValidOi !== null ? (totalCoins - lastValidOi) : 0;
+            const deltaPct = (lastValidOi !== null && lastValidOi > 0) ? (deltaCoins / lastValidOi) * 100 : 0;
+            lastValidOi = totalCoins;
+            validCount++;
             const priceUp = c.close >= c.open;
 
             let regime = "FLAT";
@@ -164,7 +179,7 @@
         }
 
         return {
-            ok: rows.length >= 2,
+            ok: validCount >= 2,
             base: resolved.base,
             period,
             sourceLabel: `币本位 (${period})`,
