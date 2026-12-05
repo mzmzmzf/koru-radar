@@ -248,19 +248,39 @@
             }
         }
 
-        // 维度 3：筹码锁仓（代理：Farside BTC 现货 ETF 机构托管净流）
+        // 维度 3：筹码锁仓（代理：Farside BTC 现货 ETF 机构托管净流 + 周末休市冻结态）
+        const isUsWeekendClosed = (() => {
+            // 按北京时间 (UTC+8) 判定美股/ETF 周末休市：周六 05:00 至周一 22:30
+            const bj = new Date(Date.now() + 8 * 3600 * 1000);
+            const day = bj.getUTCDay(); // 0=周日, 1=周一, 6=周六
+            const mins = bj.getUTCHours() * 60 + bj.getUTCMinutes();
+            if (day === 0) return true;
+            if (day === 6 && mins >= 5 * 60) return true;
+            if (day === 1 && mins < 22 * 60 + 30) return true;
+            return false;
+        })();
+
         let d3 = { score: 0, state: "warn", badge: "点击 ETF 看板同步", color: "#94a3b8", headline: "--", detail: "代理指标：Farside BTC 现货 ETF 净流（链上热钱包净流出需点右上角 CryptoQuant 核验）" };
         const etf = window.latestBtcEtfFlow;
         if (etf && Number.isFinite(Number(etf.latestM))) {
             const dayM = Number(etf.latestM);
             const s5M = Number(etf.sum5M);
             const fmtM = (v) => `${v >= 0 ? "+" : "-"}$${Math.abs(v).toFixed(0)}M`;
-            if (dayM >= 50 && s5M > 0) {
+            if (isUsWeekendClosed) {
+                d3 = {
+                    score: (dayM >= 50 && s5M > 0) ? 0.5 : 0,
+                    state: "hold",
+                    badge: "⏸ 周末休市锁定（周五结算值）",
+                    color: "#94a3b8",
+                    headline: `日 ${fmtM(dayM)} · 5日 ${fmtM(s5M)}`,
+                    detail: `美股与现货 ETF 休市（结算日 ${etf.date || "--"}）· 周一 22:30 UTC+8 开盘前数据冻结，不亮实时红灯干扰`
+                };
+            } else if (dayM >= 50 && s5M > 0) {
                 d3 = { score: 1, state: "bull", badge: "🟢 机构买完锁仓", color: "#10b981", headline: `日 ${fmtM(dayM)} · 5日 ${fmtM(s5M)}`, detail: `最新结算日 ${etf.date || "--"} · 现货 ETF 托管持续净流入（机构买盘直接锁入冷库）` };
             } else if (dayM > 0 || s5M > 0) {
                 d3 = { score: 0.5, state: "warn", badge: "🟡 机构止血观察", color: "#f59e0b", headline: `日 ${fmtM(dayM)} · 5日 ${fmtM(s5M)}`, detail: `最新结算日 ${etf.date || "--"} · 单日与5日尚未同向连续净流入` };
             } else {
-                d3 = { score: 0, state: "bear", badge: "🔴 机构仍在净流出", color: "#ef4444", headline: `日 ${fmtM(dayM)} · 5日 ${fmtM(s5M)}`, detail: `最新结算日 ${etf.date || "--"} · 机构端尚未停止派发（周一美股开盘后重点跟踪）` };
+                d3 = { score: 0, state: "bear", badge: "🔴 机构仍在净流出", color: "#ef4444", headline: `日 ${fmtM(dayM)} · 5日 ${fmtM(s5M)}`, detail: `最新结算日 ${etf.date || "--"} · 机构端尚未停止派发（美股交易时段重点跟踪）` };
             }
         }
 
@@ -298,11 +318,52 @@
             verdictBg = "rgba(245, 158, 11, 0.10)";
         }
 
-        const longPct = snap.deriv?.retailLongPct;
-        const longOk = Number.isFinite(longPct) && longPct < 63;
+        // 统一主锚定口径：优先使用全站主锚定 latestBtcLongPct（与顶栏、闪崩横幅、滚仓发令枪完全同源）
+        const globalAnchorLong = (typeof latestBtcLongPct !== "undefined" && Number.isFinite(Number(latestBtcLongPct)) && Number(latestBtcLongPct) > 0)
+            ? Number(latestBtcLongPct)
+            : null;
+        const primaryLongPct = globalAnchorLong !== null ? globalAnchorLong : snap.deriv?.retailLongPct;
+        const primaryLongSource = globalAnchorLong !== null ? "主锚定 · OKX 全网账户" : "Binance 账户多头占比";
+        const longOk = Number.isFinite(primaryLongPct) && primaryLongPct < 63;
         const flowOk = d2.score >= 1 || (d1.score >= 1 && d3.score >= 0.5);
 
-        return { d1, d2, d3, d4, totalScore, verdictTitle, verdictColor, verdictBg, longOk, flowOk };
+        // 读取主图实时 SMC 结构 + EMA10/15/MA50 排列，升级原静态「4H CHoCH」占位胶囊
+        let structOk = null;
+        let structText = "主图结构: 同步中";
+        try {
+            const tfMap = { "1": "1m", "5": "5m", "15": "15m", "30": "30m", "60": "1H", "240": "4H", "D": "1D", "W": "1W" };
+            const tfRaw = typeof tvInterval !== "undefined" ? String(tvInterval) : "";
+            const tfLabel = tfMap[tfRaw] || tfRaw || "K线";
+            const bias = (typeof lwLastSmcSnapshot !== "undefined" && lwLastSmcSnapshot) ? Number(lwLastSmcSnapshot.marketBias) : 0;
+            const lastBar = (typeof lwLastDataCache !== "undefined" && Array.isArray(lwLastDataCache) && lwLastDataCache.length)
+                ? lwLastDataCache[lwLastDataCache.length - 1]
+                : null;
+            const c = Number(lastBar?.close), e10 = Number(lastBar?.ema10), e15 = Number(lastBar?.ema15), m50 = Number(lastBar?.ma50);
+            const hasEma = Number.isFinite(c) && Number.isFinite(e10) && Number.isFinite(e15) && Number.isFinite(m50);
+            const emaBull = hasEma && c > e10 && e10 > e15 && c > m50;
+            const emaBear = hasEma && c < e10 && e10 < e15 && c < m50;
+
+            if (bias > 0 && emaBull) {
+                structOk = true;
+                structText = `${tfLabel}结构: 多头排列`;
+            } else if (bias < 0 || emaBear) {
+                structOk = false;
+                structText = `${tfLabel}结构: 空头压制`;
+            } else if (bias > 0) {
+                structOk = null;
+                structText = `${tfLabel}结构: 偏多震荡`;
+            } else {
+                structOk = null;
+                structText = `${tfLabel}结构: 震荡磨盘`;
+            }
+        } catch (_) {}
+
+        return {
+            d1, d2, d3, d4,
+            totalScore, verdictTitle, verdictColor, verdictBg,
+            primaryLongPct, primaryLongSource, longOk, flowOk,
+            structOk, structText
+        };
     }
 
     function renderCapitalRadarHtml(snap) {
@@ -332,10 +393,13 @@
             </div>
         `;
 
-        // 情绪温度计 3 项
-        const longPctStr = Number.isFinite(deriv.retailLongPct) ? `${deriv.retailLongPct.toFixed(1)}%` : "--";
-        const longColor = Number.isFinite(deriv.retailLongPct) ? (deriv.retailLongPct >= 63 ? "#ef4444" : "#10b981") : "var(--text-main)";
-        const whaleStr = Number.isFinite(deriv.whaleLongPct) ? `大户多 ${deriv.whaleLongPct.toFixed(1)}% (比值 ${deriv.whaleLsRatio?.toFixed(2) || "--"})` : "大户多空比 --";
+        // 情绪温度计 3 项（主多空比与全站 63% 红线严格同源，次级参考放副行）
+        const longPctStr = Number.isFinite(ev.primaryLongPct) ? `${ev.primaryLongPct.toFixed(1)}%` : "--";
+        const longColor = Number.isFinite(ev.primaryLongPct) ? (ev.primaryLongPct >= 63 ? "#ef4444" : "#10b981") : "var(--text-main)";
+        const bnRefParts = [];
+        if (Number.isFinite(deriv.retailLongPct)) bnRefParts.push(`币安散户 ${deriv.retailLongPct.toFixed(1)}%`);
+        if (Number.isFinite(deriv.whaleLongPct)) bnRefParts.push(`大户 ${deriv.whaleLongPct.toFixed(1)}%`);
+        const refLongLine = bnRefParts.length ? `参考：${bnRefParts.join(" / ")} · ` : "";
         const frStr = Number.isFinite(deriv.fundingPct) ? `${deriv.fundingPct >= 0 ? "+" : ""}${deriv.fundingPct.toFixed(4)}%` : "--";
         const frColor = Number.isFinite(deriv.fundingPct) ? (deriv.fundingPct < 0 ? "#f59e0b" : "#10b981") : "var(--text-main)";
 
@@ -368,7 +432,7 @@
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                         ${pill(ev.longOk, `Long% ${longPctStr} (红线<63%)`)}
                         ${pill(ev.flowOk, ev.flowOk ? "资金流止血" : "资金流未止血")}
-                        ${pill(null, "4H CHoCH 盘面确认")}
+                        ${pill(ev.structOk, ev.structText)}
                     </div>
                 </div>
 
@@ -391,7 +455,7 @@
                     ${radarCard(
                         "③",
                         "筹码锁仓 · 机构 ETF 托管净流（代理）",
-                        "注：链上交易所热钱包净流出属付费数据，此处用 Farside 现货 ETF 锁仓作代理",
+                        "注：美股周末休市自动冻结降噪；链上交易所热钱包净流出需点右上角核验",
                         ev.d3,
                         extLink("cryptoquant.com", "/asset/btc/chart/exchange-flows/exchange-netflow-total", "查交易所净流")
                     )}
@@ -408,14 +472,14 @@
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:8px;">
                     <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:8px; padding:9px 11px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--text-muted);">
-                            <span>⚖️ 真金白银赔率 · 费率 &amp; 多空占比</span>
+                            <span>⚖️ 真金白银赔率 · ${esc(ev.primaryLongSource)}</span>
                             ${extLink("www.coinglass.com", "/LongShortRatio", "CoinGlass")}
                         </div>
                         <div style="display:flex; align-items:baseline; gap:10px; margin-top:4px; font-family:monospace;">
                             <span style="font-size:15px; font-weight:800; color:${longColor};">多头 ${esc(longPctStr)}</span>
                             <span style="font-size:12.5px; font-weight:700; color:${frColor};">费率 ${esc(frStr)}</span>
                         </div>
-                        <div style="font-size:10.5px; color:var(--text-muted); margin-top:3px;">${esc(whaleStr)} · 红线 63% 以上散户抄底未出清</div>
+                        <div style="font-size:10.5px; color:var(--text-muted); margin-top:3px;">${esc(refLongLine)}唯一红线口径：&lt;63% 解锁滚仓</div>
                     </div>
 
                     <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:8px; padding:9px 11px;">
