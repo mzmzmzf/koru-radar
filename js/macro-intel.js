@@ -20,6 +20,10 @@
         us10yChgPct: null,
         vixPrice: null,
         vixChgPct: null,
+        btcDomPct: null,
+        ethDomPct: null,
+        totalMcapUsd: null,
+        totalMcapChg24hPct: null,
         updatedAt: 0,
         viaWorker: false
     };
@@ -209,6 +213,29 @@
         if (typeof showToast === "function") showToast("✅ 已更新 Strategy (MSTR) 持仓基准参数");
     };
 
+    async function fetchCryptoGlobalIntel() {
+        const endpoint = new URL("/api/v3/global", "https://api.coingecko.com").toString();
+        let json = null;
+        try {
+            const ctrl = new AbortController();
+            const t = setTimeout(() => ctrl.abort(), 5500);
+            const res = await fetch(endpoint, { signal: ctrl.signal });
+            clearTimeout(t);
+            if (res.ok) json = await res.json();
+        } catch (_) {}
+        if (!json) json = await fetchJsonSafe(endpoint, 6500);
+        const d = json && json.data ? json.data : null;
+        if (!d) return;
+        const btcD = Number(d.market_cap_percentage?.btc);
+        const ethD = Number(d.market_cap_percentage?.eth);
+        const mcap = Number(d.total_market_cap?.usd);
+        const mcapChg = Number(d.market_cap_change_percentage_24h_usd);
+        if (Number.isFinite(btcD) && btcD > 0) intelState.btcDomPct = btcD;
+        if (Number.isFinite(ethD) && ethD > 0) intelState.ethDomPct = ethD;
+        if (Number.isFinite(mcap) && mcap > 0) intelState.totalMcapUsd = mcap;
+        if (Number.isFinite(mcapChg)) intelState.totalMcapChg24hPct = mcapChg;
+    }
+
     window.refreshAutomatedMacroIntel = async function (showMsg = false) {
         if (isFetchingIntel) return;
         isFetchingIntel = true;
@@ -217,13 +244,14 @@
                 fetchMstrIntel(),
                 fetchBtcOiIntel(),
                 fetchCoinbasePremiumIntel(),
-                fetchDxyAndUs10yIntel()
+                fetchDxyAndUs10yIntel(),
+                fetchCryptoGlobalIntel()
             ]);
             intelState.updatedAt = Date.now();
             saveIntelState();
             if (typeof renderMacroOverviewPanel === "function") renderMacroOverviewPanel();
             if (showMsg && typeof showToast === "function") {
-                showToast("🧭 已同步 MSTR / BTC OI / Coinbase 溢价 / DXY & 美债 10Y");
+                showToast("🧭 已同步 MSTR / BTC OI / Coinbase 溢价 / DXY / VIX / BTC.D");
             }
         } finally {
             isFetchingIntel = false;
@@ -276,6 +304,19 @@
         const us10yTxt = s.us10yYield ? `${s.us10yYield.toFixed(2)}%` : "--";
         const macroPressure = (s.dxyPrice && s.dxyPrice >= 106) || (s.us10yYield && s.us10yYield >= 4.5);
 
+        // 5. BTC.D 市占率 & 加密总市值
+        const btcDomTxt = Number.isFinite(Number(s.btcDomPct)) ? `${Number(s.btcDomPct).toFixed(1)}%` : "--";
+        const ethDomTxt = Number.isFinite(Number(s.ethDomPct)) ? `${Number(s.ethDomPct).toFixed(1)}%` : "--";
+        const mcapVal = Number(s.totalMcapUsd);
+        const mcapTxt = Number.isFinite(mcapVal) && mcapVal > 0 ? `$${(mcapVal / 1e12).toFixed(2)}T` : "--";
+        const mcapChg = Number(s.totalMcapChg24hPct);
+        const mcapChgTxt = Number.isFinite(mcapChg) ? ` (${mcapChg >= 0 ? "+" : ""}${mcapChg.toFixed(1)}%)` : "";
+        const domHigh = Number.isFinite(Number(s.btcDomPct)) && Number(s.btcDomPct) >= 57;
+        const domCol = domHigh ? "var(--neon-amber)" : "var(--neon-emerald)";
+        const domTip = domHigh
+            ? (Number.isFinite(mcapChg) && mcapChg < 0 ? "🛡️ 资金虹吸避险 · 慎接 ETH/ZEC 飞刀" : "👑 BTC 强势主导 · 优先盯 BTC 结构")
+            : (Number.isFinite(mcapChg) && mcapChg > 0 ? "🌊 风险偏好回暖 · ETH/ZEC 弹性窗口" : `ETH.D ${ethDomTxt} · 场内均衡轮动`);
+
         return `
             <div class="kpi-mini-box" style="border-top:2px solid ${mstrCol}; cursor:pointer;" onclick="editMstrBaselinePrompt()" title="点击可手动微调 MSTR 8-K 持仓与均价（配置新版 Worker 后自动同步）">
                 <div class="kpi-mini-label">🏢 MSTR 华尔街情绪锚 (${mnavTxt})</div>
@@ -296,6 +337,11 @@
                 <div class="kpi-mini-label">💧 美元指数 DXY / 美债 10Y</div>
                 <div class="kpi-mini-val" style="color:${macroPressure ? 'var(--neon-amber)' : 'var(--neon-cyan)'};">${dxyTxt} / ${us10yTxt}</div>
                 <div class="kpi-mini-sub">${macroPressure ? '⚠️ 流动性收紧 · 压制 BTC 与 KORU' : '🟢 全球美元流动性温和'}</div>
+            </div>
+            <div class="kpi-mini-box" style="border-top:2px solid ${domCol};">
+                <div class="kpi-mini-label">🌐 BTC.D 市占率 / 加密总市值</div>
+                <div class="kpi-mini-val" style="color:${domCol};">${btcDomTxt} · ${mcapTxt}${mcapChgTxt}</div>
+                <div class="kpi-mini-sub">${domTip} · ETH.D ${ethDomTxt}</div>
             </div>
         `;
     };

@@ -364,9 +364,19 @@
 
         // ==================== 3. 主锚点大数字区 ====================
         y += 28;
+        const mcapVal = Number(data.intel?.totalMcapUsd);
+        const mcapChg = Number(data.intel?.totalMcapChg24hPct);
+        const btcDom = Number(data.intel?.btcDomPct);
+        const domParts = ["BTC / USD"];
+        if (Number.isFinite(mcapVal) && mcapVal > 0) {
+            domParts.push(`总市值 $${(mcapVal / 1e12).toFixed(2)}T${Number.isFinite(mcapChg) ? ` (${mcapChg >= 0 ? "+" : ""}${mcapChg.toFixed(1)}%)` : ""}`);
+        }
+        if (Number.isFinite(btcDom) && btcDom > 0) {
+            domParts.push(`BTC.D ${btcDom.toFixed(1)}%`);
+        }
         ctx.fillStyle = PALETTE.inkMuted;
         ctx.font = `500 11px ${MONO}`;
-        ctx.fillText("BTC / USD", PAD, y);
+        ctx.fillText(domParts.join("  ·  "), PAD, y);
 
         const btcPriceStr = data.btcQ ? fmtUsdPrice(data.btcQ.price, 0) : "--";
         const btcChgStr = data.btcQ ? fmtPct(data.btcQ.chgPct) : "--";
