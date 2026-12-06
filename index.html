@@ -5175,11 +5175,25 @@ export default {
                 }
             }
             const allCharts = [lwChart, lwCvdChart, lwNetposChart, lwMacdChart, lwObvCvdChart, lwOiHistChart];
+            let maxRightScaleW = 68;
+            allCharts.forEach(ch => {
+                if (!ch) return;
+                try {
+                    const ps = ch.priceScale("right");
+                    if (ps && typeof ps.width === "function") {
+                        const w = Number(ps.width()) || 0;
+                        if (w > maxRightScaleW && w < 140) maxRightScaleW = Math.ceil(w);
+                    }
+                } catch (e) {}
+            });
             allCharts.forEach(ch => {
                 if (!ch) return;
                 const isBottom = ch === bottomChart;
                 try {
                     ch.applyOptions({
+                        rightPriceScale: {
+                            minimumWidth: maxRightScaleW
+                        },
                         crosshair: {
                             vertLine: { color: p.crosshairColor, labelVisible: false },
                             horzLine: { color: p.crosshairColor }
@@ -5827,8 +5841,9 @@ export default {
                     }
                 }
                 renderDrawOverlay();
-                if ((showCvdSubchart || showNetposSubchart || showMacdSubchart || showObvCvdSubchart || showOiHistSubchart) && !canIncrementalUpdate) {
-                    await renderActiveSubcharts(enriched, symObj, reqInterval, targetViewportRange);
+                if ((showCvdSubchart || showNetposSubchart || showMacdSubchart || showObvCvdSubchart || showOiHistSubchart) && (!canIncrementalUpdate || canTailAppendUpdate)) {
+                    const syncRangeForSub = targetViewportRange || (lwChart ? lwChart.timeScale().getVisibleLogicalRange() : null);
+                    await renderActiveSubcharts(enriched, symObj, reqInterval, syncRangeForSub);
                 }
 
                 const latestBar = enriched[enriched.length - 1];
