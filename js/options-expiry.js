@@ -437,6 +437,19 @@
         `;
     }
 
+    window.getOptionsExpiryActionability = function () {
+        if (!cachedData) return null;
+        const nEv = evaluateExpiryActionability(cachedData.nearest, cachedData.spotPrice);
+        const bEv = evaluateExpiryActionability(cachedData.biggest, cachedData.spotPrice);
+        const pick = (bEv.level === "FOCUS") ? { item: cachedData.biggest, ev: bEv } : { item: cachedData.nearest, ev: nEv };
+        return {
+            level: pick.ev.level,
+            badge: pick.ev.badge,
+            maxPainStr: fmtPrice(pick.item.maxPain),
+            notionalStr: fmtUsdB(pick.item.notionalUsd)
+        };
+    };
+
     window.selectOptionsExpiryMode = function (mode) {
         selectedMode = mode === "biggest" ? "biggest" : "nearest";
         const box = document.getElementById(lastTargetId);

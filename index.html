@@ -465,6 +465,9 @@
                 </div>
             </div>
 
+            <!-- 2.5 盘面五维联动裁判条（主图定调 + 盘外否决/仓位油门） -->
+            <div id="chartVerdictBar" style="display:none; margin:0 0 6px 0;"></div>
+
             <!-- 3. 核心 K 线主画布 + 右侧可折叠快捷作战侧栏 -->
             <div class="chart-split-stage" id="chartSplitStage">
             <div class="tv-chart-shell" id="tvChartShell">
@@ -2146,6 +2149,7 @@
     <script src="./js/oi-subchart.js?v=20261206-v88"></script>
     <script src="./js/capital-radar.js?v=20261206-v87"></script>
     <script src="./js/options-expiry.js?v=20261206-v85"></script>
+    <script src="./js/chart-verdict.js?v=20261206-v89"></script>
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js"></script>
     <script src="./js/rolling-nav-15m.js"></script>
@@ -5829,6 +5833,9 @@ export default {
 
                 const latestBar = enriched[enriched.length - 1];
                 updateLwHudText(latestBar);
+                if (typeof window.updateChartVerdictBar === "function") {
+                    window.updateChartVerdictBar(enriched, symObj, reqInterval);
+                }
                 updateWorkbenchIntelligencePanel(enriched, symObj, reqInterval);
                 checkPriceAlertsForSymbol(getCurrentSymKey(), latestBar.close, symObj.ticker, dec);
 
