@@ -7927,6 +7927,9 @@ export default {
                     rightOffset: 28,
                     minBarSpacing: 2,
                     visible: false
+                },
+                localization: {
+                    priceFormatter: (val) => formatCompactUnsigned(val)
                 }
             });
 
@@ -8430,9 +8433,13 @@ export default {
             }
             syncBottomTimeAxisVisibility();
 
-            if (lockedRange) {
-                lockMainAndSubchartRanges(lockedRange);
-                requestAnimationFrame(() => lockMainAndSubchartRanges(lockedRange));
+            const finalSyncRange = lockedRange || (lwChart ? lwChart.timeScale().getVisibleLogicalRange() : null);
+            if (finalSyncRange) {
+                lockMainAndSubchartRanges(finalSyncRange);
+                requestAnimationFrame(() => {
+                    const liveRange = lwChart ? lwChart.timeScale().getVisibleLogicalRange() : finalSyncRange;
+                    if (liveRange) lockMainAndSubchartRanges(liveRange);
+                });
             }
         }
 
