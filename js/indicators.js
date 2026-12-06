@@ -54,13 +54,13 @@ function computeBreakout33AndSmc(candles) {
         parsedLows[i] = highVolBar ? c.high : c.low;
     }
 
-    // 订单块高度限幅：防止暴跌/暴涨巨幅单根K线撑出铺满半屏的巨型框，同时保留关键防守边界（需求保底、供给保顶）
+    // 订单块高度限幅：收紧为精致细带（≤0.85×ATR），防止暴跌/暴涨巨幅单根K线撑出厚重色块，同时保留关键防守边界（需求保底、供给保顶）
     const clampObBounds = (side, rawTop, rawBottom, barIdx) => {
         let top = Math.max(rawTop, rawBottom);
         let bottom = Math.min(rawTop, rawBottom);
         const localAtr = atrAtBar[Math.max(0, Math.min(n - 1, barIdx))] || atr200 || 0;
         if (localAtr > 0) {
-            const maxObHeight = Math.max(localAtr * 1.45, top * 0.0025);
+            const maxObHeight = Math.max(localAtr * 0.85, top * 0.0018);
             if ((top - bottom) > maxObHeight) {
                 if (side === "demand") top = bottom + maxObHeight;
                 else bottom = top - maxObHeight;
@@ -330,13 +330,21 @@ function computeBreakout33AndSmc(candles) {
     }
 
     const refClose = enriched[n - 1]?.close || 0;
-    const pickNearestActive = (list, limit) => list
-        .filter(b => !b.mitigated)
-        .sort((a, b) => Math.abs(((a.top + a.bottom) / 2) - refClose) - Math.abs(((b.top + b.bottom) / 2) - refClose))
-        .slice(0, limit)
-        .sort((a, b) => a.startTime - b.startTime);
-    const supplyBlocks = pickNearestActive(allSupplyBlocks, 3);
-    const demandBlocks = pickNearestActive(allDemandBlocks, 3);
+    const minObGap = Math.max(atr200 * 0.35, refClose * 0.002);
+    const pickNearestActive = (list, limit) => {
+        const sorted = list
+            .filter(b => !b.mitigated)
+            .sort((a, b) => Math.abs(((a.top + a.bottom) / 2) - refClose) - Math.abs(((b.top + b.bottom) / 2) - refClose));
+        const picked = [];
+        for (let i = 0; i < sorted.length && picked.length < limit; i++) {
+            const cand = sorted[i];
+            const overlapsExisting = picked.some(p => !(cand.top + minObGap < p.bottom || cand.bottom - minObGap > p.top));
+            if (!overlapsExisting) picked.push(cand);
+        }
+        return picked.sort((a, b) => a.startTime - b.startTime);
+    };
+    const supplyBlocks = pickNearestActive(allSupplyBlocks, 2);
+    const demandBlocks = pickNearestActive(allDemandBlocks, 2);
     const recentStructures = structureLines.slice(-14);
 
     // 1. 为活跃供需订单块统计块内买盘/卖盘成交量与占比（Volumetric Order Blocks，按重叠高度比例分摊避免虚高）

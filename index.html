@@ -2140,7 +2140,7 @@
 
     <script src="./js/storage.js"></script>
     <script src="./js/market-feed.js"></script>
-    <script src="./js/indicators.js?v=20261206-v90"></script>
+    <script src="./js/indicators.js?v=20261206-v91"></script>
     <script src="./js/pyramid-math.js"></script>
     <script src="./js/macro-calendar.js?v=20261203-v75"></script>
     <script src="./js/macro-intel.js?v=20261206-v81"></script>
@@ -6665,53 +6665,63 @@ export default {
                 const rh = Math.max(6, Math.abs(yBot - yTop));
                 const midY = top + rh / 2;
 
-                // 1. 订单块极简半透明底色（止步于最新 K 线右缘，不拉满到价格轴）
+                // 1. 订单块超轻磨砂底色（不遮挡 K 线与均线，止步于最新 K 线右缘）
                 ctx.fillStyle = isSupply
-                    ? (isDark ? "rgba(244, 63, 94, 0.11)" : "rgba(244, 114, 114, 0.12)")
-                    : (isDark ? "rgba(56, 189, 248, 0.11)" : "rgba(59, 130, 246, 0.11)");
+                    ? (isDark ? "rgba(244, 63, 94, 0.055)" : "rgba(244, 114, 114, 0.065)")
+                    : (isDark ? "rgba(56, 189, 248, 0.055)" : "rgba(59, 130, 246, 0.065)");
                 ctx.fillRect(left, top, rw, rh);
 
-                // 2. 内嵌红绿多空量能双进度条（按相对占比缩放至块宽 78% 以内，保持右侧留白呼吸感）
+                // 左侧 2px 精致色标竖边，一眼定位订单块起源
+                ctx.fillStyle = isSupply
+                    ? (isDark ? "rgba(251, 113, 133, 0.62)" : "rgba(225, 29, 72, 0.50)")
+                    : (isDark ? "rgba(56, 189, 248, 0.65)" : "rgba(37, 99, 235, 0.50)");
+                ctx.fillRect(left, top, 2, rh);
+
+                // 2. 纤细内嵌红绿多空量能微条（2.5px 细条收在左下角，不再糊满整个块高）
                 const bVol = Number(ob.buyVol) || 0;
                 const sVol = Number(ob.sellVol) || 0;
                 const tVol = bVol + sVol;
                 const maxSide = Math.max(bVol, sVol, 1e-9);
-                if (tVol > 0 && rw >= 24 && rh >= 8) {
-                    const maxBarW = Math.max(8, rw * 0.78);
-                    const halfH = Math.max(2, (rh - 4) / 2);
+                if (tVol > 0 && rw >= 26 && rh >= 10) {
+                    const maxBarW = Math.min(Math.max(12, rw * 0.42), 92);
+                    const barH = rh >= 18 ? 2.5 : 2;
+                    const barGap = 1.5;
                     const buyW = Math.max(3, maxBarW * (bVol / maxSide));
                     const sellW = Math.max(3, maxBarW * (sVol / maxSide));
+                    const barX = left + 5;
+                    const baseY = top + rh - barH * 2 - barGap - 2.5;
 
-                    ctx.fillStyle = isDark ? "rgba(16, 185, 129, 0.44)" : "rgba(16, 185, 129, 0.30)";
-                    ctx.fillRect(left + 1, top + 1.5, buyW, halfH);
+                    ctx.fillStyle = isDark ? "rgba(16, 185, 129, 0.68)" : "rgba(16, 185, 129, 0.55)";
+                    ctx.fillRect(barX, baseY, buyW, barH);
 
-                    ctx.fillStyle = isDark ? "rgba(225, 29, 72, 0.46)" : "rgba(225, 29, 72, 0.30)";
-                    ctx.fillRect(left + 1, midY + 0.5, sellW, halfH);
+                    ctx.fillStyle = isDark ? "rgba(244, 63, 94, 0.68)" : "rgba(225, 29, 72, 0.55)";
+                    ctx.fillRect(barX, baseY + barH + barGap, sellW, barH);
                 }
 
-                // 四周细边框 + 块内中轴虚线
+                // 极淡外框 + 关键防守边界微加强（需求强化下沿、供给强化上沿）
                 ctx.strokeStyle = isSupply
-                    ? (isDark ? "rgba(251, 113, 133, 0.32)" : "rgba(225, 29, 72, 0.25)")
-                    : (isDark ? "rgba(56, 189, 248, 0.34)" : "rgba(37, 99, 235, 0.26)");
+                    ? (isDark ? "rgba(251, 113, 133, 0.20)" : "rgba(225, 29, 72, 0.16)")
+                    : (isDark ? "rgba(56, 189, 248, 0.22)" : "rgba(37, 99, 235, 0.16)");
                 ctx.lineWidth = 1;
                 ctx.setLineDash([]);
                 ctx.strokeRect(left, top, rw, rh);
 
-                if (rh >= 12) {
-                    ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.22)" : "rgba(71, 85, 105, 0.18)";
-                    ctx.setLineDash([3, 3]);
-                    ctx.beginPath();
-                    ctx.moveTo(left, midY); ctx.lineTo(rightEdge, midY);
-                    ctx.stroke();
-                }
+                const keyEdgeY = isSupply ? top : (top + rh);
+                ctx.strokeStyle = isSupply
+                    ? (isDark ? "rgba(251, 113, 133, 0.48)" : "rgba(225, 29, 72, 0.38)")
+                    : (isDark ? "rgba(56, 189, 248, 0.52)" : "rgba(37, 99, 235, 0.40)");
+                ctx.beginPath();
+                ctx.moveTo(left, keyEdgeY);
+                ctx.lineTo(rightEdge, keyEdgeY);
+                ctx.stroke();
 
                 // 3. 标签挂在订单块右侧留白区外缘（紧贴 rightEdge + 7px，清爽对齐）
                 const lblY = midY + 3;
-                if (rh >= 10 && canPlaceLabelAtY(lblY)) {
-                    ctx.font = "700 9.5px monospace";
+                if (rh >= 8 && canPlaceLabelAtY(lblY)) {
+                    ctx.font = "600 9px monospace";
                     ctx.fillStyle = isSupply
-                        ? (isDark ? "rgba(251, 146, 60, 0.92)" : "rgba(190, 18, 60, 0.85)")
-                        : (isDark ? "rgba(125, 211, 252, 0.92)" : "rgba(29, 78, 216, 0.85)");
+                        ? (isDark ? "rgba(251, 146, 60, 0.86)" : "rgba(190, 18, 60, 0.80)")
+                        : (isDark ? "rgba(125, 211, 252, 0.86)" : "rgba(29, 78, 216, 0.80)");
                     const pct = totalAllObVol > 0 ? Math.round((tVol / totalAllObVol) * 100) : 0;
                     const lbl = tVol > 0
                         ? `${formatCompactUnsigned(tVol)} (${pct}%)`
