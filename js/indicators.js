@@ -40,6 +40,7 @@ function computeBreakout33AndSmc(candles) {
     // 100% 对齐 LuxAlgo Smart Money Concepts (Internal Structure size=5 + ATR 波动率过滤 + High/Low Mitigation)
     const parsedHighs = new Array(n);
     const parsedLows = new Array(n);
+    const atrAtBar = new Array(n);
     let atr200 = 0;
     for (let i = 0; i < n; i++) {
         const c = enriched[i];
@@ -47,10 +48,26 @@ function computeBreakout33AndSmc(candles) {
             ? (c.high - c.low)
             : Math.max(c.high - c.low, Math.abs(c.high - enriched[i - 1].close), Math.abs(c.low - enriched[i - 1].close));
         atr200 = i === 0 ? tr : (i < 200 ? ((atr200 * i + tr) / (i + 1)) : ((atr200 * 199 + tr) / 200));
+        atrAtBar[i] = atr200;
         const highVolBar = (c.high - c.low) >= (2 * atr200);
         parsedHighs[i] = highVolBar ? c.low : c.high;
         parsedLows[i] = highVolBar ? c.high : c.low;
     }
+
+    // 订单块高度限幅：防止暴跌/暴涨巨幅单根K线撑出铺满半屏的巨型框，同时保留关键防守边界（需求保底、供给保顶）
+    const clampObBounds = (side, rawTop, rawBottom, barIdx) => {
+        let top = Math.max(rawTop, rawBottom);
+        let bottom = Math.min(rawTop, rawBottom);
+        const localAtr = atrAtBar[Math.max(0, Math.min(n - 1, barIdx))] || atr200 || 0;
+        if (localAtr > 0) {
+            const maxObHeight = Math.max(localAtr * 1.45, top * 0.0025);
+            if ((top - bottom) > maxObHeight) {
+                if (side === "demand") top = bottom + maxObHeight;
+                else bottom = top - maxObHeight;
+            }
+        }
+        return { top, bottom };
+    };
 
     const swingLen = 5;
     const swingHighs = [];
@@ -115,13 +132,14 @@ function computeBreakout33AndSmc(candles) {
                     bestIdx = k;
                 }
             }
+            const demBounds = clampObBounds("demand", parsedHighs[bestIdx], parsedLows[bestIdx], bestIdx);
             allDemandBlocks.push({
                 side: "demand",
                 startTime: enriched[bestIdx].time,
                 originIdx: bestIdx,
                 createdIdx: idx,
-                top: parsedHighs[bestIdx],
-                bottom: parsedLows[bestIdx],
+                top: demBounds.top,
+                bottom: demBounds.bottom,
                 mitigated: false
             });
 
@@ -138,9 +156,11 @@ function computeBreakout33AndSmc(candles) {
                 }
                 if (originIdx >= 0 && minOriginLow < parsedLows[bestIdx] * 0.992) {
                     let obOrigin = enriched[originIdx];
+                    let obOriginIdx = originIdx;
                     for (let k = originIdx; k >= Math.max(legLookback, originIdx - 2); k--) {
                         if (enriched[k].close < enriched[k].open) {
                             obOrigin = enriched[k];
+                            obOriginIdx = k;
                             break;
                         }
                     }
@@ -153,13 +173,14 @@ function computeBreakout33AndSmc(candles) {
                     }
                     const dupOrigin = allDemandBlocks.some(b => Math.abs(b.bottom - obOrigin.low) / Math.max(1e-9, obOrigin.low) < 0.0015);
                     if (!alreadyMitigated && !dupOrigin) {
+                        const origBounds = clampObBounds("demand", Math.max(obOrigin.open, obOrigin.close), obOrigin.low, obOriginIdx);
                         allDemandBlocks.push({
                             side: "demand",
                             startTime: obOrigin.time,
-                            originIdx: originIdx,
+                            originIdx: obOriginIdx,
                             createdIdx: idx,
-                            top: Math.max(obOrigin.open, obOrigin.close),
-                            bottom: obOrigin.low,
+                            top: origBounds.top,
+                            bottom: origBounds.bottom,
                             mitigated: false
                         });
                     }
@@ -189,13 +210,14 @@ function computeBreakout33AndSmc(candles) {
                     bestIdx = k;
                 }
             }
+            const supBounds = clampObBounds("supply", parsedHighs[bestIdx], parsedLows[bestIdx], bestIdx);
             allSupplyBlocks.push({
                 side: "supply",
                 startTime: enriched[bestIdx].time,
                 originIdx: bestIdx,
                 createdIdx: idx,
-                top: parsedHighs[bestIdx],
-                bottom: parsedLows[bestIdx],
+                top: supBounds.top,
+                bottom: supBounds.bottom,
                 mitigated: false
             });
         }
@@ -317,7 +339,7 @@ function computeBreakout33AndSmc(candles) {
     const demandBlocks = pickNearestActive(allDemandBlocks, 3);
     const recentStructures = structureLines.slice(-14);
 
-    // 1. 为活跃供需订单块统计块内买盘/卖盘成交量与占比（Volumetric Order Blocks）
+    // 1. 为活跃供需订单块统计块内买盘/卖盘成交量与占比（Volumetric Order Blocks，按重叠高度比例分摊避免虚高）
     const activeObs = supplyBlocks.concat(demandBlocks);
     let sumObVol = 0;
     activeObs.forEach(ob => {
@@ -326,12 +348,16 @@ function computeBreakout33AndSmc(candles) {
         let sVol = 0;
         for (let k = startI; k < n; k++) {
             const bar = enriched[k];
-            if (bar.high < ob.bottom || bar.low > ob.top) continue;
+            const overlapTop = Math.min(bar.high, ob.top);
+            const overlapBot = Math.max(bar.low, ob.bottom);
+            if (overlapTop < overlapBot) continue;
             const vol = Number(bar.vol) || 0;
             const rng = bar.high - bar.low;
+            const overlapRatio = rng > 0 ? Math.max(0, Math.min(1, (overlapTop - overlapBot) / rng)) : 1;
+            const effVol = vol * overlapRatio;
             const buyShare = rng > 0 ? Math.max(0, Math.min(1, (bar.close - bar.low) / rng)) : 0.5;
-            bVol += vol * buyShare;
-            sVol += vol * (1 - buyShare);
+            bVol += effVol * buyShare;
+            sVol += effVol * (1 - buyShare);
         }
         ob.buyVol = bVol;
         ob.sellVol = sVol;
