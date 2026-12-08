@@ -22,7 +22,7 @@ jobs:
           python-version: '3.11'
 
       - name: Fetch latest KOSPI 200 data
-        run: python3 scripts/fetch_kospi.py
+        run: python3 scripts/fetch_kospi.py --require-live
 
       - name: Commit and push if updated
         run: |

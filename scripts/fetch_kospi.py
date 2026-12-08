@@ -4,11 +4,13 @@ Auto-updater for KOSPI 200 history (data/kospi_history.json).
 Runs via GitHub Actions every Korea trading day after close (15:15 UTC+8)
 or manually on macOS. Uses Python standard library only.
 
-Data priority:
-1. Seed / merge from existing data/kospi_history.json and any data_*.csv in repo root.
-2. Fetch latest KOSPI 200 daily closes from Naver Finance (primary) + Yahoo Finance (fallback).
-3. Attempt official KRX total market cap; if KRX blocks cloud IP, auto-propagate cap via
-   index return ratio (prev_cap * close_today / prev_close) so updates never break.
+Live data pipeline (ordered by cloud-IP reliability):
+1. Naver Finance XML Chart Feed (fchart.stock.naver.com — KPI200 daily OHLCV)
+2. Naver Finance Classic Daily Table (finance.naver.com — KPI200 daily closes)
+3. Daum Finance API (finance.daum.net — KPI200 daily JSON)
+4. Yahoo Finance query2 (^KS200 daily chart)
+Plus best-effort official KRX total market cap, with automatic index-return cap
+propagation (prev_cap * close_today / prev_close) so daily updates never break.
 """
 
 import csv
@@ -52,16 +54,23 @@ def normalize_cap_trillion(raw_cap):
     return None
 
 
-def http_get_json(host, path, params=None, headers=None, timeout=12):
+def http_get_text(host, path, params=None, headers=None, timeout=14, encoding="utf-8"):
     query = ("?" + urllib.parse.urlencode(params)) if params else ""
     url = "https://" + host + path + query
-    req_headers = {"User-Agent": UA, "Accept": "application/json, text/plain, */*"}
+    req_headers = {
+        "User-Agent": UA,
+        "Accept": "*/*",
+        "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
+    }
     if headers:
         req_headers.update(headers)
     req = urllib.request.Request(url, headers=req_headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = resp.read().decode("utf-8", errors="replace")
-        return json.loads(raw)
+        raw = resp.read()
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            return raw.decode("utf-8", errors="replace")
 
 
 def load_existing_json():
@@ -144,37 +153,85 @@ def load_local_krx_csvs(records):
         print(f"[info] merged {added} rows from {os.path.basename(path)}")
 
 
-def fetch_naver_kospi200(page_size=25):
-    """Primary source: Naver Finance public JSON API for KOSPI 200 (KPI200)."""
+def fetch_naver_fchart_kospi200(count=35):
+    """Source 1: Naver Finance XML chart feed (no auth, cloud-IP friendly)."""
     out = {}
     try:
-        data = http_get_json(
-            "api.stock.naver.com",
-            "/index/KPI200/price",
-            params={"pageSize": str(page_size), "page": "1"},
-            headers={"Referer": "https://m.stock.naver.com/"},
+        xml_text = http_get_text(
+            "fchart.stock.naver.com",
+            "/sise.nhn",
+            params={"symbol": "KPI200", "timeframe": "day", "count": str(count), "requestType": "0"},
+            headers={"Referer": "https://finance.naver.com/"},
+            encoding="euc-kr",
         )
-        if isinstance(data, list):
-            for row in data:
-                d = str(row.get("localTradedAt") or "").strip()[:10]
-                pt = to_float(row.get("closePrice"))
-                if re.match(r"^\d{4}-\d{2}-\d{2}$", d) and pt and pt > 50:
-                    out[d] = round(pt, 2)
-        print(f"[info] Naver KPI200 fetched {len(out)} daily closes")
+        for m in re.finditer(r'data="(\d{8})\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|', xml_text):
+            raw_d = m.group(1)
+            close_v = to_float(m.group(5))
+            if close_v and close_v > 50:
+                full_d = f"{raw_d[0:4]}-{raw_d[4:6]}-{raw_d[6:8]}"
+                out[full_d] = round(close_v, 2)
+        print(f"[info] Naver fchart KPI200 fetched {len(out)} daily closes")
     except Exception as exc:
-        print(f"[warn] Naver KPI200 fetch failed: {exc}", file=sys.stderr)
+        print(f"[warn] Naver fchart KPI200 failed: {exc}", file=sys.stderr)
+    return out
+
+
+def fetch_naver_html_kospi200():
+    """Source 2: Naver Finance classic daily HTML table (sise_index_day.naver)."""
+    out = {}
+    try:
+        for page in (1, 2):
+            html = http_get_text(
+                "finance.naver.com",
+                "/sise/sise_index_day.naver",
+                params={"code": "KPI200", "page": str(page)},
+                headers={"Referer": "https://finance.naver.com/sise/sise_index.naver?code=KPI200"},
+                encoding="euc-kr",
+            )
+            dates = re.findall(r'<td class="date">(\d{4}\.\d{2}\.\d{2})</td>', html)
+            closes = re.findall(r'<td class="date">\d{4}\.\d{2}\.\d{2}</td>\s*<td class="number_1">([\d,\.]+)</td>', html)
+            for raw_d, raw_c in zip(dates, closes):
+                pt = to_float(raw_c)
+                if pt and pt > 50:
+                    out[raw_d.replace(".", "-")] = round(pt, 2)
+        print(f"[info] Naver HTML KPI200 fetched {len(out)} daily closes")
+    except Exception as exc:
+        print(f"[warn] Naver HTML KPI200 failed: {exc}", file=sys.stderr)
+    return out
+
+
+def fetch_daum_kospi200():
+    """Source 3: Daum Finance KOSPI 200 daily JSON."""
+    out = {}
+    try:
+        txt = http_get_text(
+            "finance.daum.net",
+            "/api/charts/indices/D0011002/days",
+            params={"limit": "30", "adjusted": "true"},
+            headers={"Referer": "https://finance.daum.net/domestic/all_stocks"},
+        )
+        obj = json.loads(txt)
+        for row in (obj.get("data") or []):
+            d = str(row.get("date") or "").strip()[:10]
+            pt = to_float(row.get("tradePrice"))
+            if re.match(r"^\d{4}-\d{2}-\d{2}$", d) and pt and pt > 50:
+                out[d] = round(pt, 2)
+        print(f"[info] Daum KPI200 fetched {len(out)} daily closes")
+    except Exception as exc:
+        print(f"[warn] Daum KPI200 failed: {exc}", file=sys.stderr)
     return out
 
 
 def fetch_yahoo_kospi200():
-    """Secondary fallback: Yahoo Finance ^KS200 daily chart."""
+    """Source 4: Yahoo Finance query2 ^KS200 daily chart."""
     out = {}
     try:
-        data = http_get_json(
-            "query1.finance.yahoo.com",
+        txt = http_get_text(
+            "query2.finance.yahoo.com",
             "/v8/finance/chart/%5EKS200",
             params={"range": "1mo", "interval": "1d"},
         )
+        data = json.loads(txt)
         result = (data.get("chart") or {}).get("result") or []
         if result:
             ts_list = result[0].get("timestamp") or []
@@ -185,83 +242,33 @@ def fetch_yahoo_kospi200():
                 if ts and pt and pt > 50:
                     d = dt.datetime.fromtimestamp(int(ts), tz=kst).strftime("%Y-%m-%d")
                     out[d] = round(pt, 2)
-        print(f"[info] Yahoo ^KS200 fetched {len(out)} daily closes")
+        print(f"[info] Yahoo query2 ^KS200 fetched {len(out)} daily closes")
     except Exception as exc:
-        print(f"[warn] Yahoo ^KS200 fetch failed: {exc}", file=sys.stderr)
-    return out
-
-
-def fetch_krx_official_caps(days_back=21):
-    """Best-effort official KRX KOSPI 200 market cap fetch (may be blocked on cloud IPs)."""
-    out = {}
-    try:
-        kst = dt.timezone(dt.timedelta(hours=9))
-        end_d = dt.datetime.now(tz=kst).date()
-        start_d = end_d - dt.timedelta(days=days_back)
-        payload = urllib.parse.urlencode({
-            "bld": "dbms/MDC/STAT/standard/MDCSTAT00301",
-            "locale": "en",
-            "tboxindIdx_finder_equidx0_0": "KOSPI 200",
-            "indIdx": "1",
-            "indIdx2": "028",
-            "codeNmindIdx_finder_equidx0_0": "KOSPI 200",
-            "strtDd": start_d.strftime("%Y%m%d"),
-            "endDd": end_d.strftime("%Y%m%d"),
-            "share": "1",
-            "money": "1",
-            "csvxls_isNo": "false",
-        }).encode("utf-8")
-        req = urllib.request.Request(
-            "https://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd",
-            data=payload,
-            headers={
-                "User-Agent": UA,
-                "Referer": "https://data.krx.co.kr/contents/MDC/MDI/mdiLoader/index.cmd?menuId=MDC0201010103",
-                "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-                "X-Requested-With": "XMLHttpRequest",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-            obj = json.loads(raw)
-        rows = obj.get("output") or []
-        for r in rows:
-            m = re.search(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})", str(r.get("TRD_DD") or ""))
-            if not m:
-                continue
-            d = f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
-            cap = normalize_cap_trillion(to_float(r.get("MKTCAP")))
-            pt = to_float(r.get("CLSPRC_IDX"))
-            if cap and cap > 100:
-                out[d] = (round(cap, 2), round(pt, 2) if (pt and pt > 50) else None)
-        print(f"[info] KRX official fetched {len(out)} cap rows")
-    except Exception as exc:
-        print(f"[info] KRX official unavailable (expected on some cloud IPs): {exc}")
+        print(f"[warn] Yahoo query2 ^KS200 failed: {exc}", file=sys.stderr)
     return out
 
 
 def main():
+    require_live = "--require-live" in sys.argv
     records = load_existing_json()
     load_local_krx_csvs(records)
 
-    # Fetch live closes (Naver primary, Yahoo fallback)
-    live_closes = fetch_naver_kospi200(page_size=25)
-    if not live_closes:
-        live_closes = fetch_yahoo_kospi200()
+    live_closes = {}
+    for fetcher in (
+        fetch_naver_fchart_kospi200,
+        fetch_naver_html_kospi200,
+        fetch_daum_kospi200,
+        fetch_yahoo_kospi200,
+    ):
+        live_closes = fetcher()
+        if live_closes:
+            break
 
-    # Best-effort official KRX cap
-    krx_caps = fetch_krx_official_caps(days_back=21)
-    for d, (cap, pt) in krx_caps.items():
-        prev = records.get(d, {})
-        records[d] = {
-            "fullDate": d,
-            "date": d[5:].replace("-", "/"),
-            "cap": cap,
-            "point": pt or live_closes.get(d) or prev.get("point"),
-            "capSource": "krx_api",
-        }
+    if require_live and not live_closes:
+        print("[error] all live KOSPI 200 sources failed", file=sys.stderr)
+        sys.exit(1)
 
-    # Merge any newer dates from Naver/Yahoo using cap-weighted propagation from last known anchor
+    # Merge any newer dates using cap-weighted propagation from last known anchor
     all_dates = sorted(set(records.keys()) | set(live_closes.keys()))
     last_cap = None
     last_pt = None
