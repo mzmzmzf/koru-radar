@@ -493,8 +493,8 @@
                 <div id="lwChartWrapper" style="width:100%; height:100%; display:flex; flex-direction:column; position:relative;">
                     <div id="lwMainPane" style="width:100%; flex:1; min-height:0; position:relative;">
                         <div class="lw-hud-overlay" id="lwHudOverlay">
-                            <div id="lwOhlcLine" style="font-weight:700; font-size:10.5px;">KORUUSDT.P · 1H · 正在同步 K 线...</div>
-                            <div id="lwSmcLine" style="color:var(--text-muted); font-size:10px;">SMC结构: 扫描中</div>
+                            <div id="lwOhlcLine" style="font-weight:700; font-size:13.5px; line-height:1.4; font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; font-variant-numeric:tabular-nums; letter-spacing:0.01em;">KORUUSDT.P · 1H · 正在同步 K 线...</div>
+                            <div id="lwSmcLine" style="color:var(--text-muted); font-size:11px; margin-top:1px;">SMC结构: 扫描中</div>
                         </div>
                         <div id="flashCrashChartBanner" class="fc-chart-banner" style="display:none;">
                             <span id="flashCrashChartText" onclick="switchMainTab('macro')" title="点击前往盘前宏观查看闪崩脆弱度与接飞刀雷达 4 维明细" style="cursor:pointer;"></span>
@@ -5572,8 +5572,14 @@ export default {
             if (ohlcEl) {
                 const barChg = bar.open > 0 ? (((bar.close - bar.open) / bar.open) * 100).toFixed(2) : "0.00";
                 const barCol = bar.close >= bar.open ? "#0ecb81" : "#f6465d";
-                ohlcEl.style.color = p.isDark ? "#cbd5e1" : "#1E222D";
-                ohlcEl.innerHTML = `开:${bar.open.toFixed(dec)} 高:${bar.high.toFixed(dec)} 低:${bar.low.toFixed(dec)} 收:<span style="color:${barCol}">${bar.close.toFixed(dec)} (${barChg >= 0 ? '+' : ''}${barChg}%)</span>`;
+                const lblStyle = `opacity:0.65; font-weight:600; font-size:11.5px; margin-right:2px;`;
+                const numStyle = `font-weight:800; margin-right:10px;`;
+                ohlcEl.style.color = p.isDark ? "#e2e8f0" : "#111827";
+                ohlcEl.innerHTML =
+                    `<span style="${lblStyle}">开</span><span style="${numStyle}">${bar.open.toFixed(dec)}</span>` +
+                    `<span style="${lblStyle}">高</span><span style="${numStyle}">${bar.high.toFixed(dec)}</span>` +
+                    `<span style="${lblStyle}">低</span><span style="${numStyle}">${bar.low.toFixed(dec)}</span>` +
+                    `<span style="${lblStyle}">收</span><span style="color:${barCol}; font-weight:800;">${bar.close.toFixed(dec)} (${barChg >= 0 ? '+' : ''}${barChg}%)</span>`;
             }
             if (maEl) {
                 maEl.innerHTML = `<span style="color:${p.ema10}; font-weight:700;">EMA10: ${bar.ema10 ? bar.ema10.toFixed(dec) : '--'}</span>` +
