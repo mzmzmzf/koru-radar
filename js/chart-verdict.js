@@ -1,10 +1,13 @@
-// 🧠 盘面五维联动裁判引擎 (v89)
+// 🧠 盘面五维联动裁判引擎 (v95)
 // 核心原则：主图 K 线结构定方向与进出场 (70%) + 副图/盘外数据做「一票否决」与「仓位油门」 (30%)
-// 独立读取底层数据缓存，收起所有副图照样 100% 实时在线；仅在五维全共振时亮起「💎 高确定性机会 · 可放大仓位」
+// 新增：持续负资金费率（连负期数 & 累计贴水）空头拥挤/轧空护栏，自动拦截拥挤底部追空并提醒空单收紧止盈/离场
+// 独立读取底层数据缓存，收起所有副图照样 100% 实时在线；仅在全维度共振时亮起「💎 高确定性机会 · 可放大仓位」
 
 (function () {
     let verdictDetailOpen = false;
     let lastVerdictSnapshot = null;
+    const FUNDING_CACHE = new Map();
+    const FUNDING_CACHE_TTL_MS = 5 * 60 * 1000;
 
     function esc(str) {
         return String(str == null ? "" : str)
@@ -20,7 +23,115 @@
         return map[raw] || raw || "K线";
     }
 
-    function evaluateVerdict(candles, symObj, interval, oiRes) {
+    function resolveCryptoBase(symObj) {
+        if (!symObj) return null;
+        if (String(symObj.market || "").toUpperCase() === "US") return null;
+        const raw = String(symObj.bnSymbol || symObj.ticker || symObj.label || "").toUpperCase();
+        const base = raw.replace(/(USDC|USDT|USD|-SWAP|-USDT|-USD|\.P)$/g, "").replace(/[^A-Z0-9]/g, "");
+        if (!base || ["EWY", "KORU", "QQQ", "NVDA", "SOXX", "SMH", "SPY", "MSTR", "IBIT"].includes(base)) return null;
+        return base;
+    }
+
+    async function fetchFundingJson(host, path, paramsObj) {
+        const u = new URL(path, "https://" + host);
+        if (paramsObj) u.search = new URLSearchParams(paramsObj).toString();
+        const url = u.toString();
+        if (typeof smartFetchJson === "function") {
+            try {
+                const res = await smartFetchJson(url, { timeoutMs: 6500 });
+                if (res && res.data !== undefined && res.data !== null) return res.data;
+            } catch (_) {}
+        }
+        try {
+            const res = await fetch(url);
+            if (res.ok) return await res.json();
+        } catch (_) {}
+        return null;
+    }
+
+    async function fetchFundingStreak(symObj) {
+        const base = resolveCryptoBase(symObj);
+        if (!base) return null;
+
+        const cached = FUNDING_CACHE.get(base);
+        if (cached && (Date.now() - cached.ts) < FUNDING_CACHE_TTL_MS) {
+            return cached.info;
+        }
+
+        let rows = null;
+        let source = "";
+
+        // 1. 主源：Binance 永续历史资金费率（最近 12 期 ≈ 96H）
+        const bnRes = await fetchFundingJson("fapi.binance.com", "/fapi/v1/fundingRate", {
+            symbol: `${base}USDT`,
+            limit: "12"
+        });
+        if (Array.isArray(bnRes) && bnRes.length >= 2) {
+            rows = bnRes
+                .map(r => ({ ts: Number(r.fundingTime), rate: Number(r.fundingRate) }))
+                .filter(r => Number.isFinite(r.ts) && Number.isFinite(r.rate))
+                .sort((a, b) => a.ts - b.ts);
+            source = "币安";
+        }
+
+        // 2. 容灾源：OKX 永续历史资金费率
+        if (!rows || rows.length < 2) {
+            const okxRes = await fetchFundingJson("www.okx.com", "/api/v5/public/funding-rate-history", {
+                instId: `${base}-USDT-SWAP`,
+                limit: "12"
+            });
+            if (okxRes && String(okxRes.code) === "0" && Array.isArray(okxRes.data) && okxRes.data.length >= 2) {
+                rows = okxRes.data
+                    .map(r => ({ ts: Number(r.fundingTime), rate: Number(r.fundingRate) }))
+                    .filter(r => Number.isFinite(r.ts) && Number.isFinite(r.rate))
+                    .sort((a, b) => a.ts - b.ts);
+                source = "OKX";
+            }
+        }
+
+        if (!rows || rows.length < 2) return null;
+
+        const latestRatePct = rows[rows.length - 1].rate * 100;
+        let negStreak = 0;
+        let cumNegPct = 0;
+        for (let i = rows.length - 1; i >= 0; i--) {
+            if (rows[i].rate < 0) {
+                negStreak++;
+                cumNegPct += rows[i].rate * 100;
+            } else {
+                break;
+            }
+        }
+
+        const last3 = rows.slice(-3);
+        const cum24hPct = last3.reduce((s, r) => s + r.rate * 100, 0);
+        const intervalHrs = rows.length >= 2
+            ? Math.max(1, Math.round((rows[rows.length - 1].ts - rows[rows.length - 2].ts) / 3600000))
+            : 8;
+        const streakHours = negStreak * intervalHrs;
+
+        let level = "NORMAL"; // 'NORMAL' | 'WARN' | 'HIGH'
+        if (negStreak >= 6 || (negStreak >= 3 && cum24hPct <= -0.04)) {
+            level = "HIGH";
+        } else if (negStreak >= 3 || cum24hPct <= -0.03 || latestRatePct <= -0.015) {
+            level = "WARN";
+        }
+
+        const info = {
+            base,
+            source,
+            latestRatePct,
+            negStreak,
+            streakHours,
+            cumNegPct,
+            cum24hPct,
+            level
+        };
+        FUNDING_CACHE.set(base, { info, ts: Date.now() });
+        return info;
+    }
+
+    function evaluateVerdict(candles, symObj, interval, oiRes, fundingInfo) {
         if (!Array.isArray(candles) || candles.length < 25) return null;
         const isUs = String(symObj?.market || "").toUpperCase() === "US";
         const tfLabel = fmtTfLabel(interval);
@@ -121,7 +232,32 @@
             ? "美股情绪参考 VIX / 大盘"
             : `主锚定多头 ${longPct !== null ? longPct.toFixed(1) + "%" : "--"}${longCrowded ? " (≥63%拥挤)" : (longCleared ? " (<63%已出清)" : "")}${cbPrem !== null ? ` · CB溢价 ${cbPrem >= 0 ? "+" : ""}${cbPrem.toFixed(2)}%` : ""}`;
 
-        // 5. 静音事件过滤器（仅当期权交割命中「🔴 重点关注」时才介入）
+        // 5. 持续负资金费率护栏（空头拥挤 / 轧空燃料检测）
+        const negFundLevel = (!isUs && fundingInfo) ? fundingInfo.level : "NORMAL";
+        const negFundActive = negFundLevel === "WARN" || negFundLevel === "HIGH";
+        const negFundHigh = negFundLevel === "HIGH";
+        const negFundTag = (!isUs && fundingInfo && negFundActive)
+            ? (fundingInfo.negStreak >= 2
+                ? `资费连负 ${fundingInfo.negStreak} 期 (${fundingInfo.streakHours}H · 累计 ${fundingInfo.cumNegPct.toFixed(3)}%)`
+                : `负资费加深 (${fundingInfo.latestRatePct.toFixed(4)}%)`)
+            : "";
+        let fundDesc = isUs ? "美股品种无永续资金费率" : "资金费率同步中";
+        let fundDot = "#94a3b8";
+        if (!isUs && fundingInfo) {
+            const latestStr = `${fundingInfo.latestRatePct >= 0 ? "+" : ""}${fundingInfo.latestRatePct.toFixed(4)}%`;
+            if (negFundHigh) {
+                fundDot = "#ef4444";
+                fundDesc = `${fundingInfo.source}连负 ${fundingInfo.negStreak} 期 (${fundingInfo.streakHours}H · 累计 ${fundingInfo.cumNegPct.toFixed(3)}%) · 空头极度拥挤，轧空高危`;
+            } else if (negFundActive) {
+                fundDot = "#f59e0b";
+                fundDesc = `${fundingInfo.source}${fundingInfo.negStreak >= 2 ? `连负 ${fundingInfo.negStreak} 期 (${fundingInfo.streakHours}H)` : `最新 ${latestStr}`} · 24H累计 ${fundingInfo.cum24hPct.toFixed(3)}% · 警惕轧空，勿追空`;
+            } else {
+                fundDot = "#10b981";
+                fundDesc = `${fundingInfo.source}最新 ${latestStr} · 24H累计 ${fundingInfo.cum24hPct >= 0 ? "+" : ""}${fundingInfo.cum24hPct.toFixed(3)}%（正常）`;
+            }
+        }
+
+        // 6. 静音事件过滤器（仅当期权交割命中「🔴 重点关注」时才介入）
         let optMagnet = false;
         let optHint = "";
         if (!isUs && typeof window.getOptionsExpiryActionability === "function") {
@@ -132,7 +268,7 @@
             }
         }
 
-        // ==================== 裁判合成（主图定调 + 盘外否决/油门） ====================
+        // ==================== 裁判合成（主图定调 + 盘外否决/油门 + 持续负资费护栏） ====================
         let tier = "WAIT";
         let badge = "🟡 分歧观望 · 轻仓或不动";
         let advice = "主图结构与量仓信号尚未对齐，胜率不足，管住手等明确破位";
@@ -140,17 +276,26 @@
         let bg = "rgba(245, 158, 11, 0.08)";
         let sizing = "仓位建议：观望 / 0–20% 极轻仓";
 
+        // 情形 0：🚨 持续负资费 + 价格止跌/买盘抬头（高危轧空区，优先保护空单落袋）
+        if (!isUs && negFundActive && (negFundHigh || (fundingInfo.negStreak >= 3 && (obvDir >= 0 || p3Pct >= 0.1 || oiDir === 1))) && (structDir >= 0 || obvDir >= 0 || p3Pct >= 0.15)) {
+            tier = "SQUEEZE_WARN";
+            badge = negFundHigh ? "🚨 持续负资费轧空高危 · 空单优先减仓/离场" : "⚠️ 持续负资费警示 · 空单慎重去留";
+            advice = `${negFundTag}，空头贴水拥挤且盘面跌势钝化${obvDir > 0 ? "/买盘抬头" : ""}——严禁追新空，持有空单优先分批落袋或收紧保本止损`;
+            color = negFundHigh ? "#ef4444" : "#f59e0b";
+            bg = negFundHigh ? "rgba(239, 68, 68, 0.12)" : "rgba(245, 158, 11, 0.12)";
+            sizing = "仓位建议：严禁追空 · 持空优先减仓 50%+ 或移动保本";
+        }
         // 情形 1：💎 高确定性多头机会（五维全共振，可考虑放大仓位）
-        if (structDir === 1 && obvDir === 1 && volExpanding && !optMagnet && (isUs || (oiDir === 1 && longCleared && (cbPrem === null || cbPrem >= -0.02)))) {
+        else if (structDir === 1 && obvDir === 1 && volExpanding && !optMagnet && (isUs || (oiDir === 1 && longCleared && (cbPrem === null || cbPrem >= -0.02)))) {
             tier = "HIGH_LONG";
             badge = "💎 高确定性多头 · 可适度放大仓位";
-            advice = "主图多头排列 + 放量双多共振" + (isUs ? "，右侧顺势确立" : " + 币本位真多增仓 + 多头拥挤已出清") + "，满足发令枪，可按 5:3:2 计划适度放大仓位推进";
+            advice = "主图多头排列 + 放量双多共振" + (isUs ? "，右侧顺势确立" : " + 币本位真多增仓 + 多头拥挤已出清") + (negFundActive ? `（叠加${negFundTag}逼空助推）` : "") + "，满足发令枪，可按 5:3:2 计划适度放大仓位推进";
             color = "#10b981";
             bg = "rgba(16, 185, 129, 0.14)";
             sizing = "仓位建议：高确定性 · 可适度放大 / 推进滚仓";
         }
-        // 情形 2：💎 高确定性空头机会（顺势空单可放大/持仓保护）
-        else if (structDir === -1 && obvDir === -1 && volExpanding && !optMagnet && (isUs || (oiDir === 1 && longCrowded))) {
+        // 情形 2：💎 高确定性空头机会（持续负资费期间自动禁开「放大空仓」，防拥挤底部被轧）
+        else if (structDir === -1 && obvDir === -1 && volExpanding && !optMagnet && !negFundActive && (isUs || (oiDir === 1 && longCrowded))) {
             tier = "HIGH_SHORT";
             badge = "💎 高确定性空头 · 可顺势放大空仓";
             advice = "均线空头压制 + 放量双空砸盘" + (isUs ? "，空头趋势加速" : " + 币本位空头主动增仓 + 散户>63%燃料充足") + "，严禁接飞刀，顺势空单可适度放大并移动止盈保护";
@@ -162,19 +307,19 @@
         else if (belowMa50 && p3Pct > 0.15 && (!isUs ? (oiDir === -1 || volShrinking || obvDir <= 0) : (volShrinking || obvDir <= 0))) {
             tier = "VETO_LONG";
             badge = "⛔ 否决追多 · 空头回补虚火";
-            advice = `价格仍在 MA50 下方反抽（+${p3Pct.toFixed(2)}%），但${oiDir === -1 ? "币本位 OI 同步下降" : "量能未连续放大"}，属空头平仓虚火——不追多、不乱平保护空单`;
+            advice = `价格仍在 MA50 下方反抽（+${p3Pct.toFixed(2)}%），但${oiDir === -1 ? "币本位 OI 同步下降" : "量能未连续放大"}，属空头平仓虚火——不追多${negFundActive ? `；另注意${negFundTag}，空单收紧移动止盈防深轧` : "、不乱平保护空单"}`;
             color = "#f97316";
             bg = "rgba(249, 115, 22, 0.11)";
-            sizing = "仓位建议：严禁追多 · 保留空单移动止盈";
+            sizing = negFundActive ? "仓位建议：不追多 · 持续负资费下空单收紧止盈" : "仓位建议：严禁追多 · 保留空单移动止盈";
         }
         // 情形 4：⛔ 否决抄底（空头结构 + 空头增仓或散户仍 >63% 拥挤）
         else if (structDir === -1 && (!isUs ? (oiDir === 1 || longCrowded) : obvDir === -1)) {
             tier = "VETO_DIP";
-            badge = "⛔ 否决抄底 · 空头加压未出清";
-            advice = `${structDesc}${oiDir === 1 ? " + 空头主动加仓" : ""}${longCrowded ? ` + 全网多头 ${longPct.toFixed(1)}% 未投降` : ""}——严禁左侧接飞刀，耐心等右侧结构拐头`;
+            badge = negFundActive ? "⛔ 勿抄底 · ⚠️ 持续负资费勿追空" : "⛔ 否决抄底 · 空头加压未出清";
+            advice = `${structDesc}${oiDir === 1 ? " + 空头主动加仓" : ""}${longCrowded ? ` + 全网多头 ${longPct.toFixed(1)}% 未投降` : ""}${negFundActive ? `；但${negFundTag}，老空单收紧止盈/分批落袋，严禁再追新空` : "——严禁左侧接飞刀，耐心等右侧结构拐头"}`;
             color = "#ef4444";
             bg = "rgba(239, 68, 68, 0.10)";
-            sizing = "仓位建议：禁止左侧抄底 · 空单继续保护";
+            sizing = negFundActive ? "仓位建议：禁抄底亦禁追空 · 持空收紧止盈防轧空" : "仓位建议：禁止左侧抄底 · 空单继续保护";
         }
         // 情形 5：✅ 常规共振放行（多头）
         else if (structDir === 1 && obvDir === 1 && (isUs || (!longCrowded && oiDir >= 0))) {
@@ -188,13 +333,15 @@
         // 情形 6：✅ 常规共振放行（空头 / 去杠杆）
         else if (structDir === -1 && obvDir === -1) {
             tier = "PASS_SHORT";
-            badge = "✅ 空头顺势放行 · 常规保护持有";
-            advice = oiDir === -1
-                ? "空头结构延续但 OI 正在减仓去杠杆（多头出清中），持有保护空单，不急于在低位追空"
-                : "主图空头与量能双空一致，按计划持有空单并逐步下移止盈保护";
-            color = "#fb7185";
-            bg = "rgba(244, 63, 94, 0.08)";
-            sizing = "仓位建议：常规顺势持有 · 逐步锁盈";
+            badge = negFundActive ? "⚠️ 空头延续 · 持续负资费收紧止盈" : "✅ 空头顺势放行 · 常规保护持有";
+            advice = negFundActive
+                ? `主图仍偏空，但${negFundTag}，空头贴水磨损且防反抽轧空——严禁追空，老空单分批止盈并收紧保护`
+                : (oiDir === -1
+                    ? "空头结构延续但 OI 正在减仓去杠杆（多头出清中），持有保护空单，不急于在低位追空"
+                    : "主图空头与量能双空一致，按计划持有空单并逐步下移止盈保护");
+            color = negFundActive ? "#f59e0b" : "#fb7185";
+            bg = negFundActive ? "rgba(245, 158, 11, 0.10)" : "rgba(244, 63, 94, 0.08)";
+            sizing = negFundActive ? "仓位建议：严禁追空 · 持空分批锁盈/慎重去留" : "仓位建议：常规顺势持有 · 逐步锁盈";
         }
         // 情形 7：期权强磁力覆盖提醒
         else if (optMagnet) {
@@ -208,17 +355,25 @@
 
         const dotColor = (dir) => dir > 0 ? "#10b981" : (dir < 0 ? "#ef4444" : "#94a3b8");
         const sentDot = isUs ? "#94a3b8" : (longCleared ? "#10b981" : (longCrowded ? "#ef4444" : "#f59e0b"));
+        const gates = [
+            { name: "结构", color: dotColor(structDir), desc: structDesc },
+            { name: "量能", color: dotColor(obvDir), desc: obvDesc },
+            { name: "OI", color: isUs ? "#94a3b8" : (oiDir === 1 ? "#38bdf8" : (oiDir === -1 ? "#f59e0b" : "#94a3b8")), desc: oiDesc },
+            { name: "情绪", color: sentDot, desc: sentDesc }
+        ];
+        if (!isUs) {
+            gates.push({
+                name: negFundActive ? `资费连负${fundingInfo.negStreak}期` : "资费",
+                color: fundDot,
+                desc: fundDesc
+            });
+        }
 
         return {
             tfLabel,
             symLabel: symObj?.ticker || symObj?.label || "",
             tier, badge, advice, color, bg, sizing, optHint,
-            gates: [
-                { name: "结构", color: dotColor(structDir), desc: structDesc },
-                { name: "量能", color: dotColor(obvDir), desc: obvDesc },
-                { name: "OI", color: isUs ? "#94a3b8" : (oiDir === 1 ? "#38bdf8" : (oiDir === -1 ? "#f59e0b" : "#94a3b8")), desc: oiDesc },
-                { name: "情绪", color: sentDot, desc: sentDesc }
-            ]
+            gates
         };
     }
 
@@ -277,13 +432,19 @@
             return;
         }
         let oiRes = null;
+        let fundingInfo = null;
         const isUs = String(symObj?.market || "").toUpperCase() === "US";
-        if (!isUs && typeof fetchAlignedOiSubchartData === "function") {
-            try {
-                oiRes = await fetchAlignedOiSubchartData(candles, symObj, interval);
-            } catch (_) {}
+        if (!isUs) {
+            const [oiOut, fundOut] = await Promise.all([
+                typeof fetchAlignedOiSubchartData === "function"
+                    ? fetchAlignedOiSubchartData(candles, symObj, interval).catch(() => null)
+                    : Promise.resolve(null),
+                fetchFundingStreak(symObj).catch(() => null)
+            ]);
+            oiRes = oiOut;
+            fundingInfo = fundOut;
         }
-        const v = evaluateVerdict(candles, symObj, interval, oiRes);
+        const v = evaluateVerdict(candles, symObj, interval, oiRes, fundingInfo);
         if (v) {
             lastVerdictSnapshot = v;
             renderBar(v);

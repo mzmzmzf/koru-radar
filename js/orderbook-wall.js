@@ -43,7 +43,7 @@
         if (typeof smartFetchJson === "function") {
             try {
                 const res = await smartFetchJson(targetUrl, { timeoutMs: 6500 });
-                if (res && res.ok && res.data) return res.data;
+                if (res && res.data !== undefined && res.data !== null) return res.data;
             } catch (_) {}
         }
         try {

@@ -26,7 +26,7 @@
         if (typeof smartFetchJson === "function") {
             try {
                 const res = await smartFetchJson(url, { timeoutMs });
-                if (res && res.ok && res.data) return res.data;
+                if (res && res.data !== undefined && res.data !== null) return res.data;
             } catch (_) {}
         }
         return null;

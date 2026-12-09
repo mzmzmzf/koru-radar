@@ -1,5 +1,6 @@
-// 📊 K 线时间轴 1:1 对齐的币本位持仓量 (OI) + 四色 ΔOI 副图数据引擎 (v88)
-// 免费公开接口 · 严格与主图 candles 1:1 等长对齐（早期缺历史 OI 的 K 线使用空白占位点，杜绝逻辑索引左偏）
+// 📊 K 线时间轴 1:1 对齐的币本位持仓量 (OI) + 四色 ΔOI 副图数据引擎 (v95)
+// 免费公开接口 · 修复 smartFetchJson 中继返回值判定 + Binance→OKX→Bybit 单源自动容灾（严禁混源跳变）
+// 严格与主图 candles 1:1 等长对齐（早期缺历史 OI 的 K 线使用空白占位点，杜绝逻辑索引左偏）
 
 (function () {
     const OI_CACHE = new Map();
@@ -14,7 +15,7 @@
         if (!base || ["EWY", "KORU", "QQQ", "NVDA", "SOXX", "SMH", "SPY", "MSTR", "IBIT"].includes(base)) {
             return null;
         }
-        return { base, bnSymbol: `${base}USDT` };
+        return { base, bnSymbol: `${base}USDT`, okxInstId: `${base}-USDT-SWAP` };
     }
 
     function mapIntervalToOiPeriod(interval) {
@@ -28,6 +29,16 @@
         return "1d";
     }
 
+    function mapPeriodToOkx(period) {
+        const m = { "5m": "5m", "15m": "15m", "30m": "30m", "1h": "1H", "4h": "4H", "1d": "1D" };
+        return m[period] || "1H";
+    }
+
+    function mapPeriodToBybit(period) {
+        const m = { "5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h", "4h": "4h", "1d": "1d" };
+        return m[period] || "1h";
+    }
+
     async function fetchOiJson(host, path, paramsObj) {
         const u = new URL(path, "https://" + host);
         if (paramsObj) u.search = new URLSearchParams(paramsObj).toString();
@@ -35,13 +46,81 @@
         if (typeof smartFetchJson === "function") {
             try {
                 const res = await smartFetchJson(url, { timeoutMs: 7500 });
-                if (res && res.ok && res.data) return res.data;
+                if (res && res.data !== undefined && res.data !== null) return res.data;
             } catch (_) {}
         }
         try {
             const res = await fetch(url);
             if (res.ok) return await res.json();
         } catch (_) {}
+        return null;
+    }
+
+    async function fetchSingleSourceOiPoints(resolved, period) {
+        // 1. 主源：Binance 永续币本位历史持仓量
+        const bnRes = await fetchOiJson("fapi.binance.com", "/futures/data/openInterestHist", {
+            symbol: resolved.bnSymbol,
+            period,
+            limit: "500"
+        });
+        if (Array.isArray(bnRes) && bnRes.length >= 2) {
+            const pts = bnRes
+                .map(r => ({
+                    sec: Math.floor(Number(r.timestamp) / 1000),
+                    oiCoins: Number(r.sumOpenInterest),
+                    oiUsd: Number(r.sumOpenInterestValue)
+                }))
+                .filter(p => Number.isFinite(p.sec) && Number.isFinite(p.oiCoins) && p.oiCoins > 0)
+                .sort((a, b) => a.sec - b.sec);
+            if (pts.length >= 2) {
+                return { points: pts, exchangeTag: "币安币本位" };
+            }
+        }
+
+        // 2. 容灾源 1：OKX 永续币本位历史持仓量（独立单源，绝不与币安混拼）
+        const okxRes = await fetchOiJson("www.okx.com", "/api/v5/rubik/stat/contracts/open-interest-history", {
+            instId: resolved.okxInstId,
+            period: mapPeriodToOkx(period),
+            limit: "100"
+        });
+        if (okxRes && String(okxRes.code) === "0" && Array.isArray(okxRes.data) && okxRes.data.length >= 2) {
+            const pts = okxRes.data
+                .map(r => ({
+                    sec: Math.floor(Number(r[0]) / 1000),
+                    oiCoins: Number(r[2]),
+                    oiUsd: Number(r[3])
+                }))
+                .filter(p => Number.isFinite(p.sec) && Number.isFinite(p.oiCoins) && p.oiCoins > 0)
+                .sort((a, b) => a.sec - b.sec);
+            if (pts.length >= 2) {
+                return { points: pts, exchangeTag: "OKX币本位" };
+            }
+        }
+
+        // 3. 容灾源 2：Bybit 线性永续币本位历史持仓量（独立单源）
+        const bybitRes = await fetchOiJson("api.bybit.com", "/v5/market/open-interest", {
+            category: "linear",
+            symbol: resolved.bnSymbol,
+            intervalTime: mapPeriodToBybit(period),
+            limit: "200"
+        });
+        const bybitList = bybitRes && Number(bybitRes.retCode) === 0 && Array.isArray(bybitRes.result?.list)
+            ? bybitRes.result.list
+            : null;
+        if (bybitList && bybitList.length >= 2) {
+            const pts = bybitList
+                .map(r => ({
+                    sec: Math.floor(Number(r.timestamp) / 1000),
+                    oiCoins: Number(r.openInterest),
+                    oiUsd: null
+                }))
+                .filter(p => Number.isFinite(p.sec) && Number.isFinite(p.oiCoins) && p.oiCoins > 0)
+                .sort((a, b) => a.sec - b.sec);
+            if (pts.length >= 2) {
+                return { points: pts, exchangeTag: "Bybit币本位" };
+            }
+        }
+
         return null;
     }
 
@@ -70,38 +149,23 @@
         const period = mapIntervalToOiPeriod(interval);
         const cacheKey = `${resolved.bnSymbol}_${period}`;
         const cached = OI_CACHE.get(cacheKey);
-        let rawBn = null;
+        let fetched = null;
 
         if (cached && (Date.now() - cached.ts) < OI_CACHE_TTL_MS) {
-            rawBn = cached.rawBn;
+            fetched = cached.fetched;
         } else {
-            const bnRes = await fetchOiJson("fapi.binance.com", "/futures/data/openInterestHist", {
-                symbol: resolved.bnSymbol,
-                period,
-                limit: "500"
-            });
-            rawBn = Array.isArray(bnRes) ? bnRes : null;
-            if (rawBn && rawBn.length > 0) {
-                OI_CACHE.set(cacheKey, { rawBn, ts: Date.now() });
+            fetched = await fetchSingleSourceOiPoints(resolved, period);
+            if (fetched && fetched.points.length >= 2) {
+                OI_CACHE.set(cacheKey, { fetched, ts: Date.now() });
             }
         }
 
-        if (!rawBn || rawBn.length < 2) {
+        if (!fetched || fetched.points.length < 2) {
             return { ok: false, reason: "FETCH_FAILED", message: `暂未获取到 ${resolved.base} 币本位持仓量 OI 数据` };
         }
 
-        const bnPoints = rawBn
-            .map(r => ({
-                sec: Math.floor(Number(r.timestamp) / 1000),
-                oiCoins: Number(r.sumOpenInterest),
-                oiUsd: Number(r.sumOpenInterestValue)
-            }))
-            .filter(p => Number.isFinite(p.sec) && Number.isFinite(p.oiCoins) && p.oiCoins > 0)
-            .sort((a, b) => a.sec - b.sec);
-
-        if (bnPoints.length < 2) {
-            return { ok: false, reason: "EMPTY", message: `${resolved.base} 持仓量历史数据不足` };
-        }
+        const bnPoints = fetched.points;
+        const exchangeTag = fetched.exchangeTag || "币本位";
 
         const periodSec = period === "5m" ? 300 : (period === "15m" ? 900 : (period === "30m" ? 1800 : (period === "1h" ? 3600 : (period === "4h" ? 14400 : 86400))));
         const maxGap = Math.max(periodSec * 1.6, 1800);
@@ -182,7 +246,7 @@
             ok: validCount >= 2,
             base: resolved.base,
             period,
-            sourceLabel: `币本位 (${period})`,
+            sourceLabel: `${exchangeTag} (${period})`,
             rows
         };
     };
