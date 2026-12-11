@@ -168,7 +168,7 @@
                     const mapped = payload.rows.map(r => ({
                         date: normalizeDateStr(r.date || r.dateStr),
                         total: Number(r.total),
-                        byIssuer: r.values || r.byIssuer || {}
+                        byIssuer: r.flows || r.values || r.byIssuer || {}
                     })).filter(r => r.date && Number.isFinite(r.total));
                     if (mapped.length) {
                         if (asset === "btc") {
