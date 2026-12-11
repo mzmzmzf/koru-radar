@@ -1,8 +1,8 @@
-// 🌊 主图 K 线「现货 CVD + 合约 OI」四象限叠加层 (v103)
-// 独立隐藏坐标轴叠画在主图 K 线上（绝不挤压/变形 K 线）：
-// - 绿/红实线：币安现货 CVD (TakerBuy - TakerSell 累加，随近20根斜率自动变绿/红)
+// 🌊 主图 K 线「现货 CVD + 合约 OI」四象限叠加层 (v104)
+// 绑定到主图 right 价格坐标轴（autoscaleInfoProvider: null 不挤压 K 线），上下左右拖拽缩放时 100% 与 K 线同步联动：
+// - 绿/红实线：币安现货 CVD (TakerBuy - TakerSell 累加，随近16根斜率自动变绿/红)
 // - 琥珀黄虚线：币本位合约持仓量 OI (复用 fetchAlignedOiSubchartData 1:1 时间戳对齐)
-// - 角落紧凑图例 + 四象限剧本自动识别（真去杠杆 / 主力派发 / 威科夫吸筹 / 下跌中继）
+// - 主图左下角紧凑图例 + 四象限剧本自动识别（真去杠杆 / 主力派发 / 威科夫吸筹 / 下跌中继）
 
 (function () {
     const STORAGE_KEY = "quant_main_cvd_oi_overlay_v1";
@@ -32,6 +32,29 @@
     function mapBnInterval(interval) {
         const m = { "1": "1m", "3": "3m", "5": "5m", "15": "15m", "30": "30m", "60": "1h", "120": "2h", "240": "4h", "D": "1d", "W": "1w" };
         return m[String(interval || "").trim()] || "1h";
+    }
+
+    function projectSeriesToPriceEnvelope(rawRows, targetMin, targetMax) {
+        if (!Array.isArray(rawRows) || rawRows.length < 2) return [];
+        let vMin = Infinity, vMax = -Infinity;
+        for (let i = 0; i < rawRows.length; i++) {
+            const v = Number(rawRows[i].value);
+            if (!Number.isFinite(v)) continue;
+            if (v < vMin) vMin = v;
+            if (v > vMax) vMax = v;
+        }
+        if (!Number.isFinite(vMin) || !Number.isFinite(vMax)) return [];
+        const vSpan = vMax - vMin;
+        const tSpan = Math.max(1e-9, targetMax - targetMin);
+        const tMid = (targetMin + targetMax) / 2;
+        return rawRows.map(r => {
+            const v = Number(r.value);
+            const norm = vSpan > 1e-12 ? ((v - vMin) / vSpan) : 0.5;
+            return {
+                time: Number(r.time),
+                value: vSpan > 1e-12 ? (targetMin + norm * tSpan) : tMid
+            };
+        });
     }
 
     async function fetchSpotCvdAligned(candles, symObj, interval) {
@@ -70,7 +93,6 @@
                 }
             });
         } else {
-            // 兜底：若该币种无币安现货交易对，用 K 线实体量能估算 CVD 走势
             source = "量价估算";
             candles.forEach(c => {
                 const rng = Math.max(1e-9, (Number(c.high) || 0) - (Number(c.low) || 0));
@@ -93,16 +115,19 @@
     }
 
     function ensureLegendBox() {
+        const host = document.getElementById("lwMainPane") || document.getElementById("lwChartWrapper");
+        if (!host) return null;
         let box = document.getElementById("lwMainCvdOiLegend");
-        if (box) return box;
-        const wrap = document.getElementById("lwChartWrapper");
-        if (!wrap) return null;
+        if (box) {
+            if (box.parentElement !== host) host.appendChild(box);
+            return box;
+        }
         box = document.createElement("div");
         box.id = "lwMainCvdOiLegend";
         box.style.cssText = [
             "position:absolute",
-            "left:10px",
-            "bottom:34px",
+            "left:46px",
+            "bottom:10px",
             "z-index:12",
             "pointer-events:none",
             "display:none",
@@ -114,9 +139,9 @@
             "font-size:10.5px",
             "line-height:1.35",
             "color:#cbd5e1",
-            "max-width:calc(100% - 90px)"
+            "max-width:calc(100% - 130px)"
         ].join(";");
-        wrap.appendChild(box);
+        host.appendChild(box);
         return box;
     }
 
@@ -186,31 +211,27 @@
         if (!chart || typeof chart.addLineSeries !== "function") return;
         boundChart = chart;
         try {
+            // 绑定到主图 right 价格轴，但通过 autoscaleInfoProvider: null 不参与 K 线缩放
+            // 这样上下拖拽、缩放纵轴时，两条曲线会 100% 跟随 K 线同步移动！
             cvdSeries = chart.addLineSeries({
-                priceScaleId: "mainSpotCvdOverlay",
+                priceScaleId: "right",
                 color: "#10b981",
                 lineWidth: 2,
                 priceLineVisible: false,
                 lastValueVisible: false,
-                crosshairMarkerVisible: false
-            });
-            cvdSeries.priceScale().applyOptions({
-                visible: false,
-                scaleMargins: { top: 0.14, bottom: 0.24 }
+                crosshairMarkerVisible: false,
+                autoscaleInfoProvider: () => null
             });
 
             oiSeries = chart.addLineSeries({
-                priceScaleId: "mainOiOverlay",
+                priceScaleId: "right",
                 color: "#f59e0b",
                 lineWidth: 2,
-                lineStyle: 2, // Dashed/dotted line matching 4-quadrant diagram
+                lineStyle: 2,
                 priceLineVisible: false,
                 lastValueVisible: false,
-                crosshairMarkerVisible: false
-            });
-            oiSeries.priceScale().applyOptions({
-                visible: false,
-                scaleMargins: { top: 0.14, bottom: 0.24 }
+                crosshairMarkerVisible: false,
+                autoscaleInfoProvider: () => null
             });
         } catch (_) {
             cvdSeries = null;
@@ -227,7 +248,7 @@
             return;
         }
         const base = resolveBase(symObj);
-        if (!base) {
+        if (!base || !Array.isArray(candles) || candles.length < 10) {
             clearOverlay();
             return;
         }
@@ -241,19 +262,35 @@
         ]);
         if (mySeq !== reqSeq || !enabled) return;
 
-        const cvdRows = spotPack && Array.isArray(spotPack.rows) ? spotPack.rows : [];
-        const oiRows = (oiRes && oiRes.ok && Array.isArray(oiRes.rows))
+        const rawCvdRows = spotPack && Array.isArray(spotPack.rows) ? spotPack.rows : [];
+        const rawOiRows = (oiRes && oiRes.ok && Array.isArray(oiRes.rows))
             ? oiRes.rows.filter(r => r.oiCoins !== null && Number.isFinite(Number(r.oiCoins)))
                 .map(r => ({ time: Number(r.time), value: Number(r.oiCoins) }))
             : [];
 
-        const quad = classifyQuadrant(candles, cvdRows, oiRows);
+        // 将原始 CVD / OI 映射到近期 K 线价格包络区间内（保留 100% 形态与背离斜率，同时跟主图纵轴死锁联动）
+        const refBars = candles.slice(-120);
+        let pMin = Infinity, pMax = -Infinity;
+        for (let i = 0; i < refBars.length; i++) {
+            const lo = Number(refBars[i].low);
+            const hi = Number(refBars[i].high);
+            if (Number.isFinite(lo) && lo < pMin) pMin = lo;
+            if (Number.isFinite(hi) && hi > pMax) pMax = hi;
+        }
+        const pSpan = Math.max(1e-6, pMax - pMin);
+        const envMin = pMin + pSpan * 0.08;
+        const envMax = pMax - pSpan * 0.08;
+
+        const projCvd = projectSeriesToPriceEnvelope(rawCvdRows, envMin, envMax);
+        const projOi = projectSeriesToPriceEnvelope(rawOiRows, envMin, envMax);
+
+        const quad = classifyQuadrant(candles, rawCvdRows, rawOiRows);
         const cvdColor = quad && quad.cvdDown ? "#ef4444" : "#10b981";
 
         try {
             cvdSeries.applyOptions({ color: cvdColor });
-            cvdSeries.setData(cvdRows);
-            oiSeries.setData(oiRows);
+            cvdSeries.setData(projCvd);
+            oiSeries.setData(projOi);
         } catch (_) {}
 
         const box = ensureLegendBox();
@@ -264,7 +301,7 @@
             box.innerHTML = `
                 <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap;">
                     <span style="color:${cvdColor}; font-weight:700;">━━ 现货CVD(${spotPack?.source || "Spot"}) ${cvdDirTxt}</span>
-                    <span style="color:#f59e0b; font-weight:700;">┄┄ 合约OI ${oiRows.length ? oiDirTxt : "(同步中)"}</span>
+                    <span style="color:#f59e0b; font-weight:700;">┄┄ 合约OI ${rawOiRows.length ? oiDirTxt : "(同步中)"}</span>
                     ${quad ? `<span style="color:${quad.color}; font-weight:800;">${quad.tag}</span>` : ""}
                 </div>
             `;
