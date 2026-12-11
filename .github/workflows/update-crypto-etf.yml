@@ -1,0 +1,38 @@
+name: Auto Update Crypto ETF & Stablecoin History
+
+on:
+  schedule:
+    # Mon-Sat 23:00 UTC (07:00 BJT) and 04:30 UTC (12:30 BJT) to catch staggered US ETF issuer filings
+    - cron: '0 23 * * 1-5'
+    - cron: '30 4 * * 2-6'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-crypto-etf:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Fetch latest BTC/ETH Spot ETF & Stablecoin data
+        run: python3 scripts/fetch_crypto_etf.py
+
+      - name: Commit and push if updated
+        run: |
+          if git diff --quiet data/crypto_etf_history.json; then
+            echo "No changes in data/crypto_etf_history.json"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/crypto_etf_history.json
+          git commit -m "chore(data): auto-update Crypto ETF & Stablecoin history ($(date -u +'%Y-%m-%d'))"
+          git push

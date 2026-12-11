@@ -1,0 +1,812 @@
+// ⚡ 加密战区数据面引擎 (v100)
+// 1:1 复刻 KORU/KOSPI 200 数据面交互体验，服务「BTC 主角 + ETH 附带对照」：
+// 三层自动同步：静态 data/crypto_etf_history.json 秒开 + Cloudflare Worker/Jina 实时热拼接 + 本地 CSV 导入兜底
+// 附带 DeFiLlama 稳定币链上子弹监测 + BTC/ETH 合约强弱对照
+
+(function () {
+    const CSV_OVERRIDE_KEY = "quant_crypto_etf_csv_v1";
+    const SUBTAB_STORAGE_KEY = "quant_crypto_subtab_v1";
+
+    const state = {
+        activeSubtab: "data",
+        asset: "btc",          // 'btc' | 'eth'
+        range: "3M",           // '1M' | '3M' | '6M' | 'ALL'
+        chartMode: "combo",    // 'combo' (柱+累计线) | 'bar' (纯日净流柱) | 'line' (纯累计折线)
+        zoomed: false,
+        loadedStatic: false,
+        syncing: false,
+        btcRows: [],
+        ethRows: [],
+        btcIssuers: ["IBIT", "FBTC", "BITB", "ARKB", "BTCO", "EZBC", "BRRR", "HODL", "BTCW", "GBTC", "BTC"],
+        ethIssuers: ["ETHA", "FETH", "ETHW", "CETH", "ETHV", "QETH", "EZET", "ETHE", "ETH"],
+        stableRows: [],
+        btcSource: "同步中...",
+        ethSource: "同步中...",
+        hoverIdx: -1,
+        derivSnap: null
+    };
+
+    function esc(str) {
+        return String(str == null ? "" : str)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function fmtUsdM(v, withSign = true) {
+        if (!Number.isFinite(v)) return "--";
+        const sign = withSign && v > 0 ? "+" : "";
+        const abs = Math.abs(v);
+        if (abs >= 1000) return `${sign}${(v / 1000).toFixed(2)}B`;
+        return `${sign}${v.toFixed(1)}M`;
+    }
+
+    function normalizeDateStr(raw) {
+        const s = String(raw || "").trim().replace(/^["']|["']$/g, "");
+        if (!s) return null;
+        let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+        if (m) {
+            return `${m[1]}-${String(m[2]).padStart(2, "0")}-${String(m[3]).padStart(2, "0")}`;
+        }
+        const months = { jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06", jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12" };
+        m = s.match(/^(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})$/);
+        if (m && months[m[2].slice(0, 3).toLowerCase()]) {
+            return `${m[3]}-${months[m[2].slice(0, 3).toLowerCase()]}-${String(m[1]).padStart(2, "0")}`;
+        }
+        m = s.match(/^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/);
+        if (m && months[m[1].slice(0, 3).toLowerCase()]) {
+            return `${m[3]}-${months[m[1].slice(0, 3).toLowerCase()]}-${String(m[2]).padStart(2, "0")}`;
+        }
+        return null;
+    }
+
+    function parseFlowVal(raw) {
+        let s = String(raw == null ? "" : raw).trim();
+        if (!s || s === "-" || s === "--" || s === "—" || s === "N/A") return null;
+        let neg = false;
+        if (s.startsWith("(") && s.endsWith(")")) {
+            neg = true;
+            s = s.slice(1, -1).trim();
+        }
+        s = s.replace(/[,$+]/g, "").trim();
+        let mult = 1;
+        if (s.endsWith("亿")) { mult = 100; s = s.slice(0, -1).trim(); }
+        else if (s.endsWith("万")) { mult = 0.01; s = s.slice(0, -1).trim(); }
+        else if (/[Bb]$/.test(s)) { mult = 1000; s = s.slice(0, -1).trim(); }
+        else if (/[Mm]$/.test(s)) { mult = 1; s = s.slice(0, -1).trim(); }
+        const n = Number(s);
+        if (!Number.isFinite(n)) return null;
+        return neg ? -Math.abs(n * mult) : (n * mult);
+    }
+
+    function mergeRowsByDate(baseRows, incomingRows) {
+        const map = new Map();
+        (baseRows || []).forEach(r => {
+            if (!r || !r.date) return;
+            map.set(r.date, {
+                date: r.date,
+                total: Number(r.total) || 0,
+                byIssuer: Object.assign({}, r.byIssuer || {})
+            });
+        });
+        (incomingRows || []).forEach(r => {
+            const d = normalizeDateStr(r.date || r.dateStr);
+            if (!d) return;
+            const tot = Number(r.total);
+            if (!Number.isFinite(tot)) return;
+            const prev = map.get(d);
+            const mergedIssuers = Object.assign({}, prev ? prev.byIssuer : {}, r.byIssuer || r.issuers || {});
+            map.set(d, {
+                date: d,
+                total: Math.round(tot * 100) / 100,
+                byIssuer: mergedIssuers
+            });
+        });
+        const sorted = Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
+        let cum = 0;
+        sorted.forEach(r => {
+            cum += r.total;
+            r.cum = Math.round(cum * 100) / 100;
+        });
+        return sorted;
+    }
+
+    function loadCsvOverrides() {
+        try {
+            const raw = localStorage.getItem(CSV_OVERRIDE_KEY);
+            if (!raw) return { btc: [], eth: [] };
+            const parsed = JSON.parse(raw);
+            return {
+                btc: Array.isArray(parsed.btc) ? parsed.btc : [],
+                eth: Array.isArray(parsed.eth) ? parsed.eth : []
+            };
+        } catch (_) {
+            return { btc: [], eth: [] };
+        }
+    }
+
+    function saveCsvOverrides(asset, rows) {
+        try {
+            const cur = loadCsvOverrides();
+            cur[asset] = rows;
+            localStorage.setItem(CSV_OVERRIDE_KEY, JSON.stringify(cur));
+        } catch (_) {}
+    }
+
+    async function fetchStaticHistory() {
+        try {
+            const res = await fetch(`./data/crypto_etf_history.json?t=${Math.floor(Date.now() / 60000)}`);
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data && data.btc && Array.isArray(data.btc.rows)) {
+                state.btcRows = mergeRowsByDate(state.btcRows, data.btc.rows);
+                if (Array.isArray(data.btc.issuers) && data.btc.issuers.length) state.btcIssuers = data.btc.issuers;
+                if (data.btc.rows.length) state.btcSource = data.btc.source || "GitHub 自动库";
+            }
+            if (data && data.eth && Array.isArray(data.eth.rows)) {
+                state.ethRows = mergeRowsByDate(state.ethRows, data.eth.rows);
+                if (Array.isArray(data.eth.issuers) && data.eth.issuers.length) state.ethIssuers = data.eth.issuers;
+                if (data.eth.rows.length) state.ethSource = data.eth.source || "GitHub 自动库";
+            }
+            if (data && data.stablecoins && Array.isArray(data.stablecoins.rows) && data.stablecoins.rows.length) {
+                state.stableRows = data.stablecoins.rows;
+            }
+        } catch (_) {}
+        const ov = loadCsvOverrides();
+        if (ov.btc.length) state.btcRows = mergeRowsByDate(state.btcRows, ov.btc);
+        if (ov.eth.length) state.ethRows = mergeRowsByDate(state.ethRows, ov.eth);
+        state.loadedStatic = true;
+    }
+
+    async function fetchLiveEtfHotMerge(asset, force = false) {
+        // 复用 macro-intel.js 现成的 Cloudflare Worker / Jina Reader / Farside 链路
+        if (typeof window.fetchEtfFlowData === "function") {
+            try {
+                const payload = await window.fetchEtfFlowData(asset, force);
+                if (payload && payload.ok && Array.isArray(payload.rows) && payload.rows.length) {
+                    const mapped = payload.rows.map(r => ({
+                        date: normalizeDateStr(r.date || r.dateStr),
+                        total: Number(r.total),
+                        byIssuer: r.values || r.byIssuer || {}
+                    })).filter(r => r.date && Number.isFinite(r.total));
+                    if (mapped.length) {
+                        if (asset === "btc") {
+                            state.btcRows = mergeRowsByDate(state.btcRows, mapped);
+                            state.btcSource = "Farside 实时自动同步";
+                        } else {
+                            state.ethRows = mergeRowsByDate(state.ethRows, mapped);
+                            state.ethSource = "Farside 实时自动同步";
+                        }
+                        return true;
+                    }
+                }
+            } catch (_) {}
+        }
+
+        // 直连当前已配置的 Worker 中继兜底
+        try {
+            const base = (typeof WORKER_RELAY_URL !== "undefined" && WORKER_RELAY_URL)
+                ? String(WORKER_RELAY_URL).replace(/\/+$/, "")
+                : "";
+            if (!base) return false;
+            const res = await fetch(`${base}/etf?asset=${asset}`);
+            if (res.ok) {
+                const payload = await res.json();
+                if (payload && payload.ok && Array.isArray(payload.rows) && payload.rows.length) {
+                    const mapped = payload.rows.map(r => ({
+                        date: normalizeDateStr(r.date || r.dateStr),
+                        total: Number(r.total),
+                        byIssuer: r.values || r.byIssuer || {}
+                    })).filter(r => r.date && Number.isFinite(r.total));
+                    if (mapped.length) {
+                        if (asset === "btc") {
+                            state.btcRows = mergeRowsByDate(state.btcRows, mapped);
+                            state.btcSource = "Worker 实时自动同步";
+                        } else {
+                            state.ethRows = mergeRowsByDate(state.ethRows, mapped);
+                            state.ethSource = "Worker 实时自动同步";
+                        }
+                        return true;
+                    }
+                }
+            }
+        } catch (_) {}
+        return false;
+    }
+
+    async function fetchLiveStablecoins() {
+        try {
+            const url = "https://stablecoins.llama.fi/stablecoincharts/all";
+            let data = null;
+            if (typeof smartFetchJson === "function") {
+                const res = await smartFetchJson(url, { timeoutMs: 8000 });
+                if (res && Array.isArray(res.data)) data = res.data;
+            }
+            if (!data) {
+                const r = await fetch(url);
+                if (r.ok) data = await r.json();
+            }
+            if (Array.isArray(data) && data.length) {
+                const rows = [];
+                for (let i = 0; i < data.length; i++) {
+                    const ts = Number(data[i].date);
+                    const usd = Number(data[i]?.totalCirculatingUSD?.peggedUSD ?? data[i]?.totalCirculating?.peggedUSD);
+                    if (!Number.isFinite(ts) || !Number.isFinite(usd) || ts <= 0) continue;
+                    const d = new Date(ts * 1000).toISOString().slice(0, 10);
+                    if (d >= "2024-01-01") {
+                        rows.push({ date: d, totalB: Math.round((usd / 1e9) * 1000) / 1000 });
+                    }
+                }
+                if (rows.length) state.stableRows = rows;
+            }
+        } catch (_) {}
+    }
+
+    async function fetchDerivCompare() {
+        async function getJson(url) {
+            if (typeof smartFetchJson === "function") {
+                try {
+                    const r = await smartFetchJson(url, { timeoutMs: 6500 });
+                    if (r && r.data !== undefined) return r.data;
+                } catch (_) {}
+            }
+            try {
+                const r = await fetch(url);
+                if (r.ok) return await r.json();
+            } catch (_) {}
+            return null;
+        }
+        const [btcTick, ethTick, btcFund, ethFund] = await Promise.all([
+            getJson("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=BTCUSDT"),
+            getJson("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=ETHUSDT"),
+            getJson("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT"),
+            getJson("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=ETHUSDT")
+        ]);
+        const btcPx = Number(btcTick?.lastPrice);
+        const ethPx = Number(ethTick?.lastPrice);
+        state.derivSnap = {
+            btcPx: Number.isFinite(btcPx) ? btcPx : null,
+            btcChg: Number.isFinite(Number(btcTick?.priceChangePercent)) ? Number(btcTick.priceChangePercent) : null,
+            ethPx: Number.isFinite(ethPx) ? ethPx : null,
+            ethChg: Number.isFinite(Number(ethTick?.priceChangePercent)) ? Number(ethTick.priceChangePercent) : null,
+            ethBtc: (Number.isFinite(btcPx) && btcPx > 0 && Number.isFinite(ethPx)) ? (ethPx / btcPx) : null,
+            btcFundPct: Number.isFinite(Number(btcFund?.lastFundingRate)) ? Number(btcFund.lastFundingRate) * 100 : null,
+            ethFundPct: Number.isFinite(Number(ethFund?.lastFundingRate)) ? Number(ethFund.lastFundingRate) * 100 : null
+        };
+    }
+
+    function sliceByRange(rows, range) {
+        if (!rows || !rows.length) return [];
+        if (range === "ALL") return rows;
+        const days = range === "1M" ? 22 : (range === "3M" ? 65 : 130);
+        return rows.slice(-days);
+    }
+
+    function renderEtfChartSvg(slice) {
+        if (!slice || slice.length < 2) {
+            return `<div style="padding:38px 12px; text-align:center; color:var(--text-muted); font-size:12px;">
+                ⏳ 正在自动同步 ${state.asset.toUpperCase()} 现货 ETF 历史净流（如网络受阻，也可点击上方「📂 导入CSV」秒级导入）
+            </div>`;
+        }
+        const zoomed = state.zoomed;
+        const W = zoomed ? 920 : 760;
+        const H = zoomed ? 380 : 225;
+        const padL = 54, padR = 54, padT = 20, padB = 28;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+        const midY = padT + plotH * 0.56;
+
+        const maxBar = Math.max(50, ...slice.map(r => Math.abs(r.total)));
+        const cums = slice.map(r => r.cum);
+        const minCum = Math.min(...cums);
+        const maxCum = Math.max(...cums);
+        const cumSpan = Math.max(10, maxCum - minCum);
+
+        const step = plotW / Math.max(1, slice.length - 1);
+        const barW = Math.max(2, Math.min(14, (plotW / slice.length) * 0.66));
+
+        let gridHtml = "";
+        gridHtml += `<line x1="${padL}" y1="${midY.toFixed(1)}" x2="${W - padR}" y2="${midY.toFixed(1)}" stroke="rgba(148,163,184,0.34)" stroke-dasharray="3,3"/>`;
+        gridHtml += `<text x="${padL - 6}" y="${(padT + 4).toFixed(1)}" text-anchor="end" fill="var(--text-muted)" font-size="10">+${fmtUsdM(maxBar, false)}</text>`;
+        gridHtml += `<text x="${padL - 6}" y="${(midY + 3).toFixed(1)}" text-anchor="end" fill="var(--text-muted)" font-size="10">0</text>`;
+        gridHtml += `<text x="${padL - 6}" y="${(H - padB).toFixed(1)}" text-anchor="end" fill="var(--text-muted)" font-size="10">-${fmtUsdM(maxBar, false)}</text>`;
+
+        if (state.chartMode !== "bar") {
+            gridHtml += `<text x="${W - padR + 6}" y="${(padT + 4).toFixed(1)}" text-anchor="start" fill="#38bdf8" font-size="10">${fmtUsdM(maxCum, false)}</text>`;
+            gridHtml += `<text x="${W - padR + 6}" y="${(H - padB).toFixed(1)}" text-anchor="start" fill="#38bdf8" font-size="10">${fmtUsdM(minCum, false)}</text>`;
+        }
+
+        let barsHtml = "";
+        const linePts = [];
+        let hitHtml = "";
+
+        slice.forEach((r, i) => {
+            const x = padL + i * step;
+            if (state.chartMode !== "line") {
+                const upMaxH = midY - padT - 4;
+                const dnMaxH = (H - padB) - midY - 4;
+                const bh = r.total >= 0
+                    ? (Math.abs(r.total) / maxBar) * upMaxH
+                    : (Math.abs(r.total) / maxBar) * dnMaxH;
+                const by = r.total >= 0 ? (midY - bh) : midY;
+                const fill = r.total >= 0 ? "rgba(16, 185, 129, 0.82)" : "rgba(239, 68, 68, 0.82)";
+                barsHtml += `<rect x="${(x - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1.5, bh).toFixed(1)}" rx="1.5" fill="${fill}"/>`;
+            }
+            const cy = padT + (1 - (r.cum - minCum) / cumSpan) * (plotH - 6);
+            linePts.push(`${x.toFixed(1)},${cy.toFixed(1)}`);
+
+            const hitW = Math.max(4, step);
+            hitHtml += `<rect x="${(x - hitW / 2).toFixed(1)}" y="${padT}" width="${hitW.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair;" onmouseenter="cryptoEtfHoverIdx(${i})"/>`;
+        });
+
+        let xLabels = "";
+        const tickN = Math.min(6, slice.length);
+        for (let t = 0; t < tickN; t++) {
+            const idx = Math.round((t / Math.max(1, tickN - 1)) * (slice.length - 1));
+            const tx = padL + idx * step;
+            xLabels += `<text x="${tx.toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="var(--text-muted)" font-size="10">${slice[idx].date.slice(5)}</text>`;
+        }
+
+        const lineHtml = state.chartMode !== "bar"
+            ? `<polyline points="${linePts.join(" ")}" fill="none" stroke="#38bdf8" stroke-width="${zoomed ? 2.4 : 2}" stroke-linejoin="round"/>`
+            : "";
+
+        let crosshairHtml = "";
+        const hi = state.hoverIdx >= 0 && state.hoverIdx < slice.length ? state.hoverIdx : (slice.length - 1);
+        if (hi >= 0 && hi < slice.length) {
+            const hx = padL + hi * step;
+            crosshairHtml = `<line x1="${hx.toFixed(1)}" y1="${padT}" x2="${hx.toFixed(1)}" y2="${H - padB}" stroke="rgba(56,189,248,0.55)" stroke-dasharray="3,3" stroke-width="1"/>`;
+        }
+
+        return `
+            <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:${H}px; display:block;" onmouseleave="cryptoEtfHoverIdx(-1)">
+                ${gridHtml}
+                ${barsHtml}
+                ${lineHtml}
+                ${crosshairHtml}
+                ${xLabels}
+                ${hitHtml}
+            </svg>
+        `;
+    }
+
+    function buildHoverReadout(slice) {
+        if (!slice || !slice.length) return "<span>📅 等待数据同步...</span>";
+        const idx = state.hoverIdx >= 0 && state.hoverIdx < slice.length ? state.hoverIdx : (slice.length - 1);
+        const r = slice[idx];
+        const col = r.total >= 0 ? "#10b981" : "#ef4444";
+        const topIssuers = Object.entries(r.byIssuer || {})
+            .filter(([, v]) => Number.isFinite(v) && Math.abs(v) >= 0.1)
+            .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+            .slice(0, 4)
+            .map(([k, v]) => `<span style="color:${v >= 0 ? "#34d399" : "#f87171"};">${esc(k)} ${fmtUsdM(v)}</span>`)
+            .join(" · ");
+        return `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:11.5px; font-family:monospace;">
+                <div>
+                    <span style="color:var(--text-muted);">📅 ${esc(r.date)}</span>
+                    <span style="margin-left:10px; font-weight:800; color:${col};">日净流: ${fmtUsdM(r.total)}</span>
+                    <span style="margin-left:10px; color:#38bdf8;">累计: ${fmtUsdM(r.cum, false)}</span>
+                </div>
+                <div style="font-size:11px; color:var(--text-muted);">${topIssuers || "主发行商拆解待同步"}</div>
+            </div>
+        `;
+    }
+
+    function computeEtfStats(rows) {
+        if (!rows || !rows.length) return null;
+        const last = rows[rows.length - 1];
+        const last5 = rows.slice(-5);
+        const sum5 = last5.reduce((s, r) => s + r.total, 0);
+        const last20 = rows.slice(-20);
+        const sum20 = last20.reduce((s, r) => s + r.total, 0);
+        let streak = 0;
+        const dir = last.total >= 0 ? 1 : -1;
+        for (let i = rows.length - 1; i >= 0; i--) {
+            if ((rows[i].total >= 0 ? 1 : -1) === dir) streak++;
+            else break;
+        }
+        const ibit5 = last5.reduce((s, r) => s + (Number(r.byIssuer?.IBIT ?? r.byIssuer?.ETHA) || 0), 0);
+        return { last, sum5, sum20, streak: streak * dir, ibit5 };
+    }
+
+    function renderStablecoinCard() {
+        const rows = state.stableRows;
+        if (!rows || rows.length < 8) {
+            return `
+                <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:10px; padding:10px 12px; margin-top:10px;">
+                    <div style="font-size:12px; font-weight:800; color:var(--text-main);">💵 稳定币链上总弹药（USDT + USDC 等全网流通市值）</div>
+                    <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">⏳ 正在同步 DeFiLlama 稳定币链上市值数据...</div>
+                </div>
+            `;
+        }
+        const last = rows[rows.length - 1];
+        const d7 = rows[Math.max(0, rows.length - 8)];
+        const d30 = rows[Math.max(0, rows.length - 31)];
+        const chg7 = last.totalB - d7.totalB;
+        const chg30 = last.totalB - d30.totalB;
+        const badge = chg7 >= 0.5
+            ? { text: "🟢 弹药扩张 · 场外资金进场", color: "#10b981", bg: "rgba(16,185,129,0.12)" }
+            : (chg7 <= -0.5
+                ? { text: "🔴 资金抽离 · 警惕存量阴跌", color: "#ef4444", bg: "rgba(239,68,68,0.12)" }
+                : { text: "🟡 存量横盘 · 关注 ETF 边际变化", color: "#f59e0b", bg: "rgba(245,158,11,0.12)" });
+
+        const spark = rows.slice(-60);
+        const minV = Math.min(...spark.map(r => r.totalB));
+        const maxV = Math.max(...spark.map(r => r.totalB));
+        const span = Math.max(0.1, maxV - minV);
+        const pts = spark.map((r, i) => {
+            const x = 4 + (i / Math.max(1, spark.length - 1)) * 232;
+            const y = 34 - ((r.totalB - minV) / span) * 28;
+            return `${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(" ");
+
+        return `
+            <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-left:3px solid ${badge.color}; border-radius:10px; padding:10px 12px; margin-top:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span style="font-size:12.5px; font-weight:800; color:var(--text-main);">💵 稳定币链上总弹药（DeFiLlama）</span>
+                        <span style="font-size:10.5px; font-weight:800; color:${badge.color}; background:${badge.bg}; border:1px solid ${badge.color}44; padding:1px 7px; border-radius:4px;">${badge.text}</span>
+                    </div>
+                    <span style="font-size:10.5px; color:var(--text-muted);">截至 ${esc(last.date)}</span>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:8px; margin-top:8px; align-items:center;">
+                    <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">全网稳定币总市值</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:#38bdf8;">$${last.totalB.toFixed(2)}B</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">近 7 日净增/减</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:${chg7 >= 0 ? "#10b981" : "#ef4444"};">${chg7 >= 0 ? "+" : ""}$${chg7.toFixed(2)}B</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">近 30 日净增/减</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:${chg30 >= 0 ? "#10b981" : "#ef4444"};">${chg30 >= 0 ? "+" : ""}$${chg30.toFixed(2)}B</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:4px 8px;">
+                        <div style="font-size:9.5px; color:var(--text-muted); margin-bottom:2px;">近 60 日市值趋势</div>
+                        <svg viewBox="0 0 240 38" style="width:100%; height:36px; display:block;">
+                            <polyline points="${pts}" fill="none" stroke="${badge.color}" stroke-width="2" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function renderDataHub() {
+        const host = document.getElementById("cryptoDataHubWrap");
+        if (!host) return;
+        const rows = state.asset === "btc" ? state.btcRows : state.ethRows;
+        const slice = sliceByRange(rows, state.range);
+        const curStats = computeEtfStats(rows);
+        const ethStats = computeEtfStats(state.ethRows);
+        const btcStats = computeEtfStats(state.btcRows);
+        const isBtc = state.asset === "btc";
+        const srcLabel = isBtc ? state.btcSource : state.ethSource;
+
+        let radarBadge = { text: "🟡 数据同步中", color: "#94a3b8", bg: "rgba(148,163,184,0.12)", tip: "等待 BTC / ETH 现货 ETF 净流数据加载完成。" };
+        if (curStats) {
+            if (curStats.sum5 >= (isBtc ? 300 : 80) && curStats.streak >= 2) {
+                radarBadge = {
+                    text: "🟢 机构持续扫货 · 右侧顺势保护",
+                    color: "#10b981",
+                    bg: "rgba(16,185,129,0.12)",
+                    tip: `近 5 日净流入 ${fmtUsdM(curStats.sum5)}（连续 ${curStats.streak} 日正流入）——美盘机构买盘稳健，回踩均线优先看多头承接。`
+                };
+            } else if (curStats.sum5 <= (isBtc ? -300 : -80) && curStats.streak <= -2) {
+                radarBadge = {
+                    text: "🔴 机构连续失血 · 防阴跌勿盲目抄底",
+                    color: "#ef4444",
+                    bg: "rgba(239,68,68,0.12)",
+                    tip: `近 5 日净流出 ${fmtUsdM(curStats.sum5)}（连续 ${Math.abs(curStats.streak)} 日流出）——机构筹码仍在派发，管住手不左侧接飞刀，等 4H 掉头雷达确认再动。`
+                };
+            } else {
+                radarBadge = {
+                    text: "🟡 机构资金分歧 · 震荡博弈期",
+                    color: "#f59e0b",
+                    bg: "rgba(245,158,11,0.12)",
+                    tip: `近 5 日净流 ${fmtUsdM(curStats.sum5)}，机构未形成单边趋势——以 4H 结构与合约拥挤度为主，严禁追高杀跌。`
+                };
+            }
+        }
+
+        const btnStyle = (active) => active
+            ? "border-color:var(--neon-cyan); color:#67e8f9; background:rgba(6,182,212,0.14); font-weight:700;"
+            : "";
+
+        host.innerHTML = `
+            <div class="card" style="margin-bottom:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span style="font-size:13.5px; font-weight:800; color:var(--text-main);">📊 ${isBtc ? "BTC" : "ETH"} 现货 ETF 历史净流走势 [${state.range}]</span>
+                        <span style="font-size:11.5px; color:#38bdf8; font-weight:700;">${curStats ? `累计净流: ${fmtUsdM(curStats.last.cum, false)} (${rows.length}个交易日)` : "同步中..."}</span>
+                    </div>
+                    <span style="font-size:10.5px; color:var(--text-muted);">${esc(srcLabel)}</span>
+                </div>
+
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+                    <button type="button" class="btn-sm" style="${btnStyle(isBtc)}" onclick="setCryptoEtfAsset('btc')">₿ BTC 现货 ETF</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(!isBtc)}" onclick="setCryptoEtfAsset('eth')">Ξ ETH 现货 ETF</button>
+                    <span style="width:1px; height:16px; background:var(--border-color); margin:0 2px;"></span>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.range === "1M")}" onclick="setCryptoEtfRange('1M')">近1月</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.range === "3M")}" onclick="setCryptoEtfRange('3M')">近3月</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.range === "6M")}" onclick="setCryptoEtfRange('6M')">半年(6M)</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.range === "ALL")}" onclick="setCryptoEtfRange('ALL')">全部</button>
+                    <span style="width:1px; height:16px; background:var(--border-color); margin:0 2px;"></span>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "combo")}" onclick="setCryptoEtfMode('combo')">📊 双轨叠加</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "bar")}" onclick="setCryptoEtfMode('bar')">📶 柱状</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "line")}" onclick="setCryptoEtfMode('line')">📈 累计折线</button>
+                    <label class="btn-sm" style="cursor:pointer; border-color:var(--neon-emerald); color:#34d399; margin:0;">
+                        📂 导入CSV
+                        <input type="file" accept=".csv,text/csv" style="display:none;" onchange="importCryptoEtfCsv(event)">
+                    </label>
+                    <button type="button" class="btn-sm" onclick="refreshCryptoDataHub(true)">${state.syncing ? "⏳ 同步中" : "🔄 刷新"}</button>
+                    <button type="button" class="btn-sm" onclick="toggleCryptoEtfZoom()" style="border-color:${state.zoomed ? "var(--neon-amber)" : "var(--neon-cyan)"}; color:${state.zoomed ? "#fbbf24" : "#67e8f9"};">${state.zoomed ? "🔍 还原视图" : "🔍 放大"}</button>
+                </div>
+
+                <div id="cryptoEtfHoverReadout" style="background:rgba(15,23,42,0.22); border:1px solid var(--border-color); border-radius:7px; padding:7px 10px; margin-bottom:8px;">
+                    ${buildHoverReadout(slice)}
+                </div>
+
+                <div style="background:rgba(15,23,42,0.16); border:1px solid var(--border-color); border-radius:8px; padding:8px;">
+                    ${renderEtfChartSvg(slice)}
+                </div>
+            </div>
+
+            <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-left:3px solid ${radarBadge.color}; border-radius:10px; padding:10px 12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span style="font-size:12.5px; font-weight:800; color:var(--text-main);">🧲 现货 ETF 机构资金雷达（BTC 主 + ETH 对照）</span>
+                        <span style="font-size:10.5px; font-weight:800; color:${radarBadge.color}; background:${radarBadge.bg}; border:1px solid ${radarBadge.color}44; padding:1px 7px; border-radius:4px;">${radarBadge.text}</span>
+                    </div>
+                    <span style="font-size:10.5px; color:var(--text-muted);">${curStats ? `最新交易日 ${esc(curStats.last.date)}` : ""}</span>
+                </div>
+                <div style="margin-top:6px; font-size:11.5px; color:var(--text-main); background:${radarBadge.bg}; border:1px solid ${radarBadge.color}33; border-radius:6px; padding:6px 9px;">
+                    ${esc(radarBadge.tip)}
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-top:8px;">
+                    <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">BTC ETF 近5日净流</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:${btcStats && btcStats.sum5 >= 0 ? "#10b981" : "#ef4444"};">${btcStats ? fmtUsdM(btcStats.sum5) : "--"}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">近20日 ${btcStats ? fmtUsdM(btcStats.sum20) : "--"}</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">${isBtc ? "连续流入/流出天数" : "ETH 连续天数"}</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:${curStats && curStats.streak > 0 ? "#10b981" : "#ef4444"};">${curStats ? (curStats.streak > 0 ? `连流入 ${curStats.streak} 日` : `连流出 ${Math.abs(curStats.streak)} 日`) : "--"}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">最新单日 ${curStats ? fmtUsdM(curStats.last.total) : "--"}</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">${isBtc ? "贝莱德 IBIT (5D)" : "贝莱德 ETHA (5D)"}</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:${curStats && curStats.ibit5 >= 0 ? "#10b981" : "#ef4444"};">${curStats ? fmtUsdM(curStats.ibit5) : "--"}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">机构风向标</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">ETH ETF (5D) · 轮动对照</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:${ethStats && ethStats.sum5 >= 0 ? "#10b981" : "#ef4444"};">${ethStats ? fmtUsdM(ethStats.sum5) : "--"}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">ETH/BTC ${state.derivSnap && state.derivSnap.ethBtc ? state.derivSnap.ethBtc.toFixed(5) : "--"}</div>
+                    </div>
+                </div>
+            </div>
+
+            ${renderStablecoinCard()}
+        `;
+    }
+
+    function renderDerivCompareCard() {
+        const box = document.getElementById("cryptoDerivCompareWrap");
+        if (!box) return;
+        const d = state.derivSnap;
+        const longPct = (typeof latestBtcLongPct !== "undefined" && Number.isFinite(Number(latestBtcLongPct)) && Number(latestBtcLongPct) > 0)
+            ? Number(latestBtcLongPct) : null;
+        const cbPrem = (typeof window.coinbasePremiumPct === "number" && Number.isFinite(window.coinbasePremiumPct))
+            ? window.coinbasePremiumPct : null;
+        const ethStronger = d && d.ethChg !== null && d.btcChg !== null && d.ethChg > d.btcChg + 0.5;
+        const btcDominant = d && d.ethChg !== null && d.btcChg !== null && d.btcChg > d.ethChg + 0.5;
+        const rotLabel = ethStronger
+            ? "🟢 ETH 相对走强（资金外溢）"
+            : (btcDominant ? "🟠 BTC 吸血主导（山寨承压）" : "⚪ BTC / ETH 同步震荡");
+
+        box.innerHTML = `
+            <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:10px; padding:10px 12px; margin-top:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                    <span style="font-size:12.5px; font-weight:800; color:var(--text-main);">⚖️ BTC 主角 vs ETH 附带 · 合约资费与强弱对照</span>
+                    <span style="font-size:11px; color:var(--text-muted);">${rotLabel}</span>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px;">
+                    <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">BTC 永续 · 24H / 资费</div>
+                        <div style="font-size:14px; font-weight:800; font-family:monospace; color:var(--text-main);">${d && d.btcPx ? "$" + Math.round(d.btcPx).toLocaleString("en-US") : "--"}</div>
+                        <div style="font-size:10px; color:${d && d.btcChg >= 0 ? "#10b981" : "#ef4444"};">${d && d.btcChg !== null ? (d.btcChg >= 0 ? "+" : "") + d.btcChg.toFixed(2) + "%" : "--"} · 资费 ${d && d.btcFundPct !== null ? (d.btcFundPct >= 0 ? "+" : "") + d.btcFundPct.toFixed(4) + "%" : "--"}</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">ETH 永续 · 24H / 资费</div>
+                        <div style="font-size:14px; font-weight:800; font-family:monospace; color:var(--text-main);">${d && d.ethPx ? "$" + d.ethPx.toFixed(1) : "--"}</div>
+                        <div style="font-size:10px; color:${d && d.ethChg >= 0 ? "#10b981" : "#ef4444"};">${d && d.ethChg !== null ? (d.ethChg >= 0 ? "+" : "") + d.ethChg.toFixed(2) + "%" : "--"} · 资费 ${d && d.ethFundPct !== null ? (d.ethFundPct >= 0 ? "+" : "") + d.ethFundPct.toFixed(4) + "%" : "--"}</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">ETH / BTC 汇率</div>
+                        <div style="font-size:14px; font-weight:800; font-family:monospace; color:#38bdf8;">${d && d.ethBtc ? d.ethBtc.toFixed(5) : "--"}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">判断山寨轮动窗口</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">全网多头拥挤度 / CB 溢价</div>
+                        <div style="font-size:14px; font-weight:800; font-family:monospace; color:${longPct !== null && longPct >= 63 ? "#ef4444" : "#10b981"};">${longPct !== null ? longPct.toFixed(1) + "%" : "--"}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">${longPct !== null ? (longPct >= 63 ? "≥63% 拥挤勿追多" : "<63% 筹码健康") : "同步中"}${cbPrem !== null ? ` · CB ${cbPrem >= 0 ? "+" : ""}${cbPrem.toFixed(2)}%` : ""}</div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function parseUploadedCsvText(text) {
+        const lines = String(text || "").split(/\r?\n/).filter(l => l.trim());
+        if (lines.length < 2) return [];
+        const splitCsvLine = (line) => {
+            const out = [];
+            let cur = "", inQ = false;
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '"') { inQ = !inQ; continue; }
+                if (ch === "," && !inQ) { out.push(cur.trim()); cur = ""; continue; }
+                cur += ch;
+            }
+            out.push(cur.trim());
+            return out;
+        };
+        const headers = splitCsvLine(lines[0]);
+        let dateIdx = 0;
+        let totalIdx = -1;
+        const known = new Set(["IBIT", "FBTC", "BITB", "ARKB", "BTCO", "EZBC", "BRRR", "HODL", "BTCW", "GBTC", "BTC", "ETHA", "FETH", "ETHW", "CETH", "ETHV", "QETH", "EZET", "ETHE", "ETH"]);
+        const issuerCols = [];
+        headers.forEach((h, i) => {
+            const hu = h.toUpperCase();
+            if (/DATE|日期|时间/.test(hu)) dateIdx = i;
+            if ((/TOTAL|NET\s*FLOW|净流入|总净流/.test(hu)) && !/累计|CUM/.test(hu) && totalIdx < 0) totalIdx = i;
+            const firstTok = hu.split(/\s+/)[0];
+            if (known.has(firstTok)) issuerCols.push([i, firstTok]);
+        });
+        if (totalIdx < 0) totalIdx = headers.length > 1 ? 1 : 0;
+
+        const out = [];
+        for (let i = 1; i < lines.length; i++) {
+            const cols = splitCsvLine(lines[i]);
+            const iso = normalizeDateStr(cols[dateIdx]);
+            if (!iso) continue;
+            let tot = parseFlowVal(cols[totalIdx]);
+            const byIssuer = {};
+            let sumIss = 0;
+            issuerCols.forEach(([idx, code]) => {
+                const v = parseFlowVal(cols[idx]);
+                if (v !== null) {
+                    byIssuer[code] = Math.round(v * 100) / 100;
+                    sumIss += v;
+                }
+            });
+            if (tot === null && Object.keys(byIssuer).length) tot = Math.round(sumIss * 100) / 100;
+            if (tot === null) continue;
+            out.push({ date: iso, total: Math.round(tot * 100) / 100, byIssuer });
+        }
+        return out;
+    }
+
+    window.switchCryptoSubTab = function (subId, btnEl) {
+        const key = ["data", "radar", "order"].includes(subId) ? subId : "data";
+        state.activeSubtab = key;
+        try { sessionStorage.setItem(SUBTAB_STORAGE_KEY, key); } catch (_) {}
+
+        document.querySelectorAll(".crypto-subtab-btn").forEach(b => b.classList.remove("active"));
+        const targetBtn = btnEl || document.querySelector(`.crypto-subtab-btn[data-crypto-subtab="${key}"]`);
+        if (targetBtn) targetBtn.classList.add("active");
+
+        document.querySelectorAll(".crypto-subview").forEach(el => {
+            el.style.display = el.getAttribute("data-crypto-subview") === key ? "block" : "none";
+        });
+
+        if (key === "data") {
+            window.initCryptoDataHub(false);
+        } else if (key === "radar") {
+            if (typeof window.renderBtcTurnRadarCard === "function") {
+                window.renderBtcTurnRadarCard("btcTabTurnRadarWrap", false);
+            }
+            fetchDerivCompare().then(renderDerivCompareCard);
+        } else if (key === "order") {
+            if (typeof calculateBtcLadder === "function") calculateBtcLadder();
+        }
+    };
+
+    window.setCryptoEtfAsset = function (asset) {
+        state.asset = asset === "eth" ? "eth" : "btc";
+        state.hoverIdx = -1;
+        renderDataHub();
+    };
+
+    window.setCryptoEtfRange = function (range) {
+        state.range = range;
+        state.hoverIdx = -1;
+        renderDataHub();
+    };
+
+    window.setCryptoEtfMode = function (mode) {
+        state.chartMode = mode;
+        renderDataHub();
+    };
+
+    window.toggleCryptoEtfZoom = function () {
+        state.zoomed = !state.zoomed;
+        renderDataHub();
+    };
+
+    window.cryptoEtfHoverIdx = function (idx) {
+        state.hoverIdx = idx;
+        const rows = state.asset === "btc" ? state.btcRows : state.ethRows;
+        const slice = sliceByRange(rows, state.range);
+        const readout = document.getElementById("cryptoEtfHoverReadout");
+        if (readout) readout.innerHTML = buildHoverReadout(slice);
+    };
+
+    window.importCryptoEtfCsv = function (ev) {
+        const file = ev?.target?.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function () {
+            const parsed = parseUploadedCsvText(reader.result);
+            if (!parsed.length) {
+                if (typeof showToast === "function") showToast("⚠️ 未识别到有效的日期与净流列，请检查 CSV 格式");
+                return;
+            }
+            if (state.asset === "btc") {
+                state.btcRows = mergeRowsByDate(state.btcRows, parsed);
+                state.btcSource = `CSV 导入合并 (${file.name})`;
+                saveCsvOverrides("btc", state.btcRows);
+            } else {
+                state.ethRows = mergeRowsByDate(state.ethRows, parsed);
+                state.ethSource = `CSV 导入合并 (${file.name})`;
+                saveCsvOverrides("eth", state.ethRows);
+            }
+            renderDataHub();
+            if (typeof showToast === "function") {
+                showToast(`✅ 已成功合入 ${parsed.length} 条 ${state.asset.toUpperCase()} 现货 ETF 历史记录`);
+            }
+        };
+        reader.readAsText(file, "utf-8");
+        ev.target.value = "";
+    };
+
+    window.refreshCryptoDataHub = async function (force = false) {
+        if (state.syncing) return;
+        state.syncing = true;
+        renderDataHub();
+        try {
+            if (!state.loadedStatic) await fetchStaticHistory();
+            renderDataHub();
+            await Promise.all([
+                fetchLiveEtfHotMerge("btc", force),
+                fetchLiveEtfHotMerge("eth", force),
+                fetchLiveStablecoins(),
+                fetchDerivCompare()
+            ]);
+        } finally {
+            state.syncing = false;
+            renderDataHub();
+            renderDerivCompareCard();
+        }
+    };
+
+    window.initCryptoDataHub = function (force = false) {
+        renderDataHub();
+        if (!state.loadedStatic || force || (!state.btcRows.length && !state.syncing)) {
+            window.refreshCryptoDataHub(force);
+        }
+    };
+
+    window.restoreCryptoSubTab = function () {
+        let saved = "data";
+        try {
+            const s = sessionStorage.getItem(SUBTAB_STORAGE_KEY);
+            if (["data", "radar", "order"].includes(s)) saved = s;
+        } catch (_) {}
+        window.switchCryptoSubTab(saved);
+    };
+})();

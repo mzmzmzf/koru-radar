@@ -1965,6 +1965,8 @@
         return await fetchUsTurnoverRank("all", "f6", force);
     };
 
+    window.fetchEtfFlowData = fetchEtfFlowData;
+
     window.initChartEtfPanel = function () {
         // 静默预拉一次 BTC ETF 缓存与衍生品微观结构供顶部汇总条、简报与周末 4 齿轮过滤器使用
         fetchEtfFlowData("btc", false).then(() => {

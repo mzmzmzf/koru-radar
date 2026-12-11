@@ -26,8 +26,8 @@
             <button class="tab-btn active" id="btnTabChart" onclick="switchMainTab('chart')">📈 极简看盘</button>
             <button class="tab-btn" id="btnTabMacro" onclick="switchMainTab('macro')">🧭 盘前宏观</button>
             <button class="tab-btn" id="btnTabPyramid" onclick="switchMainTab('pyramid')">🚀 滚仓沙盒</button>
-            <button class="tab-btn" id="btnTabKoru" onclick="switchMainTab('koru')">🛰️ KORU 雷达</button>
-            <button class="tab-btn" id="btnTabBtc" onclick="switchMainTab('btc')">⚡ BTC 开单</button>
+            <button class="tab-btn" id="btnTabKoru" onclick="switchMainTab('koru')">🛰️ 韩指 / 美股</button>
+            <button class="tab-btn" id="btnTabBtc" onclick="switchMainTab('btc')">⚡ 加密战区</button>
         </nav>
         <div class="header-status">
             <button type="button" class="cb-beacon-btn" id="btnCbCryptoBeacon" onclick="openCircuitBreakerMarket('CRYPTO')" title="🪙 加密货币市场（OKX 永续）独立四红线状态灯：监控①日元套息抽血 ②BTC 1D/3D大周期 ③OKX Long% 63%/费率/CVD ④防FOMO/美联储事件锁">
@@ -1763,6 +1763,23 @@
     <!-- 模块 2：BTC 战术阶梯开单 (OKX 实盘直连 + 全自动均线追踪)                   -->
     <!-- ========================================================================= -->
     <main class="view-panel" id="view-btc">
+        <div class="koru-subtabs" style="align-items:center;">
+            <button type="button" class="subtab-btn crypto-subtab-btn active" data-crypto-subtab="data" onclick="switchCryptoSubTab('data', this)">📊 ETF 与资金数据面</button>
+            <button type="button" class="subtab-btn crypto-subtab-btn" data-crypto-subtab="radar" onclick="switchCryptoSubTab('radar', this)">🧭 掉头与合约雷达</button>
+            <button type="button" class="subtab-btn crypto-subtab-btn" data-crypto-subtab="order" onclick="switchCryptoSubTab('order', this)">⚡ 梯形 / 滚仓开单台</button>
+            <button type="button" class="btn-sm" onclick="jumpToBtcChart(false)" style="margin-left:auto; padding:6px 10px; font-size:11.5px; font-weight:700; border-color:var(--neon-emerald); color:#34d399; white-space:nowrap;">📈 去 BTC 主图</button>
+        </div>
+
+        <div class="crypto-subview" data-crypto-subview="data">
+            <div id="cryptoDataHubWrap"></div>
+        </div>
+
+        <div class="crypto-subview" data-crypto-subview="radar" style="display:none;">
+            <div id="btcTabTurnRadarWrap"></div>
+            <div id="cryptoDerivCompareWrap"></div>
+        </div>
+
+        <div class="crypto-subview" data-crypto-subview="order" style="display:none;">
         <div class="hud-ruling-card" id="hudCard">
             <div class="hud-ruling-header">
                 <div class="hud-ruling-title">
@@ -1779,8 +1796,6 @@
                 <span id="btcFngTacticalTip" style="color:var(--text-muted);">正在校准宏观情绪过滤器...</span>
             </div>
         </div>
-
-        <div id="btcTabTurnRadarWrap"></div>
 
         <!-- 模式切换：倒金字塔左侧接单 (2:3:5) vs 正金字塔顺势滚仓 (5:3:2) + 一键跳转主图 -->
         <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; align-items:center;">
@@ -2035,6 +2050,7 @@
             <div class="rule-item"><b>2. 机械化以损定仓闭环</b>：绝不按杠杆倍数进场，三档吃满打穿止损必须严格锁死在 $200（2%）上限之内；</div>
             <div class="rule-item"><b>3. 保本推进绝不犹豫</b>：价格触碰 +1R 推进线后，立即将止损单下移至加权成本价，将本金风险彻底归零！</div>
         </div>
+        </div>
     </main>
 
     <!-- ========================================================================= -->
@@ -2164,6 +2180,7 @@
     <script src="./js/chart-verdict.js?v=20261211-v99"></script>
     <script src="./js/kospi-flow.js?v=20261211-v97"></script>
     <script src="./js/btc-turn-radar.js?v=20261211-v99"></script>
+    <script src="./js/crypto-data-hub.js?v=20261211-v100"></script>
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js"></script>
     <script src="./js/rolling-nav-15m.js"></script>
@@ -11491,7 +11508,11 @@ export default {
                 if (btnBtc) btnBtc.classList.add("active");
                 if (viewBtc) viewBtc.classList.add("active");
                 calculateBtcLadder();
-                if (typeof window.renderBtcTurnRadarCard === "function") window.renderBtcTurnRadarCard("btcTabTurnRadarWrap", false);
+                if (typeof window.restoreCryptoSubTab === "function") {
+                    window.restoreCryptoSubTab();
+                } else if (typeof window.renderBtcTurnRadarCard === "function") {
+                    window.renderBtcTurnRadarCard("btcTabTurnRadarWrap", false);
+                }
             }
         }
 
