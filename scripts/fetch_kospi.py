@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Auto-updater for KOSPI 200 history (data/kospi_history.json).
+Auto-updater for KOSPI 200 history & money-flow fields (data/kospi_history.json).
 Runs via GitHub Actions every Korea trading day after close (15:15 UTC+8)
 or manually on macOS. Uses Python standard library only.
 
@@ -9,8 +9,9 @@ Live data pipeline (ordered by cloud-IP reliability):
 2. Naver Finance Classic Daily Table (finance.naver.com — KPI200 daily closes)
 3. Daum Finance API (finance.daum.net — KPI200 daily JSON)
 4. Yahoo Finance query2 (^KS200 daily chart)
-Plus best-effort official KRX total market cap, with automatic index-return cap
-propagation (prev_cap * close_today / prev_close) so daily updates never break.
+Plus:
+- Best-effort Naver Finance KOSPI investor net flow (foreign / institution / retail, 100M KRW)
+- Automatic index-return cap propagation (prev_cap * close_today / prev_close)
 """
 
 import csv
@@ -52,6 +53,17 @@ def normalize_cap_trillion(raw_cap):
     if raw_cap > 1e2:
         return raw_cap         # already trillion KRW
     return None
+
+
+def normalize_val_trillion(raw_val):
+    """Normalize KRX trading value to trillion KRW (e.g. 1.2736702E7 million -> 12.74T KRW)."""
+    if raw_val is None or raw_val <= 0:
+        return None
+    if raw_val > 1e11:
+        return raw_val / 1e12  # KRW won -> trillion KRW
+    if raw_val > 1e4:
+        return raw_val / 1e6   # KRW million -> trillion KRW
+    return raw_val
 
 
 def http_get_text(host, path, params=None, headers=None, timeout=14, encoding="utf-8"):
@@ -96,13 +108,18 @@ def load_existing_json():
             cap = to_float(item.get("cap"))
             pt = to_float(item.get("point"))
             if cap and cap > 100:
-                records[full_date] = {
+                rec = {
                     "fullDate": full_date,
                     "date": full_date[5:].replace("-", "/"),
                     "cap": round(cap, 2),
                     "point": round(pt, 2) if (pt and pt > 0) else None,
                     "capSource": item.get("capSource", "seed"),
                 }
+                for k in ("open", "high", "low", "vol", "val", "foreignNet", "instNet", "retailNet"):
+                    v = to_float(item.get(k))
+                    if v is not None:
+                        rec[k] = round(v, 2)
+                records[full_date] = rec
     except Exception as exc:
         print(f"[warn] failed reading existing json: {exc}", file=sys.stderr)
     return records
@@ -126,7 +143,12 @@ def load_local_krx_csvs(records):
             continue
         headers = [h.strip().strip('"') for h in rows[0]]
         date_idx = next((i for i, h in enumerate(headers) if "일자" in h or "날짜" in h or "date" in h.lower()), -1)
-        close_idx = next((i for i, h in enumerate(headers) if h == "종가" or "현재가" in h or "지수" in h or "close" in h.lower()), -1)
+        close_idx = next((i for i, h in enumerate(headers) if h == "종가" or "현재가" in h or "지수" in h or h.lower() == "close"), -1)
+        open_idx = next((i for i, h in enumerate(headers) if "시가" in h and "총액" not in h or h.lower() == "open"), -1)
+        high_idx = next((i for i, h in enumerate(headers) if "고가" in h or h.lower() == "high"), -1)
+        low_idx = next((i for i, h in enumerate(headers) if "저가" in h or h.lower() == "low"), -1)
+        vol_idx = next((i for i, h in enumerate(headers) if "거래량" in h or "volume" in h.lower()), -1)
+        val_idx = next((i for i, h in enumerate(headers) if "거래대금" in h or "value" in h.lower()), -1)
         cap_idx = next((i for i, h in enumerate(headers) if "시가총액" in h or "cap" in h.lower()), -1)
         if date_idx == -1 or cap_idx == -1:
             continue
@@ -142,19 +164,42 @@ def load_local_krx_csvs(records):
             cap = normalize_cap_trillion(to_float(cols[cap_idx]))
             pt = to_float(cols[close_idx]) if (close_idx != -1 and len(cols) > close_idx) else None
             if cap and cap > 100:
-                records[full_date] = {
+                existing = records.get(full_date, {})
+                rec = {
+                    **existing,
                     "fullDate": full_date,
                     "date": full_date[5:].replace("-", "/"),
                     "cap": round(cap, 2),
-                    "point": round(pt, 2) if (pt and pt > 0) else None,
+                    "point": round(pt, 2) if (pt and pt > 0) else existing.get("point"),
                     "capSource": "krx_csv",
                 }
+                if open_idx != -1 and len(cols) > open_idx:
+                    v = to_float(cols[open_idx])
+                    if v and v > 0:
+                        rec["open"] = round(v, 2)
+                if high_idx != -1 and len(cols) > high_idx:
+                    v = to_float(cols[high_idx])
+                    if v and v > 0:
+                        rec["high"] = round(v, 2)
+                if low_idx != -1 and len(cols) > low_idx:
+                    v = to_float(cols[low_idx])
+                    if v and v > 0:
+                        rec["low"] = round(v, 2)
+                if vol_idx != -1 and len(cols) > vol_idx:
+                    v = to_float(cols[vol_idx])
+                    if v and v > 0:
+                        rec["vol"] = round(v, 2)
+                if val_idx != -1 and len(cols) > val_idx:
+                    v = normalize_val_trillion(to_float(cols[val_idx]))
+                    if v and v > 0:
+                        rec["val"] = round(v, 2)
+                records[full_date] = rec
                 added += 1
         print(f"[info] merged {added} rows from {os.path.basename(path)}")
 
 
-def fetch_naver_fchart_kospi200(count=35):
-    """Source 1: Naver Finance XML chart feed (no auth, cloud-IP friendly)."""
+def fetch_naver_fchart_kospi200(count=140):
+    """Source 1: Naver Finance XML chart feed (full daily OHLCV, no auth)."""
     out = {}
     try:
         xml_text = http_get_text(
@@ -164,13 +209,26 @@ def fetch_naver_fchart_kospi200(count=35):
             headers={"Referer": "https://finance.naver.com/"},
             encoding="euc-kr",
         )
-        for m in re.finditer(r'data="(\d{8})\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|', xml_text):
+        for m in re.finditer(r'data="(\d{8})\|([^|]*)\|([^|]*)\|([^|]*)\|([^|]*)\|([^"]*)"', xml_text):
             raw_d = m.group(1)
+            open_v = to_float(m.group(2))
+            high_v = to_float(m.group(3))
+            low_v = to_float(m.group(4))
             close_v = to_float(m.group(5))
+            vol_v = to_float(m.group(6))
             if close_v and close_v > 50:
                 full_d = f"{raw_d[0:4]}-{raw_d[4:6]}-{raw_d[6:8]}"
-                out[full_d] = round(close_v, 2)
-        print(f"[info] Naver fchart KPI200 fetched {len(out)} daily closes")
+                bar = {"close": round(close_v, 2)}
+                if open_v and open_v > 50:
+                    bar["open"] = round(open_v, 2)
+                if high_v and high_v > 50:
+                    bar["high"] = round(high_v, 2)
+                if low_v and low_v > 50:
+                    bar["low"] = round(low_v, 2)
+                if vol_v and vol_v > 0:
+                    bar["vol"] = round(vol_v, 2)
+                out[full_d] = bar
+        print(f"[info] Naver fchart KPI200 fetched {len(out)} daily OHLCV bars")
     except Exception as exc:
         print(f"[warn] Naver fchart KPI200 failed: {exc}", file=sys.stderr)
     return out
@@ -193,7 +251,7 @@ def fetch_naver_html_kospi200():
             for raw_d, raw_c in zip(dates, closes):
                 pt = to_float(raw_c)
                 if pt and pt > 50:
-                    out[raw_d.replace(".", "-")] = round(pt, 2)
+                    out[raw_d.replace(".", "-")] = {"close": round(pt, 2)}
         print(f"[info] Naver HTML KPI200 fetched {len(out)} daily closes")
     except Exception as exc:
         print(f"[warn] Naver HTML KPI200 failed: {exc}", file=sys.stderr)
@@ -215,8 +273,13 @@ def fetch_daum_kospi200():
             d = str(row.get("date") or "").strip()[:10]
             pt = to_float(row.get("tradePrice"))
             if re.match(r"^\d{4}-\d{2}-\d{2}$", d) and pt and pt > 50:
-                out[d] = round(pt, 2)
-        print(f"[info] Daum KPI200 fetched {len(out)} daily closes")
+                bar = {"close": round(pt, 2)}
+                for src_k, dst_k in (("openingPrice", "open"), ("highPrice", "high"), ("lowPrice", "low")):
+                    v = to_float(row.get(src_k))
+                    if v and v > 50:
+                        bar[dst_k] = round(v, 2)
+                out[d] = bar
+        print(f"[info] Daum KPI200 fetched {len(out)} daily bars")
     except Exception as exc:
         print(f"[warn] Daum KPI200 failed: {exc}", file=sys.stderr)
     return out
@@ -235,16 +298,71 @@ def fetch_yahoo_kospi200():
         result = (data.get("chart") or {}).get("result") or []
         if result:
             ts_list = result[0].get("timestamp") or []
-            closes = (((result[0].get("indicators") or {}).get("quote") or [{}])[0]).get("close") or []
+            q = ((result[0].get("indicators") or {}).get("quote") or [{}])[0]
+            opens = q.get("open") or []
+            highs = q.get("high") or []
+            lows = q.get("low") or []
+            closes = q.get("close") or []
+            vols = q.get("volume") or []
             kst = dt.timezone(dt.timedelta(hours=9))
-            for ts, c in zip(ts_list, closes):
-                pt = to_float(c)
-                if ts and pt and pt > 50:
+            for i, ts in enumerate(ts_list):
+                c = to_float(closes[i]) if i < len(closes) else None
+                if ts and c and c > 50:
                     d = dt.datetime.fromtimestamp(int(ts), tz=kst).strftime("%Y-%m-%d")
-                    out[d] = round(pt, 2)
-        print(f"[info] Yahoo query2 ^KS200 fetched {len(out)} daily closes")
+                    bar = {"close": round(c, 2)}
+                    o = to_float(opens[i]) if i < len(opens) else None
+                    h = to_float(highs[i]) if i < len(highs) else None
+                    l = to_float(lows[i]) if i < len(lows) else None
+                    v = to_float(vols[i]) if i < len(vols) else None
+                    if o and o > 50:
+                        bar["open"] = round(o, 2)
+                    if h and h > 50:
+                        bar["high"] = round(h, 2)
+                    if l and l > 50:
+                        bar["low"] = round(l, 2)
+                    if v and v > 0:
+                        bar["vol"] = round(v, 2)
+                    out[d] = bar
+        print(f"[info] Yahoo query2 ^KS200 fetched {len(out)} daily bars")
     except Exception as exc:
         print(f"[warn] Yahoo query2 ^KS200 failed: {exc}", file=sys.stderr)
+    return out
+
+
+def fetch_naver_investor_flow(pages=3):
+    """Best-effort KOSPI daily net buy by investor type (100M KRW / 亿韩元)."""
+    out = {}
+    bizdate = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).strftime("%Y%m%d")
+    try:
+        for page in range(1, pages + 1):
+            html = http_get_text(
+                "finance.naver.com",
+                "/sise/investorDealTrendDay.naver",
+                params={"bizdate": bizdate, "sosok": "", "page": str(page)},
+                headers={"Referer": "https://finance.naver.com/sise/sise_trans_style.naver"},
+                encoding="euc-kr",
+            )
+            # Table rows: <td>YY.MM.DD</td> <td class="rate_down/up">retail</td> <td>foreign</td> <td>inst</td>
+            for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.S):
+                dm = re.search(r'<td[^>]*class="date2"[^>]*>(\d{2})\.(\d{2})\.(\d{2})</td>', tr)
+                if not dm:
+                    continue
+                full_d = f"20{dm.group(1)}-{dm.group(2)}-{dm.group(3)}"
+                nums = re.findall(r'<td[^>]*class="rate_[^"]*"[^>]*>([+\-]?\d[\d,]*)</td>', tr)
+                if len(nums) >= 3:
+                    retail = to_float(nums[0])
+                    foreign = to_float(nums[1])
+                    inst = to_float(nums[2])
+                    if foreign is not None and inst is not None:
+                        out[full_d] = {
+                            "retailNet": round(retail, 2) if retail is not None else None,
+                            "foreignNet": round(foreign, 2),
+                            "instNet": round(inst, 2),
+                        }
+        if out:
+            print(f"[info] Naver KOSPI investor flow fetched {len(out)} trading days")
+    except Exception as exc:
+        print(f"[warn] Naver investor flow skipped: {exc}", file=sys.stderr)
     return out
 
 
@@ -253,53 +371,71 @@ def main():
     records = load_existing_json()
     load_local_krx_csvs(records)
 
-    live_closes = {}
+    live_bars = {}
     for fetcher in (
         fetch_naver_fchart_kospi200,
         fetch_naver_html_kospi200,
         fetch_daum_kospi200,
         fetch_yahoo_kospi200,
     ):
-        live_closes = fetcher()
-        if live_closes:
+        live_bars = fetcher()
+        if live_bars:
             break
 
-    if require_live and not live_closes:
+    if require_live and not live_bars:
         print("[error] all live KOSPI 200 sources failed", file=sys.stderr)
         sys.exit(1)
 
+    investor_flows = fetch_naver_investor_flow(pages=3) if live_bars else {}
+
     # Merge any newer dates using cap-weighted propagation from last known anchor
-    all_dates = sorted(set(records.keys()) | set(live_closes.keys()))
+    all_dates = sorted(set(records.keys()) | set(live_bars.keys()))
     last_cap = None
     last_pt = None
     for d in all_dates:
         rec = records.get(d)
-        live_pt = live_closes.get(d)
+        bar = live_bars.get(d)
+        live_pt = bar.get("close") if bar else None
         if rec and rec.get("cap"):
             if live_pt and not rec.get("point"):
                 rec["point"] = live_pt
+            if bar:
+                for k in ("open", "high", "low", "vol"):
+                    if bar.get(k) is not None and rec.get(k) is None:
+                        rec[k] = bar[k]
             last_cap = rec["cap"]
             if rec.get("point"):
                 last_pt = rec["point"]
         elif live_pt and last_cap and last_pt:
             est_cap = round(last_cap * (live_pt / last_pt), 2)
-            records[d] = {
+            rec = {
                 "fullDate": d,
                 "date": d[5:].replace("-", "/"),
                 "cap": est_cap,
                 "point": live_pt,
                 "capSource": "index_ratio",
             }
+            for k in ("open", "high", "low", "vol"):
+                if bar.get(k) is not None:
+                    rec[k] = bar[k]
+            records[d] = rec
             last_cap = est_cap
             last_pt = live_pt
+
+        if d in records and d in investor_flows:
+            flow = investor_flows[d]
+            for fk in ("foreignNet", "instNet", "retailNet"):
+                if flow.get(fk) is not None:
+                    records[d][fk] = flow[fk]
 
     final_dates = sorted(records.keys())[-MAX_DAYS:]
     output = []
     for d in final_dates:
         r = records[d]
         entry = {"date": r["date"], "fullDate": r["fullDate"], "cap": r["cap"]}
-        if r.get("point"):
-            entry["point"] = r["point"]
+        for k in ("point", "open", "high", "low", "vol", "val", "foreignNet", "instNet", "retailNet"):
+            if r.get(k) is not None:
+                entry[k] = r[k]
         output.append(entry)
 
     if not output:

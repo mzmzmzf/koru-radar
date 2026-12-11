@@ -467,6 +467,7 @@
 
             <!-- 2.5 盘面五维联动裁判条（主图定调 + 盘外否决/仓位油门） -->
             <div id="chartVerdictBar" style="display:none; margin:0 0 6px 0;"></div>
+            <div id="btcTurnRadarStrip" style="display:none; margin:0 0 6px 0;"></div>
 
             <!-- 3. 核心 K 线主画布 + 右侧可折叠快捷作战侧栏 -->
             <div class="chart-split-stage" id="chartSplitStage">
@@ -1437,6 +1438,7 @@
                     </svg>
                 </div>
             </div>
+            <div id="kospiFlowRadarCard" style="display:none;"></div>
         </div>
 
         <!-- 子模块 4: 汇率总阀与衍生品情绪 -->
@@ -2147,9 +2149,11 @@
     <script src="./js/daily-brief.js?v=20261206-v81"></script>
     <script src="./js/orderbook-wall.js?v=20261209-v95"></script>
     <script src="./js/oi-subchart.js?v=20261209-v95"></script>
-    <script src="./js/capital-radar.js?v=20261209-v95"></script>
+    <script src="./js/capital-radar.js?v=20261211-v96"></script>
     <script src="./js/options-expiry.js?v=20261209-v95"></script>
     <script src="./js/chart-verdict.js?v=20261209-v95"></script>
+    <script src="./js/kospi-flow.js?v=20261211-v96"></script>
+    <script src="./js/btc-turn-radar.js?v=20261211-v96"></script>
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js"></script>
     <script src="./js/rolling-nav-15m.js"></script>
@@ -5856,6 +5860,9 @@ export default {
                 updateLwHudText(latestBar);
                 if (typeof window.updateChartVerdictBar === "function") {
                     window.updateChartVerdictBar(enriched, symObj, reqInterval);
+                }
+                if (typeof window.updateBtcTurnRadarStrip === "function") {
+                    window.updateBtcTurnRadarStrip(symObj);
                 }
                 updateWorkbenchIntelligencePanel(enriched, symObj, reqInterval);
                 checkPriceAlertsForSymbol(getCurrentSymKey(), latestBar.close, symObj.ticker, dec);
@@ -11011,6 +11018,7 @@ export default {
                     }
                     switchKospiChartSpan(kospiChartSpan);
                     renderMappingTable();
+                    if (typeof window.renderKospiFlowRadar === "function") window.renderKospiFlowRadar(fullKospiHistoryCache);
                     showToast(`✅ 已成功解析 ${file.name}（共 ${parsed.length} 个交易日，最新 ${latest.date}）`);
                 } else {
                     showToast("⚠️ 未能识别该 CSV 列结构，请确认文件包含 일자/종가/상장시가총액 字段");
@@ -11029,6 +11037,7 @@ export default {
             }
             switchKospiChartSpan(kospiChartSpan);
             renderMappingTable();
+            if (typeof window.renderKospiFlowRadar === "function") window.renderKospiFlowRadar(fullKospiHistoryCache);
         }
 
         async function fetchKospiHistoryData(forceRefresh = false) {

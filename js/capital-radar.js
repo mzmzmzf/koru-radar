@@ -418,6 +418,8 @@
 
         return `
             <div style="display:flex; flex-direction:column; gap:10px; padding:4px 2px;">
+                <!-- BTC 方向掉头/拐点雷达 (4H 5维共振) -->
+                <div id="etfBtcTurnRadarWrap"></div>
                 <!-- 顶部总判定 & 统帅发令枪 -->
                 <div style="background:${ev.verdictBg}; border:1px solid ${ev.verdictColor}55; border-radius:10px; padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
                     <div style="display:flex; flex-direction:column; gap:3px;">
@@ -524,6 +526,9 @@
 
         if (!force && capitalRadarCache && (Date.now() - capitalRadarTs) < CAPITAL_CACHE_TTL_MS) {
             wrap.innerHTML = renderCapitalRadarHtml(capitalRadarCache);
+            if (typeof window.renderBtcTurnRadarCard === "function") {
+                window.renderBtcTurnRadarCard("etfBtcTurnRadarWrap", false);
+            }
             if (typeof window.renderOptionsExpirySection === "function") {
                 window.renderOptionsExpirySection("etfOptionsExpiryWrap", false);
             }
@@ -543,6 +548,9 @@
         capitalRadarCache = { stable, spot, deriv, ts: Date.now() };
         capitalRadarTs = Date.now();
         wrap.innerHTML = renderCapitalRadarHtml(capitalRadarCache);
+        if (typeof window.renderBtcTurnRadarCard === "function") {
+            window.renderBtcTurnRadarCard("etfBtcTurnRadarWrap", force);
+        }
         if (typeof window.renderOptionsExpirySection === "function") {
             window.renderOptionsExpirySection("etfOptionsExpiryWrap", force);
         }

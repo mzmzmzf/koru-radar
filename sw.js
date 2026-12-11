@@ -1,4 +1,4 @@
-const CACHE_NAME = "quant-terminal-v95";
+const CACHE_NAME = "quant-terminal-v96";
 const ASSETS = [
     "./",
     "./index.html",
@@ -14,6 +14,8 @@ const ASSETS = [
     "./js/capital-radar.js",
     "./js/options-expiry.js",
     "./js/chart-verdict.js",
+    "./js/kospi-flow.js",
+    "./js/btc-turn-radar.js",
     "./js/key-levels.js",
     "./js/pyramid-hub.js",
     "./js/rolling-nav-15m.js",
