@@ -25,6 +25,7 @@ FARSIDE_URLS = {
     "eth": "https://farside.co.uk/ethereum-etf-flow-all-data/",
 }
 DEFILLAMA_STABLE_URL = "https://stablecoins.llama.fi/stablecoincharts/all"
+DEFILLAMA_STABLE_LIST_URL = "https://stablecoins.llama.fi/stablecoins?includePrices=false"
 
 MONTH_MAP = {
     "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
@@ -270,6 +271,121 @@ def fetch_stablecoins():
         return []
 
 
+def fetch_stablecoin_breakdown():
+    """Fetch USDT / USDC / USDe / DAI 7D & 30D net changes and Ethereum/Tron/Solana chain shares from DeFiLlama."""
+    try:
+        raw = http_get_text(DEFILLAMA_STABLE_LIST_URL, timeout=20)
+        payload = json.loads(raw)
+        assets = payload.get("peggedAssets") if isinstance(payload, dict) else []
+        if not assets:
+            return None
+
+        def peg_val(obj):
+            if not isinstance(obj, dict):
+                return 0.0
+            v = obj.get("peggedUSD")
+            try:
+                return float(v) if v is not None else 0.0
+            except (TypeError, ValueError):
+                return 0.0
+
+        target_syms = {"USDT", "USDC", "USDE", "DAI", "USDS"}
+        coins = {}
+        chain_totals = {"Ethereum": [0.0, 0.0], "Tron": [0.0, 0.0], "Solana": [0.0, 0.0]}
+        total_all = 0.0
+
+        for a in assets:
+            sym_u = str(a.get("symbol") or "").strip().upper()
+            cur = peg_val(a.get("circulating"))
+            total_all += cur
+            if sym_u in target_syms:
+                d1 = peg_val(a.get("circulatingPrevDay"))
+                d7 = peg_val(a.get("circulatingPrevWeek"))
+                d30 = peg_val(a.get("circulatingPrevMonth"))
+                key = "USDe" if sym_u == "USDE" else sym_u
+                if key not in coins or cur > coins[key]["curUsd"]:
+                    coins[key] = {
+                        "symbol": key,
+                        "curUsd": cur,
+                        "totalB": round(cur / 1e9, 3),
+                        "chg1dB": round((cur - d1) / 1e9, 3) if d1 > 0 else 0.0,
+                        "chg7dB": round((cur - d7) / 1e9, 3) if d7 > 0 else 0.0,
+                        "chg30dB": round((cur - d30) / 1e9, 3) if d30 > 0 else 0.0,
+                    }
+            chain_map = a.get("chainCirculating") or {}
+            for cname in ("Ethereum", "Tron", "Solana"):
+                cinfo = chain_map.get(cname)
+                if isinstance(cinfo, dict):
+                    c_cur = peg_val(cinfo.get("current"))
+                    c_w = peg_val(cinfo.get("circulatingPrevWeek"))
+                    chain_totals[cname][0] += c_cur
+                    chain_totals[cname][1] += c_w
+
+        coin_list = []
+        for k in ("USDT", "USDC", "USDe", "DAI", "USDS"):
+            if k in coins:
+                item = dict(coins[k])
+                item["sharePct"] = round((item["curUsd"] / total_all) * 100, 1) if total_all > 0 else 0.0
+                item.pop("curUsd", None)
+                coin_list.append(item)
+
+        chain_list = []
+        for cname in ("Ethereum", "Tron", "Solana"):
+            c_cur, c_w = chain_totals[cname]
+            chain_list.append({
+                "chain": cname,
+                "totalB": round(c_cur / 1e9, 2),
+                "chg7dB": round((c_cur - c_w) / 1e9, 2) if c_w > 0 else 0.0,
+                "sharePct": round((c_cur / total_all) * 100, 1) if total_all > 0 else 0.0,
+            })
+
+        return {
+            "source": "DeFiLlama",
+            "updatedAt": dt.datetime.utcnow().strftime("%Y-%m-%d"),
+            "coins": coin_list,
+            "chains": chain_list,
+        }
+    except Exception as e:
+        print(f"[warn] DeFiLlama stablecoin breakdown fetch failed: {e}", file=sys.stderr)
+        return None
+
+
+def fetch_btc_onchain_network():
+    """Fetch free BTC on-chain activity & fee metrics (mempool.space + blockchain.info)."""
+    out = {"source": "mempool.space + blockchain.info", "updatedAt": dt.datetime.utcnow().strftime("%Y-%m-%d")}
+    got_any = False
+    try:
+        fees = json.loads(http_get_text("https://mempool.space/api/v1/fees/recommended", timeout=12))
+        if isinstance(fees, dict) and fees.get("fastestFee") is not None:
+            out["fastestFee"] = int(fees["fastestFee"])
+            out["halfHourFee"] = int(fees.get("halfHourFee", fees["fastestFee"]))
+            got_any = True
+    except Exception as e:
+        print(f"[warn] mempool fees fetch failed: {e}", file=sys.stderr)
+    try:
+        mp = json.loads(http_get_text("https://mempool.space/api/mempool", timeout=12))
+        if isinstance(mp, dict) and mp.get("count") is not None:
+            out["mempoolTxCount"] = int(mp["count"])
+            got_any = True
+    except Exception as e:
+        print(f"[warn] mempool stats fetch failed: {e}", file=sys.stderr)
+    try:
+        st = json.loads(http_get_text("https://api.blockchain.info/stats", timeout=15))
+        if isinstance(st, dict):
+            if st.get("hash_rate"):
+                out["hashRateEhs"] = round(float(st["hash_rate"]) / 1e9, 1)
+                got_any = True
+            if st.get("estimated_btc_sent"):
+                out["estBtcSent24h"] = round(float(st["estimated_btc_sent"]) / 1e8, 0)
+                got_any = True
+            if st.get("miners_revenue_usd"):
+                out["minersRevUsdM"] = round(float(st["miners_revenue_usd"]) / 1e6, 2)
+                got_any = True
+    except Exception as e:
+        print(f"[warn] blockchain.info stats fetch failed: {e}", file=sys.stderr)
+    return out if got_any else None
+
+
 def merge_etf_rows(existing_rows, new_rows):
     by_date = {}
     for r in existing_rows or []:
@@ -389,6 +505,18 @@ def main():
         if stables:
             doc["stablecoins"] = {"source": "DeFiLlama", "rows": stables}
             print(f"[stablecoins] synced {len(stables)} daily points (latest {stables[-1]['date']}: ${stables[-1]['totalB']}B)")
+
+        breakdown = fetch_stablecoin_breakdown()
+        if breakdown:
+            doc["stablecoinBreakdown"] = breakdown
+            print(f"[stablecoinBreakdown] synced {len(breakdown.get('coins', []))} coins & {len(breakdown.get('chains', []))} chains")
+
+        onchain = fetch_btc_onchain_network()
+        if onchain:
+            prev_oc = doc.get("onchain") if isinstance(doc.get("onchain"), dict) else {}
+            prev_oc.update(onchain)
+            doc["onchain"] = prev_oc
+            print(f"[onchain] synced network metrics: {onchain}")
 
     doc["updatedAt"] = dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
     os.makedirs(os.path.dirname(DATA_PATH), exist_ok=True)

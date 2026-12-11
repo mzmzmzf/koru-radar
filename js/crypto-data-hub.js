@@ -20,6 +20,9 @@
         btcIssuers: ["IBIT", "FBTC", "BITB", "ARKB", "BTCO", "EZBC", "BRRR", "HODL", "BTCW", "GBTC", "BTC"],
         ethIssuers: ["ETHA", "FETH", "ETHW", "CETH", "ETHV", "QETH", "EZET", "ETHE", "ETH"],
         stableRows: [],
+        stableBreakdown: null,
+        onchain: null,
+        cbPremium: null,
         btcSource: "同步中...",
         ethSource: "同步中...",
         hoverIdx: -1,
@@ -152,6 +155,12 @@
             if (data && data.stablecoins && Array.isArray(data.stablecoins.rows) && data.stablecoins.rows.length) {
                 state.stableRows = data.stablecoins.rows;
             }
+            if (data && data.stablecoinBreakdown && Array.isArray(data.stablecoinBreakdown.coins)) {
+                state.stableBreakdown = data.stablecoinBreakdown;
+            }
+            if (data && data.onchain && typeof data.onchain === "object") {
+                state.onchain = Object.assign({}, state.onchain || {}, data.onchain);
+            }
         } catch (_) {}
         const ov = loadCsvOverrides();
         if (ov.btc.length) state.btcRows = mergeRowsByDate(state.btcRows, ov.btc);
@@ -241,6 +250,165 @@
                 if (rows.length) state.stableRows = rows;
             }
         } catch (_) {}
+    }
+
+    async function fetchLiveStablecoinBreakdown() {
+        try {
+            const url = "https://stablecoins.llama.fi/stablecoins?includePrices=false";
+            let payload = null;
+            if (typeof smartFetchJson === "function") {
+                const res = await smartFetchJson(url, { timeoutMs: 8500 });
+                if (res && res.data && Array.isArray(res.data.peggedAssets)) payload = res.data;
+            }
+            if (!payload) {
+                const r = await fetch(url);
+                if (r.ok) payload = await r.json();
+            }
+            const assets = payload && Array.isArray(payload.peggedAssets) ? payload.peggedAssets : [];
+            if (!assets.length) return;
+
+            const pegVal = (o) => {
+                const v = Number(o && o.peggedUSD);
+                return Number.isFinite(v) ? v : 0;
+            };
+            const wanted = new Set(["USDT", "USDC", "USDE", "DAI", "USDS"]);
+            const bySym = {};
+            const chainMap = { Ethereum: [0, 0], Tron: [0, 0], Solana: [0, 0] };
+            let totalAll = 0;
+
+            assets.forEach(a => {
+                const symU = String(a?.symbol || "").trim().toUpperCase();
+                const cur = pegVal(a?.circulating);
+                totalAll += cur;
+                if (wanted.has(symU)) {
+                    const key = symU === "USDE" ? "USDe" : symU;
+                    const d1 = pegVal(a?.circulatingPrevDay);
+                    const d7 = pegVal(a?.circulatingPrevWeek);
+                    const d30 = pegVal(a?.circulatingPrevMonth);
+                    if (!bySym[key] || cur > bySym[key]._cur) {
+                        bySym[key] = {
+                            _cur: cur,
+                            symbol: key,
+                            totalB: Math.round((cur / 1e9) * 1000) / 1000,
+                            chg1dB: d1 > 0 ? Math.round(((cur - d1) / 1e9) * 1000) / 1000 : 0,
+                            chg7dB: d7 > 0 ? Math.round(((cur - d7) / 1e9) * 1000) / 1000 : 0,
+                            chg30dB: d30 > 0 ? Math.round(((cur - d30) / 1e9) * 1000) / 1000 : 0
+                        };
+                    }
+                }
+                const cc = a?.chainCirculating || {};
+                ["Ethereum", "Tron", "Solana"].forEach(cn => {
+                    if (cc[cn]) {
+                        chainMap[cn][0] += pegVal(cc[cn].current);
+                        chainMap[cn][1] += pegVal(cc[cn].circulatingPrevWeek);
+                    }
+                });
+            });
+
+            const coins = ["USDT", "USDC", "USDe", "DAI", "USDS"].filter(k => bySym[k]).map(k => {
+                const o = bySym[k];
+                return {
+                    symbol: o.symbol,
+                    totalB: o.totalB,
+                    chg1dB: o.chg1dB,
+                    chg7dB: o.chg7dB,
+                    chg30dB: o.chg30dB,
+                    sharePct: totalAll > 0 ? Math.round((o._cur / totalAll) * 1000) / 10 : 0
+                };
+            });
+            const chains = ["Ethereum", "Tron", "Solana"].map(cn => ({
+                chain: cn,
+                totalB: Math.round((chainMap[cn][0] / 1e9) * 100) / 100,
+                chg7dB: chainMap[cn][1] > 0 ? Math.round(((chainMap[cn][0] - chainMap[cn][1]) / 1e9) * 100) / 100 : 0,
+                sharePct: totalAll > 0 ? Math.round((chainMap[cn][0] / totalAll) * 1000) / 10 : 0
+            }));
+            state.stableBreakdown = {
+                source: "DeFiLlama 实时",
+                updatedAt: new Date().toISOString().slice(0, 10),
+                coins,
+                chains
+            };
+        } catch (_) {}
+    }
+
+    async function fetchLiveCoinbasePremium() {
+        async function getJson(url) {
+            if (typeof smartFetchJson === "function") {
+                try {
+                    const r = await smartFetchJson(url, { timeoutMs: 6000 });
+                    if (r && r.data !== undefined) return r.data;
+                } catch (_) {}
+            }
+            try {
+                const r = await fetch(url);
+                if (r.ok) return await r.json();
+            } catch (_) {}
+            return null;
+        }
+        try {
+            const [cb, bn] = await Promise.all([
+                getJson("https://api.coinbase.com/v2/prices/BTC-USD/spot"),
+                getJson("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT")
+            ]);
+            const cbPx = Number(cb?.data?.amount);
+            const bnPx = Number(bn?.price);
+            if (Number.isFinite(cbPx) && cbPx > 0 && Number.isFinite(bnPx) && bnPx > 0) {
+                const diffUsd = cbPx - bnPx;
+                const pct = (diffUsd / bnPx) * 100;
+                state.cbPremium = { cbPx, bnPx, diffUsd, pct, ts: Date.now() };
+                window.coinbasePremiumPct = pct;
+            }
+        } catch (_) {}
+    }
+
+    async function fetchLiveOnchainNetwork() {
+        async function getJson(url) {
+            if (typeof smartFetchJson === "function") {
+                try {
+                    const r = await smartFetchJson(url, { timeoutMs: 6000 });
+                    if (r && r.data !== undefined) return r.data;
+                } catch (_) {}
+            }
+            try {
+                const r = await fetch(url);
+                if (r.ok) return await r.json();
+            } catch (_) {}
+            return null;
+        }
+        const [fees, mp, bcStats] = await Promise.all([
+            getJson("https://mempool.space/api/v1/fees/recommended"),
+            getJson("https://mempool.space/api/mempool"),
+            getJson("https://api.blockchain.info/stats?cors=true")
+        ]);
+        const next = Object.assign({ source: "mempool.space + blockchain.info" }, state.onchain || {});
+        let updated = false;
+        if (fees && Number.isFinite(Number(fees.fastestFee))) {
+            next.fastestFee = Math.round(Number(fees.fastestFee));
+            next.halfHourFee = Math.round(Number(fees.halfHourFee || fees.fastestFee));
+            updated = true;
+        }
+        if (mp && Number.isFinite(Number(mp.count))) {
+            next.mempoolTxCount = Math.round(Number(mp.count));
+            updated = true;
+        }
+        if (bcStats && typeof bcStats === "object") {
+            if (Number(bcStats.hash_rate) > 0) {
+                next.hashRateEhs = Math.round((Number(bcStats.hash_rate) / 1e9) * 10) / 10;
+                updated = true;
+            }
+            if (Number(bcStats.estimated_btc_sent) > 0) {
+                next.estBtcSent24h = Math.round(Number(bcStats.estimated_btc_sent) / 1e8);
+                updated = true;
+            }
+            if (Number(bcStats.miners_revenue_usd) > 0) {
+                next.minersRevUsdM = Math.round((Number(bcStats.miners_revenue_usd) / 1e6) * 100) / 100;
+                updated = true;
+            }
+        }
+        if (updated) {
+            next.updatedAt = new Date().toISOString().slice(0, 10);
+            state.onchain = next;
+        }
     }
 
     async function fetchDerivCompare() {
@@ -471,6 +639,124 @@
                         </svg>
                     </div>
                 </div>
+                ${renderStablecoinBreakdownRows()}
+            </div>
+        `;
+    }
+
+    function renderStablecoinBreakdownRows() {
+        const bd = state.stableBreakdown;
+        if (!bd || !Array.isArray(bd.coins) || !bd.coins.length) {
+            return `<div style="font-size:10.5px; color:var(--text-muted); margin-top:8px; padding-top:6px; border-top:1px dashed var(--border-color);">⏳ 正在拆解 USDT / USDC / USDe 币种结构与公链弹药分布...</div>`;
+        }
+        const tagMap = {
+            USDT: "亚太/币安主力",
+            USDC: "欧美机构/CB",
+            USDe: "套利杠杆晴雨表",
+            DAI: "DeFi 抵押",
+            USDS: "Sky 生态"
+        };
+        const coinCards = bd.coins.slice(0, 3).map(c => {
+            const c7 = Number(c.chg7dB) || 0;
+            const c30 = Number(c.chg30dB) || 0;
+            return `
+                <div style="background:rgba(15,23,42,0.12); border:1px solid var(--border-color); border-radius:7px; padding:6px 8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+                        <span style="font-size:11px; font-weight:800; color:var(--text-main);">${esc(c.symbol)} <span style="font-weight:500; font-size:9.5px; color:var(--text-muted);">${tagMap[c.symbol] || ""}</span></span>
+                        <span style="font-size:10px; font-family:monospace; color:var(--neon-cyan);">$${Number(c.totalB).toFixed(2)}B (${c.sharePct}%)</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:10.5px; font-family:monospace; margin-top:3px;">
+                        <span style="color:${c7 >= 0 ? "var(--neon-emerald)" : "var(--neon-red)"};">7D ${c7 >= 0 ? "+" : ""}$${c7.toFixed(2)}B</span>
+                        <span style="color:${c30 >= 0 ? "var(--neon-emerald)" : "var(--neon-red)"};">30D ${c30 >= 0 ? "+" : ""}$${c30.toFixed(2)}B</span>
+                    </div>
+                </div>
+            `;
+        }).join("");
+
+        const chainBadges = (bd.chains || []).map(ch => {
+            const d7 = Number(ch.chg7dB) || 0;
+            return `<span style="font-family:monospace; font-size:10px; padding:2px 6px; border-radius:4px; border:1px solid var(--border-color); background:rgba(15,23,42,0.08); color:var(--text-main);"><b>${esc(ch.chain)}</b> $${Number(ch.totalB).toFixed(1)}B (${ch.sharePct}%) <span style="color:${d7 >= 0 ? "var(--neon-emerald)" : "var(--neon-red)"};">7D ${d7 >= 0 ? "+" : ""}${d7.toFixed(2)}B</span></span>`;
+        }).join(" ");
+
+        return `
+            <div style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border-color);">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:7px;">
+                    ${coinCards}
+                </div>
+                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:7px;">
+                    <span style="font-size:10px; color:var(--text-muted); font-weight:700;">🌐 主力公链弹药：</span>
+                    ${chainBadges}
+                </div>
+            </div>
+        `;
+    }
+
+    function renderOnchainTier1Card() {
+        const cb = state.cbPremium;
+        const oc = state.onchain || {};
+        const fee = Number.isFinite(Number(oc.fastestFee)) ? Number(oc.fastestFee) : null;
+        const mpCnt = Number.isFinite(Number(oc.mempoolTxCount)) ? Number(oc.mempoolTxCount) : null;
+        const hashEhs = Number.isFinite(Number(oc.hashRateEhs)) ? Number(oc.hashRateEhs) : null;
+        const btcSent = Number.isFinite(Number(oc.estBtcSent24h)) ? Number(oc.estBtcSent24h) : null;
+        const minersM = Number.isFinite(Number(oc.minersRevUsdM)) ? Number(oc.minersRevUsdM) : null;
+
+        const cbBadge = cb
+            ? (cb.pct >= 0.05
+                ? { txt: "🟢 美国机构主动扫货", col: "var(--neon-emerald)" }
+                : (cb.pct <= -0.05 ? { txt: "🔴 美盘机构抛压主导", col: "var(--neon-red)" } : { txt: "🟡 美亚盘价差平衡", col: "var(--neon-amber)" }))
+            : { txt: "同步中...", col: "var(--text-muted)" };
+
+        const feeBadge = fee !== null
+            ? (fee >= 25
+                ? { txt: "🔥 链上转账拥堵/异动", col: "var(--neon-red)" }
+                : (fee >= 8 ? { txt: "🟡 链上活跃换手", col: "var(--neon-amber)" } : { txt: "🟢 低费率静默期", col: "var(--neon-emerald)" }))
+            : { txt: "同步中...", col: "var(--text-muted)" };
+
+        // 综合判词：把稳定币主力方向 + Coinbase 溢价 + 链上活跃度合成一句实战结论
+        const usdc = state.stableBreakdown?.coins?.find(c => c.symbol === "USDC");
+        const usdt = state.stableBreakdown?.coins?.find(c => c.symbol === "USDT");
+        const parts = [];
+        if (cb) parts.push(`Coinbase 实时溢价 ${cb.pct >= 0 ? "+" : ""}${cb.pct.toFixed(3)}%（${cbBadge.txt.replace(/^[^\s]+\s/, "")}）`);
+        if (usdc && usdt) {
+            const usdc7 = Number(usdc.chg7dB) || 0;
+            const usdt7 = Number(usdt.chg7dB) || 0;
+            parts.push(`7D 弹药分流：USDC ${usdc7 >= 0 ? "+" : ""}$${usdc7.toFixed(2)}B vs USDT ${usdt7 >= 0 ? "+" : ""}$${usdt7.toFixed(2)}B`);
+        }
+        if (fee !== null) parts.push(`链上优先费率 ${fee} sat/vB（${feeBadge.txt.replace(/^[^\s]+\s/, "")}）`);
+        const verdict = parts.length ? parts.join(" · ") : "正在聚合 Coinbase 实时溢价与 BTC 链上真实活跃数据...";
+        const vCol = cb ? cbBadge.col : "var(--neon-cyan)";
+
+        return `
+            <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-left:3px solid ${vCol}; border-radius:10px; padding:10px 12px; margin-top:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <span style="font-size:12.5px; font-weight:800; color:var(--text-main);">⛓️ BTC 链上真金白银监控（第一档 · 实时零成本直连）</span>
+                    <span style="font-size:10.5px; color:var(--text-muted);">Coinbase 溢价 + mempool.space + blockchain.info</span>
+                </div>
+                <div style="font-size:11px; color:var(--text-main); margin-top:5px; padding:5px 8px; border-radius:6px; background:rgba(15,23,42,0.08); border:1px solid var(--border-color);">
+                    ${esc(verdict)}
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-top:8px;">
+                    <div style="background:rgba(15,23,42,0.14); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">Coinbase 现货溢价（实时）</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:${cbBadge.col};">${cb ? `${cb.pct >= 0 ? "+" : ""}${cb.pct.toFixed(3)}%` : "--"}</div>
+                        <div style="font-size:10px; color:${cbBadge.col};">${cb ? `${cb.diffUsd >= 0 ? "+" : ""}$${cb.diffUsd.toFixed(1)} · ${cbBadge.txt}` : "同步中..."}</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.14); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">链上 Gas / 内存池待确认</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:${feeBadge.col};">${fee !== null ? `${fee} sat/vB` : "--"}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">${mpCnt !== null ? `待确认 ${mpCnt.toLocaleString()} 笔 · ${feeBadge.txt}` : feeBadge.txt}</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.14); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">24H 链上真实转移量</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:var(--neon-cyan);">${btcSent !== null ? `${btcSent.toLocaleString()} BTC` : "--"}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">剔除找零后的真实链上结算</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.14); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">全网算力 / 矿工24H收入</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:var(--text-main);">${hashEhs !== null ? `${hashEhs} EH/s` : "--"}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">${minersM !== null ? `矿工日产值 $${minersM.toFixed(1)}M` : "衡量矿工基本盘与抛压基线"}</div>
+                    </div>
+                </div>
             </div>
         `;
     }
@@ -591,6 +877,7 @@
             </div>
 
             ${renderStablecoinCard()}
+            ${renderOnchainTier1Card()}
         `;
     }
 
@@ -785,6 +1072,9 @@
                 fetchLiveEtfHotMerge("btc", force),
                 fetchLiveEtfHotMerge("eth", force),
                 fetchLiveStablecoins(),
+                fetchLiveStablecoinBreakdown(),
+                fetchLiveCoinbasePremium(),
+                fetchLiveOnchainNetwork(),
                 fetchDerivCompare()
             ]);
         } finally {
