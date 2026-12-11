@@ -710,6 +710,7 @@
 
     window.initPyramidHubView = function () {
         renderHubUI();
+        if (typeof window.initPyramidBlueprint === "function") window.initPyramidBlueprint();
         window.pyrHubSetActionTab(activeActionTab);
         fetchSymbolLivePrice(hubState.activeSymbol).then(p => {
             if (p > 0) renderHubUI();
