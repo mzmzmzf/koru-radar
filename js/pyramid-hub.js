@@ -356,6 +356,10 @@
             if (effSl > 0 && worstNet < 0) {
                 warnings.push(`未锁死零亏损：打穿新止损仍净亏 $${Math.abs(worstNet).toFixed(1)}，请先推过新BEP`);
             }
+            // 3.5 单向不回退锁利防呆（做多只升不降，做空只降不升）
+            if (pos.currentSl > 0 && newSl > 0 && (isLong ? (newSl < pos.currentSl) : (newSl > pos.currentSl))) {
+                warnings.push(`⛔ 单向不回退拦截：${isLong ? "做多锁利线只升不降" : "做空锁利线只降不升"}（当前已收紧至 ${pos.currentSl}，严禁往回拉至 ${newSl}）`);
+            }
         }
         // 4. 强平线红灯
         if (effSl > 0 && newLiq > 0 && (isLong ? effSl <= newLiq : effSl >= newLiq)) {
@@ -410,13 +414,17 @@
             box.innerHTML = `<div style="font-family:monospace; font-size:11px;">预计减仓 <b>${cut} ${sym}</b>，本笔落袋 <b style="color:${estPnl >= 0 ? '#34d399' : '#f87171'};">${estPnl >= 0 ? '+$' : '-$'}${Math.abs(estPnl).toFixed(1)}</b>，剩余持仓 <b>${(m.qty - cut).toFixed(4)} ${sym}</b>。</div>`;
         } else if (activeActionTab === "SL") {
             if (m.qty <= 0 || newSl <= 0) {
-                box.innerHTML = `<div style="color:var(--text-muted); font-size:11px;">输入新的移动止损位，校验打穿止损后的最坏净锁盈。</div>`;
+                box.innerHTML = `<div style="color:var(--text-muted); font-size:11px;">输入新的移动止损位，校验打穿止损后的最坏净锁盈与单向不回退纪律。</div>`;
                 return;
             }
             const worst = m.realizedPnl + (m.isLong ? (newSl - m.avg) : (m.avg - newSl)) * m.qty - m.avg * m.qty * 0.002;
             const refPx = liveP > 0 ? liveP : m.avg;
             const buf = ((m.isLong ? (refPx - newSl) : (newSl - refPx)) / refPx) * 100;
-            box.innerHTML = `<div style="font-family:monospace; font-size:11px;">移动止损至 <b>${newSl.toFixed(dec)}</b>（距现价缓冲 <b>${buf.toFixed(2)}%</b>）· 最坏净锁盈 <b style="color:${worst >= 0 ? '#34d399' : '#f87171'};">${worst >= 0 ? '+$' : '-$'}${Math.abs(worst).toFixed(1)}</b></div>`;
+            const loosened = pos.currentSl > 0 && (m.isLong ? (newSl < pos.currentSl) : (newSl > pos.currentSl));
+            const ratchetWarn = loosened
+                ? `<div style="color:var(--neon-red); font-weight:800; margin-top:4px;">⛔ 单向不回退防呆拦截：${m.isLong ? "做多锁利线只升不降" : "做空锁利线只降不升"}！当前已收紧至 ${Number(pos.currentSl).toFixed(dec)}，严禁往回拉。</div>`
+                : `<div style="color:var(--neon-emerald); font-size:10.5px; margin-top:3px;">🔒 符合单向锁利纪律（${m.isLong ? "只升不降" : "只降不升"}）</div>`;
+            box.innerHTML = `<div style="font-family:monospace; font-size:11px;">移动止损至 <b>${newSl.toFixed(dec)}</b>（距现价缓冲 <b>${buf.toFixed(2)}%</b>）· 最坏净锁盈 <b style="color:${worst >= 0 ? 'var(--neon-emerald)' : 'var(--neon-red)'};">${worst >= 0 ? '+$' : '-$'}${Math.abs(worst).toFixed(1)}</b></div>${ratchetWarn}`;
         } else {
             if (m.qty <= 0 || px <= 0) {
                 box.innerHTML = `<div style="color:var(--text-muted); font-size:11px;">输入最终平仓价，结清当前 ${sym} 滚仓周期并计入复盘胜率统计。</div>`;

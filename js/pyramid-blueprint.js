@@ -80,13 +80,16 @@
         const givebackAtExit = Math.max(0, peakPnl - exitPnl);
         const hesitateLoss = Math.max(0, peakPnl); // 迟疑跌回均价线即回吐 100% 峰值浮盈
         const costSafe = isLong ? (exitPx > avg3 && peak > avg3) : (exitPx < avg3 && peak < avg3);
+        const rrExit = (rDist > 0 && exitPx > 0) ? (Math.abs(exitPx - p1) / rDist) : 0;
+        const rrPass = rrExit >= 2.0;
 
         return {
             valid: true, isLong, w1, w2, w3, wSum, riskUsd, rDist,
             p1, sl0, p2, p3, peak, exitPx,
             q1, q2, q3, q12, q123,
             avg1, avg2, avg3, be1, trail2,
-            peakPnl, exitPnl, lockRatioPct, givebackAtExit, hesitateLoss, costSafe
+            peakPnl, exitPnl, lockRatioPct, givebackAtExit, hesitateLoss, costSafe,
+            rrExit, rrPass
         };
     }
 
@@ -311,23 +314,27 @@
 
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:8px;">
                     <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:8px; padding:7px 9px;">
-                        <div style="font-size:10px; color:var(--text-muted);">整体持仓均价演进 (${w.totalCap} 仓位)</div>
-                        <div style="font-size:13.5px; font-weight:800; font-family:monospace; color:#34d399; margin-top:2px;">${m.valid ? `${fmtPx(m.avg1)} → ${fmtPx(m.avg2)} → ${fmtPx(m.avg3)}` : "--"}</div>
-                        <div style="font-size:10px; color:${m.costSafe ? "#34d399" : "#f87171"};">${m.valid ? (m.costSafe ? (isLong ? "✅ 成本始终在下方安全侧" : "✅ 成本始终在上方安全侧") : "⚠️ 成本偏近现价，请控制加仓幅度") : ""}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">整体持仓均价 P_avg (${w.totalCap} 仓位)</div>
+                        <div style="font-size:13.5px; font-weight:800; font-family:monospace; color:var(--neon-emerald); margin-top:2px;">${m.valid ? `${fmtPx(m.avg1)} → ${fmtPx(m.avg2)} → ${fmtPx(m.avg3)}` : "--"}</div>
+                        <div style="font-size:10px; color:${m.costSafe ? "var(--neon-emerald)" : "var(--neon-red)"};">${m.valid ? (m.costSafe ? (isLong ? "✅ 成本始终在下方安全侧 · 单向只升不降" : "✅ 成本始终在上方安全侧 · 单向只降不升") : "⚠️ 成本偏近现价，严禁盲目追高") : ""}</div>
                     </div>
                     <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:8px; padding:7px 9px;">
-                        <div style="font-size:10px; color:var(--text-muted);">★ 最佳整体止盈点锁利 (CHoCH)</div>
-                        <div style="font-size:14.5px; font-weight:800; font-family:monospace; color:#fbbf24; margin-top:2px;">${m.valid ? `+$${Math.round(m.exitPnl).toLocaleString()} (${m.lockRatioPct.toFixed(0)}%)` : "--"}</div>
-                        <div style="font-size:10px; color:var(--text-muted);">${m.valid ? `峰值浮盈 +$${Math.round(m.peakPnl).toLocaleString()} · 回撤 -$${Math.round(m.givebackAtExit).toLocaleString()}` : ""}</div>
+                        <div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between;"><span>★ 最佳整体止盈点锁利</span><b style="color:${m.rrPass ? "var(--neon-emerald)" : "var(--neon-red)"};">R:R ${m.valid ? m.rrExit.toFixed(2) : "--"}:1</b></div>
+                        <div style="font-size:14.5px; font-weight:800; font-family:monospace; color:var(--neon-amber); margin-top:2px;">${m.valid ? `+$${Math.round(m.exitPnl).toLocaleString()} (${m.lockRatioPct.toFixed(0)}%)` : "--"}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">${m.valid ? `峰值 +$${Math.round(m.peakPnl).toLocaleString()} · 含费 BE ${fmtPx(m.be1)}` : ""}</div>
                     </div>
-                    <div style="background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.3); border-radius:8px; padding:7px 9px;">
-                        <div style="font-size:10px; color:#fca5a5;">迟疑未平 → 利润大幅回吐风险</div>
-                        <div style="font-size:14.5px; font-weight:800; font-family:monospace; color:#f87171; margin-top:2px;">${m.valid ? `回吐 -$${Math.round(m.hesitateLoss).toLocaleString()} (100%)` : "--"}</div>
+                    <div style="background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.35); border-radius:8px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--neon-red); font-weight:700;">迟疑未平 → 利润大幅回吐风险</div>
+                        <div style="font-size:14.5px; font-weight:800; font-family:monospace; color:var(--neon-red); margin-top:2px;">${m.valid ? `回吐 -$${Math.round(m.hesitateLoss).toLocaleString()} (100%)` : "--"}</div>
                         <div style="font-size:10px; color:var(--text-muted);">破位 10/15 EMA + CHoCH 绝不恋战</div>
                     </div>
-                    <div style="background:${stag.bg}; border:1px solid ${stag.color}44; border-radius:8px; padding:7px 9px;">
-                        <div style="font-size:10px; color:${stag.color}; font-weight:700;">实时滞涨与 CHoCH 巡检</div>
+                    <div style="background:${stag.bg}; border:1px solid ${stag.color}55; border-radius:8px; padding:7px 9px;">
+                        <div style="font-size:10px; color:${stag.color}; font-weight:700;">实时整体止盈 / CHoCH 状态灯</div>
                         <div style="font-size:11px; color:var(--text-main); margin-top:3px; line-height:1.4;">${stag.desc}</div>
+                        <div style="display:flex; gap:5px; margin-top:5px; flex-wrap:wrap;">
+                            <button type="button" class="btn-outline" style="padding:2px 6px; font-size:10px;" onclick="pyrBpCopyExitChecklist()">📋 复制平仓清单</button>
+                            <button type="button" class="btn-outline" style="padding:2px 6px; font-size:10px; border-color:var(--neon-cyan); color:var(--neon-cyan);" onclick="pyrBpSyncExitToJournal()">📝 同步进复盘</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -400,6 +407,41 @@
         if (typeof switchBtcOrderMode === "function") switchBtcOrderMode("PYRAMID");
         if (typeof showToast === "function") {
             showToast("⚡ 已将四阶段滚仓参数一键同步至「加密战区 → 正金字塔滚仓开单台」");
+        }
+    };
+
+    window.pyrBpCopyExitChecklist = function () {
+        const m = computeModel();
+        const isLong = st.side !== "SHORT";
+        const w = getWeights();
+        const stag = detectLiveStagnation(isLong);
+        const lines = [
+            `【koru-radar 滚仓沙盒 · 整体止盈全平执行清单】`,
+            `方向：${isLong ? "做多 (LONG)" : "做空 (SHORT)"} | 仓位模板：${w.label}`,
+            `三档价位：① ${fmtPx(st.p1)} / ② ${fmtPx(st.p2)} / ③ ${fmtPx(st.p3)} | 合并均价 P_avg：${m.valid ? fmtPx(m.avg3) : "--"}`,
+            `初始硬止损 SL0：${fmtPx(st.sl0)} | 含费保本线 BE：${m.valid ? fmtPx(m.be1) : "--"} | 最佳整体止盈 (CHoCH)：${fmtPx(st.exitPx)}`,
+            `当前状态灯：${stag.level === "EXIT" ? "🚨 触发整体止盈 · 建议全平锁利，勿恋战防利润回吐" : stag.desc}`,
+            `单向纪律：${isLong ? "做多锁利线只升不降" : "做空锁利线只降不升"}；一旦反向穿越 10/15 EMA + 破坏 CHoCH 立即 100% 全平。`
+        ];
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(lines.join("\n")).then(() => {
+                if (typeof showToast === "function") showToast("📋 已复制滚仓沙盒全平执行清单");
+            });
+        }
+    };
+
+    window.pyrBpSyncExitToJournal = function () {
+        const m = computeModel();
+        const isLong = st.side !== "SHORT";
+        const stag = detectLiveStagnation(isLong);
+        const note = `[滚仓沙盒 · ${isLong ? "做多" : "做空"}] P_avg ${m.valid ? fmtPx(m.avg3) : "--"} | 整体止盈位 ${fmtPx(st.exitPx)} (R:R ${m.valid ? m.rrExit.toFixed(2) : "--"}:1) | ${stag.level === "EXIT" ? "🚨 触发整体止盈·建议全平锁利" : stag.desc}`;
+        const inp = document.getElementById("djNoteInput");
+        if (inp && typeof window.submitDisciplineNote === "function") {
+            inp.value = note;
+            window.submitDisciplineNote();
+            if (typeof window.toggleDisciplineDrawer === "function") window.toggleDisciplineDrawer(true);
+        } else if (typeof showToast === "function") {
+            showToast("⚠️ 未找到复盘抽屉输入框");
         }
     };
 
