@@ -820,20 +820,63 @@
             };
         }
 
+        // 联动全网稳定币总水池，零推理一眼判定「真进场 / 链上空转 / 存量搬家 / 真跑路」
+        const gRows = Array.isArray(state.stableRows) ? state.stableRows : [];
+        const gLast = gRows.length ? Number(gRows[gRows.length - 1].totalB) : 0;
+        const g7 = gRows.length >= 8 ? (gLast - Number(gRows[gRows.length - 8].totalB)) : null;
+        const cexRatioPct = (gLast > 0 && stTot > 0) ? ((stTot / gLast) * 100) : null;
+
+        let flowQuad = {
+            badge: "🟡 资金状态同步中",
+            col: "var(--neon-amber)",
+            sub: "等待全网稳定币与交易所现金双轨对齐"
+        };
+        if (g7 !== null) {
+            const ratioTxt = cexRatioPct !== null ? ` · 场内现金占比 ${cexRatioPct.toFixed(1)}%` : "";
+            const gTxt = `${g7 >= 0 ? "+" : ""}$${g7.toFixed(2)}B`;
+            const cTxt = `${st7d >= 0 ? "+" : ""}$${st7d.toFixed(2)}B`;
+            if (g7 >= 0 && st7d >= 0) {
+                flowQuad = {
+                    badge: "🟢 当前状态：真进场（不是跑路）",
+                    col: "var(--neon-emerald)",
+                    sub: `全网水池 7D ${gTxt} 且冲进交易所 ${cTxt}${ratioTxt} — 场外新钱+链上老钱都在往交易所搬，买盘弹药在变厚`
+                };
+            } else if (g7 >= 0 && st7d < 0) {
+                flowQuad = {
+                    badge: "🟡 当前状态：链上空转（没进盘口）",
+                    col: "var(--neon-amber)",
+                    sub: `全网水池 7D ${gTxt}，但交易所现金反而 ${cTxt}${ratioTxt} — 新印的钱停在链上吃息/结算，暂未变成盘口买力`
+                };
+            } else if (g7 < 0 && st7d >= 0) {
+                flowQuad = {
+                    badge: "🟡 当前状态：存量搬家（老钱回流）",
+                    col: "var(--neon-amber)",
+                    sub: `全网水池 7D ${gTxt}（无新钱），但交易所现金 ${cTxt}${ratioTxt} — 链上老钱正往交易所集中（准备抄底或补保证金）`
+                };
+            } else {
+                flowQuad = {
+                    badge: "🔴 当前状态：真跑路（现金离场）",
+                    col: "var(--neon-red)",
+                    sub: `全网水池 7D ${gTxt} 且交易所现金 ${cTxt}${ratioTxt} — 资金正撤离盘口并赎回法币，易阴跌请管住手`
+                };
+            }
+        }
+
         const hist = Array.isArray(cex.history) ? cex.history : [];
-        let sparkHtml = "";
-        if (hist.length >= 2) {
-            const vals = hist.map(h => Number(h.btc) || 0);
+        const makeSpark = (vals, strokeCol) => {
+            if (!vals || vals.length < 2) return `<div style="font-size:10px; color:var(--text-muted);">--</div>`;
             const minV = Math.min(...vals);
             const maxV = Math.max(...vals);
-            const span = Math.max(1, maxV - minV);
+            const span = Math.max(0.001, maxV - minV);
             const pts = vals.map((v, i) => {
                 const x = 4 + (i / Math.max(1, vals.length - 1)) * 232;
-                const y = 34 - ((v - minV) / span) * 28;
+                const y = 30 - ((v - minV) / span) * 24;
                 return `${x.toFixed(1)},${y.toFixed(1)}`;
             }).join(" ");
-            sparkHtml = `<svg viewBox="0 0 240 38" style="width:100%; height:36px; display:block;"><polyline points="${pts}" fill="none" stroke="${btcCol7d}" stroke-width="2" stroke-linejoin="round"/></svg>`;
-        }
+            return `<svg viewBox="0 0 240 34" style="width:100%; height:30px; display:block;"><polyline points="${pts}" fill="none" stroke="${strokeCol}" stroke-width="2" stroke-linejoin="round"/></svg>`;
+        };
+        const btcSparkHtml = makeSpark(hist.map(h => Number(h.btc) || 0), btcCol7d);
+        const stSparkHtml = makeSpark(hist.map(h => Number(h.stableB) || 0), stCol7d);
 
         const exRows = (cex.byExchange || []).map(e => {
             const b7 = Number(e.btcNet7d) || 0;
@@ -861,8 +904,9 @@
                     </div>
                     <span style="font-size:10.5px; color:var(--text-muted);">截至 ${esc(cex.updatedAt || "")} · DeFiLlama CEX 链上钱包</span>
                 </div>
-                <div style="font-size:11px; color:var(--text-main); margin-top:5px; padding:5px 8px; border-radius:6px; background:rgba(15,23,42,0.08); border:1px solid var(--border-color);">
-                    ${esc(badge.tip)}
+                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:6px; padding:6px 9px; border-radius:6px; background:rgba(15,23,42,0.09); border:1px solid ${flowQuad.col}55;">
+                    <span style="font-size:11.5px; font-weight:800; color:${flowQuad.col}; flex-shrink:0;">💸 ${flowQuad.badge}</span>
+                    <span style="font-size:10.5px; color:var(--text-muted); line-height:1.45;">${esc(flowQuad.sub)}</span>
                 </div>
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-top:8px; align-items:center;">
                     <div style="background:rgba(15,23,42,0.14); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
@@ -881,8 +925,14 @@
                         <div style="font-size:10px; font-family:monospace; color:${stCol7d};">1D ${st1d >= 0 ? "+" : ""}$${st1d.toFixed(2)}B · 7D ${st7d >= 0 ? "+" : ""}$${st7d.toFixed(2)}B</div>
                     </div>
                     <div style="background:rgba(15,23,42,0.14); border:1px solid var(--border-color); border-radius:7px; padding:4px 8px;">
-                        <div style="font-size:9.5px; color:var(--text-muted); margin-bottom:2px;">30日交易所 BTC 存量趋势</div>
-                        ${sparkHtml || `<div style="font-size:10px; color:var(--text-muted);">--</div>`}
+                        <div style="display:flex; justify-content:space-between; font-size:9.5px; color:var(--text-muted);">
+                            <span>30日 BTC存量 (下=提币)</span>
+                            <span>30日 交易所U (上=进钱)</span>
+                        </div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:2px;">
+                            <div>${btcSparkHtml}</div>
+                            <div>${stSparkHtml}</div>
+                        </div>
                     </div>
                 </div>
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:6px; margin-top:8px;">
