@@ -325,6 +325,7 @@
                         <button type="button" class="btn-sm" id="btnSubchartObvCvd" onclick="toggleObvCvdSubchart()" title="独立开关：OBV + CVD 量能双核资金共振能量柱（绿=双多一致，红=双空一致，灰=打架静默，第5门确认过滤器）">⚡ OBV+CVD共振</button>
                         <button type="button" class="btn-sm" id="btnSubchartOiHist" onclick="toggleOiHistSubchart()" title="独立开关：币本位持仓量 OI 曲线 + 四色 ΔOI 柱状图（🟠价涨OI减=空头平仓虚火 / 🟢价涨OI增=真多头 / 🔴价跌OI增=空头加仓）">📊 OI持仓</button>
                     <button type="button" class="btn-sm active" id="btnToggleVerdictBar" onclick="toggleChartVerdictBarVisible()" title="独立开关：显示/隐藏 K 线顶部五维裁判条与 BTC 掉头雷达（沉浸看盘时可点右侧 ✕ 一键隐藏）">🧠 裁判条</button>
+                    <button type="button" class="btn-sm active" id="btnToggleMainCvdOi" onclick="toggleMainChartCvdOi()" title="独立开关：在主图 K 线上直接叠加币安现货 CVD（绿/红实线）与合约持仓 OI（琥珀黄虚线），独立坐标轴不挤压 K 线">🌊 主图CVD+OI</button>
                     </div>
                     <button type="button" class="btn-sm" onclick="closeAllOmDrawers()" style="color:var(--text-muted);">✕</button>
                 </div>
@@ -2191,6 +2192,7 @@
     <script src="./js/crypto-data-hub.js?v=20261211-v101"></script>
     <script src="./js/crypto-order-guard.js?v=20261211-v101"></script>
     <script src="./js/pyramid-blueprint.js?v=20261211-v102"></script>
+    <script src="./js/main-chart-cvd-oi.js?v=20261211-v103"></script>
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js"></script>
     <script src="./js/rolling-nav-15m.js"></script>
@@ -5483,6 +5485,9 @@ export default {
             lwVolSeries.priceScale().applyOptions({
                 scaleMargins: { top: 0.83, bottom: 0 }
             });
+            if (typeof window.attachMainChartCvdOiOverlay === "function") {
+                window.attachMainChartCvdOiOverlay(lwChart);
+            }
 
             const restoreLatestHud = () => restoreAllChartHudsAndCrosshairs(null);
             const chartWrap = document.getElementById("lwChartWrapper");
@@ -5900,6 +5905,9 @@ export default {
                 }
                 if (typeof window.updateBtcTurnRadarStrip === "function") {
                     window.updateBtcTurnRadarStrip(symObj);
+                }
+                if (typeof window.updateMainChartCvdOiOverlay === "function") {
+                    window.updateMainChartCvdOiOverlay(enriched, symObj, reqInterval);
                 }
                 updateWorkbenchIntelligencePanel(enriched, symObj, reqInterval);
                 checkPriceAlertsForSymbol(getCurrentSymKey(), latestBar.close, symObj.ticker, dec);

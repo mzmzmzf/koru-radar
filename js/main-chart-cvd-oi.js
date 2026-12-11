@@ -1,0 +1,296 @@
+// 🌊 主图 K 线「现货 CVD + 合约 OI」四象限叠加层 (v103)
+// 独立隐藏坐标轴叠画在主图 K 线上（绝不挤压/变形 K 线）：
+// - 绿/红实线：币安现货 CVD (TakerBuy - TakerSell 累加，随近20根斜率自动变绿/红)
+// - 琥珀黄虚线：币本位合约持仓量 OI (复用 fetchAlignedOiSubchartData 1:1 时间戳对齐)
+// - 角落紧凑图例 + 四象限剧本自动识别（真去杠杆 / 主力派发 / 威科夫吸筹 / 下跌中继）
+
+(function () {
+    const STORAGE_KEY = "quant_main_cvd_oi_overlay_v1";
+    let enabled = true;
+    try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved === "0") enabled = false;
+    } catch (_) {}
+
+    let boundChart = null;
+    let cvdSeries = null;
+    let oiSeries = null;
+    let lastArgs = null; // { candles, symObj, interval }
+    let reqSeq = 0;
+
+    const SPOT_CACHE = new Map();
+    const SPOT_TTL_MS = 45 * 1000;
+
+    function resolveBase(symObj) {
+        if (!symObj || String(symObj.market || "").toUpperCase() === "US") return null;
+        const raw = String(symObj.bnSymbol || symObj.ticker || symObj.label || "").toUpperCase();
+        const base = raw.replace(/(USDC|USDT|USD|-SWAP|-USDT|-USD|\.P)$/g, "").replace(/[^A-Z0-9]/g, "");
+        if (!base || ["EWY", "KORU", "QQQ", "NVDA", "SOXX", "SMH", "SPY", "MSTR", "IBIT"].includes(base)) return null;
+        return base;
+    }
+
+    function mapBnInterval(interval) {
+        const m = { "1": "1m", "3": "3m", "5": "5m", "15": "15m", "30": "30m", "60": "1h", "120": "2h", "240": "4h", "D": "1d", "W": "1w" };
+        return m[String(interval || "").trim()] || "1h";
+    }
+
+    async function fetchSpotCvdAligned(candles, symObj, interval) {
+        const base = resolveBase(symObj);
+        if (!base || !Array.isArray(candles) || candles.length < 10) return null;
+        const bnInt = mapBnInterval(interval);
+        const cacheKey = `${base}_${bnInt}_${candles.length}_${candles[candles.length - 1]?.time}`;
+        const hit = SPOT_CACHE.get(cacheKey);
+        if (hit && (Date.now() - hit.ts) < SPOT_TTL_MS) return hit.rows;
+
+        const limit = Math.min(500, Math.max(120, candles.length + 20));
+        const url = `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(base + "USDT")}&interval=${encodeURIComponent(bnInt)}&limit=${limit}`;
+        let raw = null;
+        if (typeof smartFetchJson === "function") {
+            try {
+                const res = await smartFetchJson(url, { timeoutMs: 6500 });
+                if (res && Array.isArray(res.data)) raw = res.data;
+            } catch (_) {}
+        }
+        if (!raw) {
+            try {
+                const r = await fetch(url);
+                if (r.ok) raw = await r.json();
+            } catch (_) {}
+        }
+
+        const deltaByTime = new Map();
+        let source = "币安现货";
+        if (Array.isArray(raw) && raw.length >= 10) {
+            raw.forEach(k => {
+                const tSec = Math.floor(Number(k[0]) / 1000);
+                const vol = Number(k[5]) || 0;
+                const takerBuy = Number(k[9]) || 0;
+                if (Number.isFinite(tSec)) {
+                    deltaByTime.set(tSec, takerBuy - (vol - takerBuy));
+                }
+            });
+        } else {
+            // 兜底：若该币种无币安现货交易对，用 K 线实体量能估算 CVD 走势
+            source = "量价估算";
+            candles.forEach(c => {
+                const rng = Math.max(1e-9, (Number(c.high) || 0) - (Number(c.low) || 0));
+                const bodyBias = ((Number(c.close) || 0) - (Number(c.open) || 0)) / rng;
+                deltaByTime.set(Number(c.time), (Number(c.vol) || 0) * bodyBias);
+            });
+        }
+
+        let cum = 0;
+        const rows = [];
+        for (let i = 0; i < candles.length; i++) {
+            const t = Number(candles[i].time);
+            const d = deltaByTime.has(t) ? deltaByTime.get(t) : 0;
+            cum += d;
+            rows.push({ time: t, value: cum });
+        }
+        const pack = { source, rows };
+        SPOT_CACHE.set(cacheKey, { ts: Date.now(), rows: pack });
+        return pack;
+    }
+
+    function ensureLegendBox() {
+        let box = document.getElementById("lwMainCvdOiLegend");
+        if (box) return box;
+        const wrap = document.getElementById("lwChartWrapper");
+        if (!wrap) return null;
+        box = document.createElement("div");
+        box.id = "lwMainCvdOiLegend";
+        box.style.cssText = [
+            "position:absolute",
+            "left:10px",
+            "bottom:34px",
+            "z-index:12",
+            "pointer-events:none",
+            "display:none",
+            "padding:4px 9px",
+            "border-radius:7px",
+            "background:rgba(15,23,42,0.78)",
+            "backdrop-filter:blur(6px)",
+            "border:1px solid rgba(148,163,184,0.24)",
+            "font-size:10.5px",
+            "line-height:1.35",
+            "color:#cbd5e1",
+            "max-width:calc(100% - 90px)"
+        ].join(";");
+        wrap.appendChild(box);
+        return box;
+    }
+
+    function syncButtonUI() {
+        const btn = document.getElementById("btnToggleMainCvdOi");
+        if (btn) btn.classList.toggle("active", enabled);
+    }
+
+    function clearOverlay() {
+        try { if (cvdSeries) cvdSeries.setData([]); } catch (_) {}
+        try { if (oiSeries) oiSeries.setData([]); } catch (_) {}
+        const box = document.getElementById("lwMainCvdOiLegend");
+        if (box) box.style.display = "none";
+    }
+
+    function classifyQuadrant(candles, cvdRows, oiRows) {
+        if (!candles || candles.length < 25 || !cvdRows || cvdRows.length < 20) return null;
+        const win = candles.slice(-40);
+        const hi = Math.max(...win.map(c => Number(c.high) || 0));
+        const lo = Math.min(...win.map(c => Number(c.low) || 0));
+        const lastP = Number(candles[candles.length - 1].close) || 0;
+        const pos = (lastP - lo) / Math.max(1e-9, hi - lo);
+        const isHighZone = pos >= 0.52;
+
+        const cNow = cvdRows[cvdRows.length - 1].value;
+        const cPrev = cvdRows[Math.max(0, cvdRows.length - 16)].value;
+        const cSpan = Math.max(1e-6, Math.max(...cvdRows.slice(-30).map(r => r.value)) - Math.min(...cvdRows.slice(-30).map(r => r.value)));
+        const cvdSlope = (cNow - cPrev) / cSpan;
+        const cvdUp = cvdSlope >= 0.08;
+        const cvdDown = cvdSlope <= -0.08;
+
+        let oiUp = false, oiDown = false;
+        if (Array.isArray(oiRows) && oiRows.length >= 12) {
+            const oNow = oiRows[oiRows.length - 1].value;
+            const oPrev = oiRows[Math.max(0, oiRows.length - 12)].value;
+            const oChg = oPrev > 0 ? ((oNow - oPrev) / oPrev) * 100 : 0;
+            oiUp = oChg >= 0.25;
+            oiDown = oChg <= -0.25;
+        }
+
+        let tag = "⚪ 订单流均衡观察";
+        let color = "#94a3b8";
+        if (isHighZone && cvdUp && oiDown) {
+            tag = "🟢 剧本① 高位真去杠杆（中继洗盘 · 偏多）";
+            color = "#34d399";
+        } else if (isHighZone && cvdDown && oiUp) {
+            tag = "🔴 剧本② 高位主力派发（顶部诱多 · 严禁追高）";
+            color = "#f87171";
+        } else if (!isHighZone && cvdUp && !oiUp) {
+            tag = "🟢 剧本③ 低位威科夫吸筹（真筑底酝酿）";
+            color = "#34d399";
+        } else if (!isHighZone && cvdDown && oiUp) {
+            tag = "🔴 剧本④ 低位下跌中继（抄底过早 · 防接飞刀）";
+            color = "#f87171";
+        } else if (cvdUp) {
+            tag = "🟢 现货 CVD 抬头承接";
+            color = "#34d399";
+        } else if (cvdDown) {
+            tag = "🔴 现货 CVD 持续流出";
+            color = "#f87171";
+        }
+
+        return { tag, color, cvdUp, cvdDown, oiUp, oiDown };
+    }
+
+    window.attachMainChartCvdOiOverlay = function (chart) {
+        if (!chart || typeof chart.addLineSeries !== "function") return;
+        boundChart = chart;
+        try {
+            cvdSeries = chart.addLineSeries({
+                priceScaleId: "mainSpotCvdOverlay",
+                color: "#10b981",
+                lineWidth: 2,
+                priceLineVisible: false,
+                lastValueVisible: false,
+                crosshairMarkerVisible: false
+            });
+            cvdSeries.priceScale().applyOptions({
+                visible: false,
+                scaleMargins: { top: 0.14, bottom: 0.24 }
+            });
+
+            oiSeries = chart.addLineSeries({
+                priceScaleId: "mainOiOverlay",
+                color: "#f59e0b",
+                lineWidth: 2,
+                lineStyle: 2, // Dashed/dotted line matching 4-quadrant diagram
+                priceLineVisible: false,
+                lastValueVisible: false,
+                crosshairMarkerVisible: false
+            });
+            oiSeries.priceScale().applyOptions({
+                visible: false,
+                scaleMargins: { top: 0.14, bottom: 0.24 }
+            });
+        } catch (_) {
+            cvdSeries = null;
+            oiSeries = null;
+        }
+        syncButtonUI();
+    };
+
+    window.updateMainChartCvdOiOverlay = async function (candles, symObj, interval) {
+        lastArgs = { candles, symObj, interval };
+        syncButtonUI();
+        if (!enabled || !boundChart || !cvdSeries || !oiSeries) {
+            clearOverlay();
+            return;
+        }
+        const base = resolveBase(symObj);
+        if (!base) {
+            clearOverlay();
+            return;
+        }
+
+        const mySeq = ++reqSeq;
+        const [spotPack, oiRes] = await Promise.all([
+            fetchSpotCvdAligned(candles, symObj, interval).catch(() => null),
+            typeof window.fetchAlignedOiSubchartData === "function"
+                ? window.fetchAlignedOiSubchartData(candles, symObj, interval).catch(() => null)
+                : Promise.resolve(null)
+        ]);
+        if (mySeq !== reqSeq || !enabled) return;
+
+        const cvdRows = spotPack && Array.isArray(spotPack.rows) ? spotPack.rows : [];
+        const oiRows = (oiRes && oiRes.ok && Array.isArray(oiRes.rows))
+            ? oiRes.rows.filter(r => r.oiCoins !== null && Number.isFinite(Number(r.oiCoins)))
+                .map(r => ({ time: Number(r.time), value: Number(r.oiCoins) }))
+            : [];
+
+        const quad = classifyQuadrant(candles, cvdRows, oiRows);
+        const cvdColor = quad && quad.cvdDown ? "#ef4444" : "#10b981";
+
+        try {
+            cvdSeries.applyOptions({ color: cvdColor });
+            cvdSeries.setData(cvdRows);
+            oiSeries.setData(oiRows);
+        } catch (_) {}
+
+        const box = ensureLegendBox();
+        if (box) {
+            const cvdDirTxt = quad ? (quad.cvdUp ? "↗" : (quad.cvdDown ? "↘" : "→")) : "";
+            const oiDirTxt = quad ? (quad.oiUp ? "↗" : (quad.oiDown ? "↘" : "→")) : "";
+            box.style.display = "block";
+            box.innerHTML = `
+                <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap;">
+                    <span style="color:${cvdColor}; font-weight:700;">━━ 现货CVD(${spotPack?.source || "Spot"}) ${cvdDirTxt}</span>
+                    <span style="color:#f59e0b; font-weight:700;">┄┄ 合约OI ${oiRows.length ? oiDirTxt : "(同步中)"}</span>
+                    ${quad ? `<span style="color:${quad.color}; font-weight:800;">${quad.tag}</span>` : ""}
+                </div>
+            `;
+        }
+    };
+
+    window.toggleMainChartCvdOi = function () {
+        enabled = !enabled;
+        try { localStorage.setItem(STORAGE_KEY, enabled ? "1" : "0"); } catch (_) {}
+        syncButtonUI();
+        if (!enabled) {
+            clearOverlay();
+            if (typeof showToast === "function") showToast("已隐藏主图「现货 CVD + 合约 OI」叠加曲线");
+        } else {
+            if (lastArgs) {
+                window.updateMainChartCvdOiOverlay(lastArgs.candles, lastArgs.symObj, lastArgs.interval);
+            }
+            if (typeof showToast === "function") showToast("🌊 已开启主图「现货 CVD + 合约 OI」四象限叠加层");
+        }
+    };
+
+    if (typeof document !== "undefined") {
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", syncButtonUI, { once: true });
+        } else {
+            syncButtonUI();
+        }
+    }
+})();
