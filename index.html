@@ -83,14 +83,21 @@
                 <div style="font-size:11px; font-weight:700; color:var(--text-muted); margin-bottom:4px;">📅 近期高危宏观事件（临近 24H 顶部自动红灯提醒）</div>
                 <div id="macroEventsList"></div>
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:8px; padding-top:8px; border-top:1px dashed var(--border-color);">
-                    <input type="text" id="customMacroTitle" placeholder="添加自定义事件 (如: 韩国央行BOK议息 / BOJ决议)" class="form-input" style="flex:1; min-width:170px; padding:4px 8px; font-size:11px;">
+                    <input type="text" id="customMacroTitle" placeholder="事件名称 (如: NVDA听证会 / BOK议息)" class="form-input" style="flex:1; min-width:155px; padding:4px 8px; font-size:11px;">
+                    <input type="text" id="customMacroSymbols" placeholder="标的(可选) 如 NVDA,SOXX 或 EWY" class="form-input" style="width:165px; padding:4px 7px; font-size:11px;">
                     <input type="datetime-local" id="customMacroTime" class="form-input" style="width:auto; padding:4px 7px; font-size:11px;">
                     <select id="customMacroMarket" class="form-input" style="width:auto; padding:4px 7px; font-size:11px;">
                         <option value="BOTH">🌐 双市场</option>
                         <option value="CRYPTO">🪙 加密</option>
                         <option value="US">🇺🇸 美股/KORU</option>
                     </select>
-                    <button type="button" class="btn-sm" onclick="addCustomMacroEvent()" style="border-color:var(--neon-emerald); color:var(--neon-emerald); font-weight:700;">+ 添加事件</button>
+                    <select id="customMacroStance" class="form-input" style="width:auto; padding:4px 7px; font-size:11px;">
+                        <option value="VOLATILE">⚡ 高波动</option>
+                        <option value="BEARISH">🔴 偏空重定价</option>
+                        <option value="NEUTRAL">⚪ 中性观察</option>
+                    </select>
+                    <input type="text" id="customMacroNote" placeholder="风控提醒语(可选，默认: 轻仓侦察兵/不追现价)" class="form-input" style="flex:1; min-width:210px; padding:4px 8px; font-size:11px;">
+                    <button type="button" class="btn-sm" onclick="addCustomMacroEvent()" style="border-color:var(--neon-emerald); color:var(--neon-emerald); font-weight:700;">+ 添加风控标签</button>
                 </div>
             </div>
         </div>
@@ -2146,14 +2153,14 @@
     <script src="./js/market-feed.js"></script>
     <script src="./js/indicators.js?v=20261206-v91"></script>
     <script src="./js/pyramid-math.js"></script>
-    <script src="./js/macro-calendar.js?v=20261203-v75"></script>
+    <script src="./js/macro-calendar.js?v=20261211-v98"></script>
     <script src="./js/macro-intel.js?v=20261206-v81"></script>
     <script src="./js/daily-brief.js?v=20261206-v81"></script>
     <script src="./js/orderbook-wall.js?v=20261209-v95"></script>
     <script src="./js/oi-subchart.js?v=20261209-v95"></script>
     <script src="./js/capital-radar.js?v=20261211-v96"></script>
     <script src="./js/options-expiry.js?v=20261209-v95"></script>
-    <script src="./js/chart-verdict.js?v=20261209-v95"></script>
+    <script src="./js/chart-verdict.js?v=20261211-v98"></script>
     <script src="./js/kospi-flow.js?v=20261211-v97"></script>
     <script src="./js/btc-turn-radar.js?v=20261211-v97"></script>
     <script src="./js/key-levels.js"></script>

@@ -257,7 +257,7 @@
             }
         }
 
-        // 6. 静音事件过滤器（仅当期权交割命中「🔴 重点关注」时才介入）
+        // 6. 静音事件过滤器（期权48H强磁力 + 命中当前标的的事件风控标签）
         let optMagnet = false;
         let optHint = "";
         if (!isUs && typeof window.getOptionsExpiryActionability === "function") {
@@ -266,6 +266,18 @@
                 optMagnet = true;
                 optHint = `⚡ 期权48H强磁力（痛点 ${optEv.maxPainStr}），防画门`;
             }
+        }
+        let activeEventFlag = null;
+        if (typeof window.getActiveEventFlagsForSymbol === "function") {
+            const flags = window.getActiveEventFlagsForSymbol(symObj);
+            if (Array.isArray(flags) && flags.length) {
+                activeEventFlag = flags[0];
+            }
+        }
+        const eventFlagLock = Boolean(activeEventFlag && activeEventFlag.strictLock);
+        if (activeEventFlag) {
+            const evPrefix = `🚨 ${activeEventFlag.stanceLabel}事件窗(${activeEventFlag.title.slice(0, 12)})：${activeEventFlag.riskNote}`;
+            optHint = optHint ? `${optHint} · ${evPrefix}` : evPrefix;
         }
 
         // ==================== 裁判合成（主图定调 + 盘外否决/油门 + 持续负资费护栏） ====================
@@ -285,8 +297,8 @@
             bg = negFundHigh ? "rgba(239, 68, 68, 0.12)" : "rgba(245, 158, 11, 0.12)";
             sizing = "仓位建议：严禁追空 · 持空优先减仓 50%+ 或移动保本";
         }
-        // 情形 1：💎 高确定性多头机会（五维全共振，可考虑放大仓位）
-        else if (structDir === 1 && obvDir === 1 && volExpanding && !optMagnet && (isUs || (oiDir === 1 && longCleared && (cbPrem === null || cbPrem >= -0.02)))) {
+        // 情形 1：💎 高确定性多头机会（五维全共振，事件风控窗口期内自动降级，禁止重仓追高）
+        else if (structDir === 1 && obvDir === 1 && volExpanding && !optMagnet && !eventFlagLock && (isUs || (oiDir === 1 && longCleared && (cbPrem === null || cbPrem >= -0.02)))) {
             tier = "HIGH_LONG";
             badge = "💎 高确定性多头 · 可适度放大仓位";
             advice = "主图多头排列 + 放量双多共振" + (isUs ? "，右侧顺势确立" : " + 币本位真多增仓 + 多头拥挤已出清") + (negFundActive ? `（叠加${negFundTag}逼空助推）` : "") + "，满足发令枪，可按 5:3:2 计划适度放大仓位推进";
@@ -294,8 +306,8 @@
             bg = "rgba(16, 185, 129, 0.14)";
             sizing = "仓位建议：高确定性 · 可适度放大 / 推进滚仓";
         }
-        // 情形 2：💎 高确定性空头机会（持续负资费期间自动禁开「放大空仓」，防拥挤底部被轧）
-        else if (structDir === -1 && obvDir === -1 && volExpanding && !optMagnet && !negFundActive && (isUs || (oiDir === 1 && longCrowded))) {
+        // 情形 2：💎 高确定性空头机会（持续负资费或事件窗口期间自动禁开「放大空仓」）
+        else if (structDir === -1 && obvDir === -1 && volExpanding && !optMagnet && !negFundActive && !eventFlagLock && (isUs || (oiDir === 1 && longCrowded))) {
             tier = "HIGH_SHORT";
             badge = "💎 高确定性空头 · 可顺势放大空仓";
             advice = "均线空头压制 + 放量双空砸盘" + (isUs ? "，空头趋势加速" : " + 币本位空头主动增仓 + 散户>63%燃料充足") + "，严禁接飞刀，顺势空单可适度放大并移动止盈保护";
@@ -353,6 +365,10 @@
             sizing = "仓位建议：管住手 · 严防假突破";
         }
 
+        if (eventFlagLock) {
+            sizing = `🛡️ 事件窗口收紧：提高右侧确认门槛 · 维持轻仓侦察兵 · 不追现价（原建议：${sizing.replace(/^仓位建议：/, "")}）`;
+        }
+
         const dotColor = (dir) => dir > 0 ? "#10b981" : (dir < 0 ? "#ef4444" : "#94a3b8");
         const sentDot = isUs ? "#94a3b8" : (longCleared ? "#10b981" : (longCrowded ? "#ef4444" : "#f59e0b"));
         const gates = [
@@ -366,6 +382,13 @@
                 name: negFundActive ? `资费连负${fundingInfo.negStreak}期` : "资费",
                 color: fundDot,
                 desc: fundDesc
+            });
+        }
+        if (activeEventFlag) {
+            gates.push({
+                name: "🚨 事件窗",
+                color: activeEventFlag.stance === "BEARISH" ? "#ef4444" : "#f59e0b",
+                desc: `${activeEventFlag.title} [${activeEventFlag.stanceLabel}] · ${activeEventFlag.riskNote}`
             });
         }
 
