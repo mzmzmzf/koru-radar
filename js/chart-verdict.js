@@ -4,10 +4,20 @@
 // 独立读取底层数据缓存，收起所有副图照样 100% 实时在线；仅在全维度共振时亮起「💎 高确定性机会 · 可放大仓位」
 
 (function () {
+    const VERDICT_HIDDEN_KEY = "quant_verdict_bar_hidden";
     let verdictDetailOpen = false;
+    let verdictBarHidden = false;
+    try {
+        verdictBarHidden = localStorage.getItem(VERDICT_HIDDEN_KEY) === "1";
+    } catch (_) {}
     let lastVerdictSnapshot = null;
     const FUNDING_CACHE = new Map();
     const FUNDING_CACHE_TTL_MS = 5 * 60 * 1000;
+
+    function syncVerdictBarToggleButton() {
+        const btn = document.getElementById("btnToggleVerdictBar");
+        if (btn) btn.classList.toggle("active", !verdictBarHidden);
+    }
 
     function esc(str) {
         return String(str == null ? "" : str)
@@ -392,9 +402,12 @@
             });
         }
 
+        const isBtc = !isUs && String(symObj?.bnSymbol || symObj?.ticker || symObj?.label || "").toUpperCase().includes("BTC");
+
         return {
             tfLabel,
             symLabel: symObj?.ticker || symObj?.label || "",
+            isBtc,
             tier, badge, advice, color, bg, sizing, optHint,
             gates
         };
@@ -402,14 +415,33 @@
 
     function renderBar(v) {
         const host = document.getElementById("chartVerdictBar");
+        syncVerdictBarToggleButton();
         if (!host || !v) return;
+        if (verdictBarHidden) {
+            host.style.display = "none";
+            return;
+        }
         host.style.display = "block";
+
+        let btcChipHtml = "";
+        if (v.isBtc && typeof window.getBtcTurnRadarInlineChip === "function") {
+            const chip = window.getBtcTurnRadarInlineChip();
+            if (chip) {
+                btcChipHtml = `
+                    <button type="button" onclick="toggleChartVerdictDetail()" title="${esc(chip.title)}" style="display:inline-flex; align-items:center; gap:4px; font-size:10.5px; font-weight:700; color:${chip.color}; padding:1px 7px; border-radius:999px; border:1px solid ${chip.color}55; background:${chip.bg}; white-space:nowrap; cursor:pointer;">${esc(chip.label)}</button>
+                `;
+            }
+        }
 
         const gateChips = v.gates.map(g => `
             <span title="${esc(g.desc)}" style="display:inline-flex; align-items:center; gap:4px; font-size:10.5px; color:var(--text-muted); padding:1px 6px; border-radius:999px; border:1px solid var(--border-color); background:rgba(15,23,42,0.06); white-space:nowrap;">
                 <span style="width:6px; height:6px; border-radius:50%; background:${g.color}; display:inline-block;"></span>${esc(g.name)}
             </span>
         `).join("");
+
+        const btcDetailHtml = (verdictDetailOpen && v.isBtc && typeof window.renderBtcTurnInlineDetailHtml === "function")
+            ? window.renderBtcTurnInlineDetailHtml()
+            : "";
 
         const detailHtml = verdictDetailOpen ? `
             <div style="margin-top:6px; padding-top:6px; border-top:1px dashed var(--border-color); display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:6px; font-size:10.5px;">
@@ -423,18 +455,21 @@
                     🧭 ${esc(v.sizing)}${v.optHint ? ` · ${esc(v.optHint)}` : ""}
                 </div>
             </div>
+            ${btcDetailHtml}
         ` : "";
 
         host.innerHTML = `
-            <div style="background:${v.bg}; border:1px solid ${v.color}44; border-left:3px solid ${v.color}; border-radius:8px; padding:6px 10px;">
+            <div style="background:${v.bg}; border:1px solid ${v.color}44; border-left:3px solid ${v.color}; border-radius:8px; padding:5px 10px;">
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; flex:1; min-width:240px;">
+                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; flex:1; min-width:220px;">
                         <span style="font-size:11px; font-weight:800; color:${v.color}; padding:1px 7px; border-radius:4px; background:${v.color}1A; white-space:nowrap;">${esc(v.tfLabel)} · ${esc(v.badge)}</span>
                         <span style="font-size:11.5px; color:var(--text-main); font-weight:600; line-height:1.35;">${esc(v.advice)}</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                        ${btcChipHtml}
                         ${gateChips}
                         <button type="button" onclick="toggleChartVerdictDetail()" style="padding:1px 7px; font-size:10.5px; color:var(--text-muted); background:transparent; border:1px solid var(--border-color); border-radius:4px; cursor:pointer;">${verdictDetailOpen ? "收起 ▴" : "依据 ▾"}</button>
+                        <button type="button" onclick="toggleChartVerdictBarVisible(false)" title="沉浸式看盘：隐藏顶部裁判条（可在右上角四宫格指标抽屉 → 🧠 裁判条随时恢复）" style="padding:1px 6px; font-size:11px; line-height:1.2; color:var(--text-muted); background:transparent; border:1px solid var(--border-color); border-radius:4px; cursor:pointer;">✕</button>
                     </div>
                 </div>
                 ${detailHtml}
@@ -446,6 +481,37 @@
         verdictDetailOpen = !verdictDetailOpen;
         if (lastVerdictSnapshot) renderBar(lastVerdictSnapshot);
     };
+
+    window.toggleChartVerdictBarVisible = function (forceShow) {
+        verdictBarHidden = typeof forceShow === "boolean" ? !forceShow : !verdictBarHidden;
+        try {
+            localStorage.setItem(VERDICT_HIDDEN_KEY, verdictBarHidden ? "1" : "0");
+        } catch (_) {}
+        syncVerdictBarToggleButton();
+        const host = document.getElementById("chartVerdictBar");
+        if (verdictBarHidden) {
+            if (host) host.style.display = "none";
+        } else if (lastVerdictSnapshot) {
+            renderBar(lastVerdictSnapshot);
+        }
+        if (typeof requestAnimationFrame === "function") {
+            requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+        }
+    };
+
+    window.refreshChartVerdictBarFromCache = function () {
+        if (lastVerdictSnapshot && !verdictBarHidden) {
+            renderBar(lastVerdictSnapshot);
+        }
+    };
+
+    if (typeof document !== "undefined") {
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", syncVerdictBarToggleButton, { once: true });
+        } else {
+            syncVerdictBarToggleButton();
+        }
+    }
 
     window.updateChartVerdictBar = async function (candles, symObj, interval) {
         const host = document.getElementById("chartVerdictBar");

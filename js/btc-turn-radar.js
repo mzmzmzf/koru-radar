@@ -390,26 +390,25 @@
         `;
     }
 
-    function renderStrip(snap, isBtc) {
+    function renderStrip() {
+        // v99: 主图顶部与 #chartVerdictBar 合并为单行，独立条始终隐藏以节省看盘版面
         const host = document.getElementById("btcTurnRadarStrip");
-        if (!host) return;
-        if (!isBtc || !snap) {
-            host.style.display = "none";
-            return;
-        }
-        host.style.display = "block";
-        host.innerHTML = `
-            <div style="background:${snap.bg}; border:1px solid ${snap.color}44; border-left:3px solid ${snap.color}; border-radius:7px; padding:5px 10px;">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; flex:1; min-width:220px;">
-                        <span style="font-size:10.5px; font-weight:800; color:${snap.color}; padding:1px 6px; border-radius:4px; background:${snap.color}1A; white-space:nowrap;">🧭 BTC掉头雷达 · ${esc(snap.badge)}</span>
-                        <span style="font-size:11px; color:var(--text-main); line-height:1.35;">${esc(snap.action)}</span>
-                    </div>
-                    <button type="button" onclick="toggleBtcTurnRadarStrip()" style="padding:1px 7px; font-size:10px; color:var(--text-muted); background:transparent; border:1px solid var(--border-color); border-radius:4px; cursor:pointer; white-space:nowrap;">${stripExpanded ? "收起 ▴" : "5维展开 ▾"}</button>
-                </div>
-                ${stripExpanded ? renderDetailGrid(snap) : ""}
-            </div>
-        `;
+        if (host) host.style.display = "none";
+    }
+
+    function getCompactChipMeta(snap) {
+        if (!snap) return null;
+        let label = "🧭 趋势延续";
+        if (snap.stage === "TURN_UP_CONFIRMED") label = `🧭 跌转涨 ${snap.bullScore}/5`;
+        else if (snap.stage === "TURN_UP_BREWING") label = `🧭 筑底酝酿 ${snap.bullScore}/5`;
+        else if (snap.stage === "TURN_DOWN_CONFIRMED") label = `🧭 涨转跌 ${snap.bearScore}/5`;
+        else if (snap.stage === "TURN_DOWN_BREWING") label = `🧭 见顶酝酿 ${snap.bearScore}/5`;
+        return {
+            label,
+            title: `${snap.badge}\n${snap.action}`,
+            color: snap.color,
+            bg: snap.bg
+        };
     }
 
     function renderCard(snap, targetId) {
@@ -450,28 +449,56 @@
         return cachedSnap;
     }
 
+    window.getBtcTurnRadarSnapshot = function () {
+        return cachedSnap;
+    };
+
+    window.getBtcTurnRadarInlineChip = function () {
+        return getCompactChipMeta(cachedSnap);
+    };
+
+    window.renderBtcTurnInlineDetailHtml = function () {
+        if (!cachedSnap) return "";
+        const snap = cachedSnap;
+        return `
+            <div style="margin-top:7px; padding-top:7px; border-top:1px dashed var(--border-color);">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <span style="font-size:10.5px; font-weight:800; color:${snap.color}; padding:1px 6px; border-radius:4px; background:${snap.color}1A; white-space:nowrap;">🧭 BTC掉头雷达 · ${esc(snap.badge)}</span>
+                        <span style="font-size:11px; color:var(--text-main); line-height:1.35;">${esc(snap.action)}</span>
+                    </div>
+                    <button type="button" class="btn-sm" onclick="toggleBtcTurnChartZoom()" style="padding:1px 7px; font-size:10px; border-color:${btcChartZoomed ? "var(--neon-amber)" : "var(--neon-cyan)"}; color:${btcChartZoomed ? "#fbbf24" : "#67e8f9"}; white-space:nowrap;">${btcChartZoomed ? "🔍 还原视图" : "🔍 放大"}</button>
+                </div>
+                ${renderDetailGrid(snap)}
+            </div>
+        `;
+    };
+
     window.toggleBtcTurnRadarStrip = function () {
-        stripExpanded = !stripExpanded;
-        if (cachedSnap) renderStrip(cachedSnap, true);
+        if (typeof window.toggleChartVerdictDetail === "function") {
+            window.toggleChartVerdictDetail();
+        }
     };
 
     window.toggleBtcTurnChartZoom = function () {
         btcChartZoomed = !btcChartZoomed;
         if (cachedSnap) {
             activeCardTargets.forEach(id => renderCard(cachedSnap, id));
-            if (stripExpanded) renderStrip(cachedSnap, true);
+            if (typeof window.refreshChartVerdictBarFromCache === "function") {
+                window.refreshChartVerdictBarFromCache();
+            }
         }
     };
 
     window.updateBtcTurnRadarStrip = async function (symObj) {
+        renderStrip();
         const raw = String(symObj?.bnSymbol || symObj?.ticker || symObj?.label || "").toUpperCase();
         const isBtc = raw.includes("BTC");
-        if (!isBtc) {
-            renderStrip(null, false);
-            return;
+        if (!isBtc) return;
+        await getOrFetchSnap(false);
+        if (typeof window.refreshChartVerdictBarFromCache === "function") {
+            window.refreshChartVerdictBarFromCache();
         }
-        const snap = await getOrFetchSnap(false);
-        renderStrip(snap, true);
     };
 
     window.renderBtcTurnRadarCard = async function (targetId = "etfBtcTurnRadarWrap", force = false) {
