@@ -1772,6 +1772,8 @@
             </div>
         </div>
 
+        <div id="btcTabTurnRadarWrap"></div>
+
         <!-- 模式切换：倒金字塔左侧接单 (2:3:5) vs 正金字塔顺势滚仓 (5:3:2) + 一键跳转主图 -->
         <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; align-items:center;">
             <button type="button" class="tab-btn active" id="btnBtcModeLadder" onclick="switchBtcOrderMode('LADDER')" style="padding:7px 10px; font-size:12px;">🧱 倒金字塔接单 (2 : 3 : 5)</button>
@@ -2152,8 +2154,8 @@
     <script src="./js/capital-radar.js?v=20261211-v96"></script>
     <script src="./js/options-expiry.js?v=20261209-v95"></script>
     <script src="./js/chart-verdict.js?v=20261209-v95"></script>
-    <script src="./js/kospi-flow.js?v=20261211-v96"></script>
-    <script src="./js/btc-turn-radar.js?v=20261211-v96"></script>
+    <script src="./js/kospi-flow.js?v=20261211-v97"></script>
+    <script src="./js/btc-turn-radar.js?v=20261211-v97"></script>
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js"></script>
     <script src="./js/rolling-nav-15m.js"></script>
@@ -11481,6 +11483,7 @@ export default {
                 if (btnBtc) btnBtc.classList.add("active");
                 if (viewBtc) viewBtc.classList.add("active");
                 calculateBtcLadder();
+                if (typeof window.renderBtcTurnRadarCard === "function") window.renderBtcTurnRadarCard("btcTabTurnRadarWrap", false);
             }
         }
 

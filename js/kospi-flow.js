@@ -5,6 +5,7 @@
 (function () {
     const MANUAL_KEY = "quant_kospi_manual_flow_v1";
     let manualBoxOpen = false;
+    let flowChartZoomed = false;
     let lastHistoryRef = [];
 
     function esc(str) {
@@ -185,6 +186,7 @@
         return {
             latest,
             rows20: rows.slice(-20),
+            rows60: rows.slice(-60),
             cmf20,
             cmfSlope5,
             clv5Avg,
@@ -207,45 +209,67 @@
         };
     }
 
-    function buildMiniChartSvg(rows20) {
-        if (!rows20 || rows20.length < 3) return "";
-        const w = 460;
-        const h = 76;
-        const midY = 38;
-        const padX = 12;
+    function buildMiniChartSvg(rowsList, zoomed) {
+        if (!rowsList || rowsList.length < 3) return "";
+        const w = zoomed ? 720 : 460;
+        const h = zoomed ? 210 : 76;
+        const topPad = zoomed ? 24 : 14;
+        const botPad = zoomed ? 24 : 6;
+        const plotH = h - topPad - botPad;
+        const midY = topPad + plotH / 2;
+        const padX = zoomed ? 34 : 12;
         const usableW = w - padX * 2;
-        const step = usableW / Math.max(1, rows20.length - 1);
-        const barW = Math.max(4, Math.min(12, usableW / rows20.length * 0.56));
+        const step = usableW / Math.max(1, rowsList.length - 1);
+        const barW = Math.max(3, Math.min(zoomed ? 9 : 12, usableW / rowsList.length * 0.58));
+        const halfBarMax = plotH * 0.42;
+        const halfLineMax = plotH * 0.46;
 
-        const maxAbsCmf = Math.max(0.18, ...rows20.map(r => Math.abs(r.cmf20 || 0)));
+        const maxAbsCmf = Math.max(0.18, ...rowsList.map(r => Math.abs(r.cmf20 || 0)));
         let barsHtml = "";
         const linePts = [];
 
-        rows20.forEach((r, i) => {
+        rowsList.forEach((r, i) => {
             const x = padX + i * step;
-            // 背景柱：每日 CLV（-1~+1）
-            const clvH = Math.abs(r.clv) * 26;
+            const clvH = Math.abs(r.clv) * halfBarMax;
             const by = r.clv >= 0 ? (midY - clvH) : midY;
-            const bColor = r.clv >= 0 ? "rgba(16,185,129,0.42)" : "rgba(239,68,68,0.42)";
-            barsHtml += `<rect x="${(x - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1.5, clvH).toFixed(1)}" rx="1.5" fill="${bColor}"><title>${r.date} CLV:${r.clv.toFixed(2)} CMF20:${r.cmf20.toFixed(3)}</title></rect>`;
+            const bColor = r.clv >= 0 ? "rgba(16,185,129,0.44)" : "rgba(239,68,68,0.44)";
+            barsHtml += `<rect x="${(x - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1.5, clvH).toFixed(1)}" rx="1.5" fill="${bColor}"><title>${r.fullDate || r.date} 收盘:${r.close} CLV:${r.clv.toFixed(2)} CMF20:${r.cmf20.toFixed(3)}</title></rect>`;
 
-            // 折线：CMF(20)
-            const cy = midY - ((r.cmf20 || 0) / maxAbsCmf) * 30;
+            const cy = midY - ((r.cmf20 || 0) / maxAbsCmf) * halfLineMax;
             linePts.push(`${x.toFixed(1)},${cy.toFixed(1)}`);
         });
 
         const lastPt = linePts[linePts.length - 1].split(",");
-        const lastCmf = rows20[rows20.length - 1].cmf20 || 0;
+        const lastRow = rowsList[rowsList.length - 1];
+        const lastCmf = lastRow.cmf20 || 0;
         const lineColor = lastCmf >= 0 ? "#10b981" : "#f59e0b";
 
+        let axisHtml = "";
+        if (zoomed) {
+            const yTop = topPad + 4;
+            const yBot = h - botPad - 2;
+            axisHtml += `<line x1="${padX}" y1="${yTop}" x2="${w - padX}" y2="${yTop}" stroke="rgba(148,163,184,0.16)" stroke-dasharray="2,3"/>`;
+            axisHtml += `<line x1="${padX}" y1="${yBot}" x2="${w - padX}" y2="${yBot}" stroke="rgba(148,163,184,0.16)" stroke-dasharray="2,3"/>`;
+            axisHtml += `<text x="${padX - 4}" y="${yTop + 3}" text-anchor="end" fill="var(--text-muted)" font-size="9">+${maxAbsCmf.toFixed(2)}</text>`;
+            axisHtml += `<text x="${padX - 4}" y="${midY + 3}" text-anchor="end" fill="var(--text-muted)" font-size="9">0</text>`;
+            axisHtml += `<text x="${padX - 4}" y="${yBot + 3}" text-anchor="end" fill="var(--text-muted)" font-size="9">-${maxAbsCmf.toFixed(2)}</text>`;
+            const tickCount = Math.min(6, rowsList.length);
+            for (let t = 0; t < tickCount; t++) {
+                const idx = Math.round((t / Math.max(1, tickCount - 1)) * (rowsList.length - 1));
+                const tx = padX + idx * step;
+                axisHtml += `<text x="${tx.toFixed(1)}" y="${h - 6}" text-anchor="middle" fill="var(--text-muted)" font-size="9.5">${rowsList[idx].date}</text>`;
+            }
+        }
+
         return `
-            <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:76px; display:block; overflow:visible;">
-                <line x1="${padX}" y1="${midY}" x2="${w - padX}" y2="${midY}" stroke="rgba(148,163,184,0.35)" stroke-dasharray="3,3" stroke-width="1"/>
+            <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:${h}px; display:block; overflow:visible;">
+                ${axisHtml}
+                <line x1="${padX}" y1="${midY}" x2="${w - padX}" y2="${midY}" stroke="rgba(148,163,184,0.38)" stroke-dasharray="3,3" stroke-width="1"/>
                 ${barsHtml}
-                <polyline points="${linePts.join(" ")}" fill="none" stroke="${lineColor}" stroke-width="2" stroke-linejoin="round"/>
-                <circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="3.5" fill="${lineColor}" stroke="#0f172a" stroke-width="1.2"/>
-                <text x="${padX}" y="11" fill="var(--text-muted)" font-size="9">近20日 柱=当日CLV(吸筹/派发) · 线=CMF(20)资金池</text>
-                <text x="${w - padX}" y="11" text-anchor="end" fill="${lineColor}" font-size="9" font-weight="700">最新 ${rows20[rows20.length - 1].date} · CMF ${lastCmf >= 0 ? "+" : ""}${lastCmf.toFixed(3)}</text>
+                <polyline points="${linePts.join(" ")}" fill="none" stroke="${lineColor}" stroke-width="${zoomed ? 2.4 : 2}" stroke-linejoin="round"/>
+                <circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="${zoomed ? 4.2 : 3.5}" fill="${lineColor}" stroke="#0f172a" stroke-width="1.2"/>
+                <text x="${padX}" y="12" fill="var(--text-muted)" font-size="${zoomed ? 10.5 : 9}">近${rowsList.length}日 柱=当日CLV(吸筹/派发) · 线=CMF(20)资金池${zoomed ? "（悬停柱子看精确读数）" : ""}</text>
+                <text x="${w - padX}" y="12" text-anchor="end" fill="${lineColor}" font-size="${zoomed ? 10.5 : 9}" font-weight="700">最新 ${lastRow.date} · CMF ${lastCmf >= 0 ? "+" : ""}${lastCmf.toFixed(3)}</text>
             </svg>
         `;
     }
@@ -264,6 +288,11 @@
 
     window.toggleKospiManualFlowBox = function () {
         manualBoxOpen = !manualBoxOpen;
+        if (lastHistoryRef.length) window.renderKospiFlowRadar(lastHistoryRef);
+    };
+
+    window.toggleKospiFlowChartZoom = function () {
+        flowChartZoomed = !flowChartZoomed;
         if (lastHistoryRef.length) window.renderKospiFlowRadar(lastHistoryRef);
     };
 
@@ -321,9 +350,10 @@
                         <span>🧲 KOSPI 200 / EWY 资金流向 & 掉头雷达</span>
                         <span class="badge" style="color:${m.color}; border-color:${m.color}66; background:${m.bg};">${esc(m.badge)}</span>
                     </span>
-                    <div style="display:flex; align-items:center; gap:6px;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                         <span style="font-size:10.5px; color:var(--text-muted);">截至 ${esc(m.latest.fullDate || m.latest.date)}</span>
                         <button type="button" class="btn-sm" onclick="toggleKospiManualFlowBox()" style="padding:1px 7px; font-size:10.5px;">${manualBoxOpen ? "收起补录" : "✏️ 补录外资"}</button>
+                        <button type="button" class="btn-sm" onclick="toggleKospiFlowChartZoom()" style="padding:1px 7px; font-size:10.5px; border-color:${flowChartZoomed ? "var(--neon-amber)" : "var(--neon-cyan)"}; color:${flowChartZoomed ? "#fbbf24" : "#67e8f9"};">${flowChartZoomed ? "🔍 还原视图" : "🔍 放大"}</button>
                     </div>
                 </div>
 
@@ -357,8 +387,8 @@
                     </div>
                 </div>
 
-                <div style="background:rgba(15,23,42,0.16); border:1px solid var(--border-color); border-radius:7px; padding:6px 8px;">
-                    ${buildMiniChartSvg(m.rows20)}
+                <div style="background:rgba(15,23,42,0.16); border:1px solid var(--border-color); border-radius:7px; padding:8px 10px;">
+                    ${buildMiniChartSvg(flowChartZoomed ? m.rows60 : m.rows20, flowChartZoomed)}
                 </div>
                 ${manualHtml}
             </div>

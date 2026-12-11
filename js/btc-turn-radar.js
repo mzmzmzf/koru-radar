@@ -7,6 +7,8 @@
     let cachedSnap = null;
     let cachedTs = 0;
     let stripExpanded = false;
+    let btcChartZoomed = false;
+    const activeCardTargets = new Set();
 
     function esc(str) {
         return String(str == null ? "" : str)
@@ -288,6 +290,7 @@
             ts: Date.now(),
             source: klinePack.source,
             bars20: bars.slice(-20),
+            bars60: bars.slice(-60),
             stage,
             badge,
             color,
@@ -299,37 +302,70 @@
         };
     }
 
-    function buildMiniCmfSvg(bars20) {
-        if (!bars20 || bars20.length < 3) return "";
-        const w = 460, h = 64, midY = 32, padX = 10;
+    function fmtBarDate(ts) {
+        const d = new Date(ts);
+        if (!Number.isFinite(d.getTime())) return "";
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        const hr = String(d.getHours()).padStart(2, "0");
+        return `${m}/${day} ${hr}h`;
+    }
+
+    function buildMiniCmfSvg(barsList, zoomed) {
+        if (!barsList || barsList.length < 3) return "";
+        const w = zoomed ? 720 : 460;
+        const h = zoomed ? 195 : 64;
+        const topPad = zoomed ? 22 : 12;
+        const botPad = zoomed ? 22 : 4;
+        const plotH = h - topPad - botPad;
+        const midY = topPad + plotH / 2;
+        const padX = zoomed ? 34 : 10;
         const usableW = w - padX * 2;
-        const step = usableW / Math.max(1, bars20.length - 1);
-        const barW = Math.max(4, Math.min(11, usableW / bars20.length * 0.54));
-        const maxAbs = Math.max(0.18, ...bars20.map(b => Math.abs(b.cmf20 || 0)));
+        const step = usableW / Math.max(1, barsList.length - 1);
+        const barW = Math.max(3, Math.min(zoomed ? 9 : 11, usableW / barsList.length * 0.56));
+        const maxAbs = Math.max(0.18, ...barsList.map(b => Math.abs(b.cmf20 || 0)));
 
         let barsHtml = "";
         const pts = [];
-        bars20.forEach((b, i) => {
+        barsList.forEach((b, i) => {
             const x = padX + i * step;
-            const ch = Math.abs(b.clv) * 22;
+            const ch = Math.abs(b.clv) * (plotH * 0.42);
             const by = b.clv >= 0 ? (midY - ch) : midY;
-            const bc = b.clv >= 0 ? "rgba(16,185,129,0.42)" : "rgba(239,68,68,0.42)";
-            barsHtml += `<rect x="${(x - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1.5, ch).toFixed(1)}" rx="1.5" fill="${bc}"/>`;
-            const cy = midY - ((b.cmf20 || 0) / maxAbs) * 25;
+            const bc = b.clv >= 0 ? "rgba(16,185,129,0.44)" : "rgba(239,68,68,0.44)";
+            barsHtml += `<rect x="${(x - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1.5, ch).toFixed(1)}" rx="1.5" fill="${bc}"><title>${fmtBarDate(b.ts)} 收盘:$${Math.round(b.close)} CLV:${b.clv.toFixed(2)} CMF20:${b.cmf20.toFixed(3)}</title></rect>`;
+            const cy = midY - ((b.cmf20 || 0) / maxAbs) * (plotH * 0.46);
             pts.push(`${x.toFixed(1)},${cy.toFixed(1)}`);
         });
-        const last = bars20[bars20.length - 1];
+        const last = barsList[barsList.length - 1];
         const lc = last.cmf20 >= 0 ? "#10b981" : "#f59e0b";
         const lp = pts[pts.length - 1].split(",");
 
+        let axisHtml = "";
+        if (zoomed) {
+            const yTop = topPad + 4;
+            const yBot = h - botPad - 2;
+            axisHtml += `<line x1="${padX}" y1="${yTop}" x2="${w - padX}" y2="${yTop}" stroke="rgba(148,163,184,0.16)" stroke-dasharray="2,3"/>`;
+            axisHtml += `<line x1="${padX}" y1="${yBot}" x2="${w - padX}" y2="${yBot}" stroke="rgba(148,163,184,0.16)" stroke-dasharray="2,3"/>`;
+            axisHtml += `<text x="${padX - 4}" y="${yTop + 3}" text-anchor="end" fill="var(--text-muted)" font-size="9">+${maxAbs.toFixed(2)}</text>`;
+            axisHtml += `<text x="${padX - 4}" y="${midY + 3}" text-anchor="end" fill="var(--text-muted)" font-size="9">0</text>`;
+            axisHtml += `<text x="${padX - 4}" y="${yBot + 3}" text-anchor="end" fill="var(--text-muted)" font-size="9">-${maxAbs.toFixed(2)}</text>`;
+            const tickCount = Math.min(6, barsList.length);
+            for (let t = 0; t < tickCount; t++) {
+                const idx = Math.round((t / Math.max(1, tickCount - 1)) * (barsList.length - 1));
+                const tx = padX + idx * step;
+                axisHtml += `<text x="${tx.toFixed(1)}" y="${h - 5}" text-anchor="middle" fill="var(--text-muted)" font-size="9">${fmtBarDate(barsList[idx].ts)}</text>`;
+            }
+        }
+
         return `
-            <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:64px; display:block; overflow:visible;">
-                <line x1="${padX}" y1="${midY}" x2="${w - padX}" y2="${midY}" stroke="rgba(148,163,184,0.35)" stroke-dasharray="3,3" stroke-width="1"/>
+            <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:${h}px; display:block; overflow:visible;">
+                ${axisHtml}
+                <line x1="${padX}" y1="${midY}" x2="${w - padX}" y2="${midY}" stroke="rgba(148,163,184,0.38)" stroke-dasharray="3,3" stroke-width="1"/>
                 ${barsHtml}
-                <polyline points="${pts.join(" ")}" fill="none" stroke="${lc}" stroke-width="2" stroke-linejoin="round"/>
-                <circle cx="${lp[0]}" cy="${lp[1]}" r="3" fill="${lc}" stroke="#0f172a" stroke-width="1"/>
-                <text x="${padX}" y="10" fill="var(--text-muted)" font-size="9">BTC 4H 近20根 柱=CLV · 线=CMF(20)</text>
-                <text x="${w - padX}" y="10" text-anchor="end" fill="${lc}" font-size="9" font-weight="700">CMF ${last.cmf20 >= 0 ? "+" : ""}${last.cmf20.toFixed(3)}</text>
+                <polyline points="${pts.join(" ")}" fill="none" stroke="${lc}" stroke-width="${zoomed ? 2.4 : 2}" stroke-linejoin="round"/>
+                <circle cx="${lp[0]}" cy="${lp[1]}" r="${zoomed ? 4 : 3}" fill="${lc}" stroke="#0f172a" stroke-width="1"/>
+                <text x="${padX}" y="11" fill="var(--text-muted)" font-size="${zoomed ? 10.5 : 9}">BTC 4H 近${barsList.length}根 柱=CLV · 线=CMF(20)${zoomed ? "（悬停柱子看精确读数）" : ""}</text>
+                <text x="${w - padX}" y="11" text-anchor="end" fill="${lc}" font-size="${zoomed ? 10.5 : 9}" font-weight="700">CMF ${last.cmf20 >= 0 ? "+" : ""}${last.cmf20.toFixed(3)}</text>
             </svg>
         `;
     }
@@ -348,8 +384,8 @@
                     `;
                 }).join("")}
             </div>
-            <div style="margin-top:6px; background:rgba(15,23,42,0.16); border:1px solid var(--border-color); border-radius:6px; padding:4px 8px;">
-                ${buildMiniCmfSvg(snap.bars20)}
+            <div style="margin-top:6px; background:rgba(15,23,42,0.16); border:1px solid var(--border-color); border-radius:6px; padding:6px 8px;">
+                ${buildMiniCmfSvg(btcChartZoomed ? snap.bars60 : snap.bars20, btcChartZoomed)}
             </div>
         `;
     }
@@ -379,6 +415,7 @@
     function renderCard(snap, targetId) {
         const box = document.getElementById(targetId);
         if (!box || !snap) return;
+        activeCardTargets.add(targetId);
         box.innerHTML = `
             <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-left:3px solid ${snap.color}; border-radius:8px; padding:10px 12px; margin-bottom:10px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -386,7 +423,10 @@
                         <span style="font-size:12.5px; font-weight:800; color:var(--text-main);">🧭 BTC 方向掉头/拐点雷达（4H 5维共振）</span>
                         <span style="font-size:10.5px; font-weight:800; color:${snap.color}; padding:1px 7px; border-radius:4px; background:${snap.bg}; border:1px solid ${snap.color}44;">${esc(snap.badge)}</span>
                     </div>
-                    <span style="font-size:10px; color:var(--text-muted);">数据源：${esc(snap.source)} + 合约资金流</span>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <span style="font-size:10px; color:var(--text-muted);">${esc(snap.source)} + 合约资金流</span>
+                        <button type="button" class="btn-sm" onclick="toggleBtcTurnChartZoom()" style="padding:1px 7px; font-size:10px; border-color:${btcChartZoomed ? "var(--neon-amber)" : "var(--neon-cyan)"}; color:${btcChartZoomed ? "#fbbf24" : "#67e8f9"};">${btcChartZoomed ? "🔍 还原视图" : "🔍 放大"}</button>
+                    </div>
                 </div>
                 <div style="margin-top:6px; font-size:11.5px; color:var(--text-main); line-height:1.45;">${esc(snap.action)}</div>
                 ${renderDetailGrid(snap)}
@@ -413,6 +453,14 @@
     window.toggleBtcTurnRadarStrip = function () {
         stripExpanded = !stripExpanded;
         if (cachedSnap) renderStrip(cachedSnap, true);
+    };
+
+    window.toggleBtcTurnChartZoom = function () {
+        btcChartZoomed = !btcChartZoomed;
+        if (cachedSnap) {
+            activeCardTargets.forEach(id => renderCard(cachedSnap, id));
+            if (stripExpanded) renderStrip(cachedSnap, true);
+        }
     };
 
     window.updateBtcTurnRadarStrip = async function (symObj) {
