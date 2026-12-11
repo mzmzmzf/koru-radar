@@ -22,6 +22,7 @@
         stableRows: [],
         stableBreakdown: null,
         onchain: null,
+        cexReserves: null,
         cbPremium: null,
         btcSource: "同步中...",
         ethSource: "同步中...",
@@ -160,6 +161,9 @@
             }
             if (data && data.onchain && typeof data.onchain === "object") {
                 state.onchain = Object.assign({}, state.onchain || {}, data.onchain);
+            }
+            if (data && data.cexReserves && typeof data.cexReserves === "object") {
+                state.cexReserves = data.cexReserves;
             }
         } catch (_) {}
         const ov = loadCsvOverrides();
@@ -761,6 +765,133 @@
         `;
     }
 
+    function renderCexReservesCard() {
+        const cex = state.cexReserves;
+        if (!cex || !Number.isFinite(Number(cex.btcTotal))) {
+            return `
+                <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-left:3px solid var(--neon-cyan); border-radius:10px; padding:10px 12px; margin-top:10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                        <span style="font-size:12.5px; font-weight:800; color:var(--text-main);">🏦 头部交易所 BTC 币本位净流动 &amp; 稳定币干火药（第二档 · 免 Key）</span>
+                        <span style="font-size:10.5px; color:var(--text-muted);">Binance / OKX / Bybit / Bitfinex</span>
+                    </div>
+                    <div style="font-size:11px; color:var(--text-muted); margin-top:5px; line-height:1.5;">
+                        ⏳ 首次数据将由 GitHub Actions 自动写入仓库（也可去 GitHub → Actions → <b>Auto Update Crypto ETF &amp; Stablecoin History</b> 手动点一次 <b>Run workflow</b> 立即生成，约 20 秒完成）。
+                    </div>
+                </div>
+            `;
+        }
+
+        const btcTot = Number(cex.btcTotal) || 0;
+        const btc1d = Number(cex.btcNet1d) || 0;
+        const btc7d = Number(cex.btcNet7d) || 0;
+        const stTot = Number(cex.stableTotalB) || 0;
+        const st1d = Number(cex.stableNet1dB) || 0;
+        const st7d = Number(cex.stableNet7dB) || 0;
+
+        // BTC 净流出交易所(负值) = 利多(提币屯币)；大额净流入(正值) = 潜在抛压预警
+        const btcCol1d = btc1d <= -500 ? "var(--neon-emerald)" : (btc1d >= 1500 ? "var(--neon-red)" : "var(--text-main)");
+        const btcCol7d = btc7d <= -2000 ? "var(--neon-emerald)" : (btc7d >= 4000 ? "var(--neon-red)" : "var(--neon-amber)");
+        const stCol7d = st7d >= 0.2 ? "var(--neon-emerald)" : (st7d <= -0.2 ? "var(--neon-red)" : "var(--neon-amber)");
+
+        let badge = { txt: "🟡 存量博弈 · 筹码均衡", col: "var(--neon-amber)", tip: "四大所 BTC 进出与稳定币储备变化温和，以技术结构与 ETF 边际为主。" };
+        if (btc7d <= -2000 && st7d >= 0.2) {
+            badge = {
+                txt: "🟢 提币锁仓 + 干火药进场（强多头共振）",
+                col: "var(--neon-emerald)",
+                tip: `近 7 日四大所净流出 ${Math.abs(btc7d).toLocaleString()} BTC（筹码被提走屯币），同时稳定币储备净增 +$${st7d.toFixed(2)}B——场内卖压减轻且买盘弹药充足。`
+            };
+        } else if (btc7d >= 4000 && st7d <= -0.2) {
+            badge = {
+                txt: "🔴 大额充币 + 现钱撤离（高危砸盘预警）",
+                col: "var(--neon-red)",
+                tip: `近 7 日四大所净流入 +${btc7d.toLocaleString()} BTC，且稳定币储备减少 $${Math.abs(st7d).toFixed(2)}B——警惕筹码充进交易所派发，严禁左侧硬接飞刀。`
+            };
+        } else if (btc7d <= -2000) {
+            badge = {
+                txt: "🟢 筹码持续提币锁仓 · 抛压减轻",
+                col: "var(--neon-emerald)",
+                tip: `近 7 日四大所净流出 ${Math.abs(btc7d).toLocaleString()} BTC，现货筹码向冷钱包转移，抛压边际减弱。`
+            };
+        } else if (btc7d >= 4000) {
+            badge = {
+                txt: "🔴 交易所 BTC 净流入偏高 · 防潜在抛压",
+                col: "var(--neon-red)",
+                tip: `近 7 日四大所净流入 +${btc7d.toLocaleString()} BTC，留意高位滞涨或反抽受阻时的派发风险。`
+            };
+        }
+
+        const hist = Array.isArray(cex.history) ? cex.history : [];
+        let sparkHtml = "";
+        if (hist.length >= 2) {
+            const vals = hist.map(h => Number(h.btc) || 0);
+            const minV = Math.min(...vals);
+            const maxV = Math.max(...vals);
+            const span = Math.max(1, maxV - minV);
+            const pts = vals.map((v, i) => {
+                const x = 4 + (i / Math.max(1, vals.length - 1)) * 232;
+                const y = 34 - ((v - minV) / span) * 28;
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+            }).join(" ");
+            sparkHtml = `<svg viewBox="0 0 240 38" style="width:100%; height:36px; display:block;"><polyline points="${pts}" fill="none" stroke="${btcCol7d}" stroke-width="2" stroke-linejoin="round"/></svg>`;
+        }
+
+        const exRows = (cex.byExchange || []).map(e => {
+            const b7 = Number(e.btcNet7d) || 0;
+            const s7 = Number(e.stableNet7dB) || 0;
+            return `
+                <div style="background:rgba(15,23,42,0.1); border:1px solid var(--border-color); border-radius:6px; padding:5px 8px; font-size:10.5px; font-family:monospace;">
+                    <div style="display:flex; justify-content:space-between; font-weight:800; color:var(--text-main);">
+                        <span>${esc(e.name)}</span>
+                        <span style="color:var(--neon-cyan);">${Number(e.btc).toLocaleString()} BTC</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:10px; margin-top:2px;">
+                        <span style="color:${b7 <= 0 ? "var(--neon-emerald)" : "var(--neon-red)"};">7D ${b7 >= 0 ? "+" : ""}${b7.toLocaleString()} BTC</span>
+                        <span style="color:${s7 >= 0 ? "var(--neon-emerald)" : "var(--neon-red)"};">U储备 $${Number(e.stableB).toFixed(2)}B (${s7 >= 0 ? "+" : ""}${s7.toFixed(2)}B)</span>
+                    </div>
+                </div>
+            `;
+        }).join("");
+
+        return `
+            <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-left:3px solid ${badge.col}; border-radius:10px; padding:10px 12px; margin-top:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span style="font-size:12.5px; font-weight:800; color:var(--text-main);">🏦 头部交易所 BTC 币本位净流动 &amp; 稳定币干火药（第二档）</span>
+                        <span style="font-size:10.5px; font-weight:800; color:${badge.col}; background:rgba(15,23,42,0.1); border:1px solid ${badge.col}; padding:1px 7px; border-radius:4px;">${badge.txt}</span>
+                    </div>
+                    <span style="font-size:10.5px; color:var(--text-muted);">截至 ${esc(cex.updatedAt || "")} · DeFiLlama CEX 链上钱包</span>
+                </div>
+                <div style="font-size:11px; color:var(--text-main); margin-top:5px; padding:5px 8px; border-radius:6px; background:rgba(15,23,42,0.08); border:1px solid var(--border-color);">
+                    ${esc(badge.tip)}
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-top:8px; align-items:center;">
+                    <div style="background:rgba(15,23,42,0.14); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">四大所 BTC 存量 / 1D净流</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:var(--neon-cyan);">${btcTot.toLocaleString()} BTC</div>
+                        <div style="font-size:10px; font-family:monospace; color:${btcCol1d};">1D ${btc1d >= 0 ? "+" : ""}${btc1d.toLocaleString()} BTC（负=提币）</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.14); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">BTC 近 7 日净流入/流出</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:${btcCol7d};">${btc7d >= 0 ? "+" : ""}${btc7d.toLocaleString()} BTC</div>
+                        <div style="font-size:10px; color:var(--text-muted);">${btc7d <= 0 ? "提币锁仓 · 抛压减轻" : "充币增加 · 留意派发"}</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.14); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
+                        <div style="font-size:10px; color:var(--text-muted);">交易所稳定币干火药 (U)</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:${stCol7d};">$${stTot.toFixed(2)}B</div>
+                        <div style="font-size:10px; font-family:monospace; color:${stCol7d};">1D ${st1d >= 0 ? "+" : ""}$${st1d.toFixed(2)}B · 7D ${st7d >= 0 ? "+" : ""}$${st7d.toFixed(2)}B</div>
+                    </div>
+                    <div style="background:rgba(15,23,42,0.14); border:1px solid var(--border-color); border-radius:7px; padding:4px 8px;">
+                        <div style="font-size:9.5px; color:var(--text-muted); margin-bottom:2px;">30日交易所 BTC 存量趋势</div>
+                        ${sparkHtml || `<div style="font-size:10px; color:var(--text-muted);">--</div>`}
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:6px; margin-top:8px;">
+                    ${exRows}
+                </div>
+            </div>
+        `;
+    }
+
     function renderDataHub() {
         const host = document.getElementById("cryptoDataHubWrap");
         if (!host) return;
@@ -878,6 +1009,7 @@
 
             ${renderStablecoinCard()}
             ${renderOnchainTier1Card()}
+            ${renderCexReservesCard()}
         `;
     }
 

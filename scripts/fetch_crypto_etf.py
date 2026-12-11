@@ -386,6 +386,144 @@ def fetch_btc_onchain_network():
     return out if got_any else None
 
 
+def fetch_cex_reserves():
+    """Fetch free CEX on-chain BTC & Stablecoin reserves (Binance, OKX, Bybit, Bitfinex) via DeFiLlama public API."""
+    exchanges = [
+        ("Binance", "binance-cex"),
+        ("OKX", "okx"),
+        ("Bybit", "bybit"),
+        ("Bitfinex", "bitfinex"),
+    ]
+    btc_syms = {"BTC", "WBTC", "BTCB", "CBBTC"}
+    stable_syms = {"USDT", "USDC", "FDUSD", "TUSD", "DAI", "USDS", "USDE", "PYUSD"}
+
+    per_ex_daily = {}
+    all_dates = set()
+
+    for name, slug in exchanges:
+        try:
+            raw = http_get_text(f"https://api.llama.fi/protocol/{slug}", timeout=25)
+            data = json.loads(raw)
+            if not isinstance(data, dict):
+                continue
+
+            # Prefer top-level aggregated tokens list; fallback to summing chainTvls[*].tokens
+            daily_map = {}
+            top_tokens = data.get("tokens")
+            if isinstance(top_tokens, list) and top_tokens:
+                for snap in top_tokens[-45:]:
+                    ts = int(snap.get("date", 0) or 0)
+                    toks = snap.get("tokens")
+                    if ts <= 0 or not isinstance(toks, dict):
+                        continue
+                    d = dt.datetime.utcfromtimestamp(ts).strftime("%Y-%m-%d")
+                    btc_qty = 0.0
+                    st_usd = 0.0
+                    for sym, val in toks.items():
+                        su = str(sym).upper()
+                        try:
+                            fv = float(val)
+                        except (TypeError, ValueError):
+                            continue
+                        if su in btc_syms:
+                            btc_qty += fv
+                        elif su in stable_syms:
+                            st_usd += fv
+                    daily_map[d] = (btc_qty, st_usd)
+            else:
+                chain_tvls = data.get("chainTvls") or {}
+                for cname, cdata in chain_tvls.items():
+                    if not isinstance(cdata, dict) or "-" in str(cname):
+                        continue
+                    for snap in (cdata.get("tokens") or [])[-45:]:
+                        ts = int(snap.get("date", 0) or 0)
+                        toks = snap.get("tokens")
+                        if ts <= 0 or not isinstance(toks, dict):
+                            continue
+                        d = dt.datetime.utcfromtimestamp(ts).strftime("%Y-%m-%d")
+                        prev_b, prev_s = daily_map.get(d, (0.0, 0.0))
+                        for sym, val in toks.items():
+                            su = str(sym).upper()
+                            try:
+                                fv = float(val)
+                            except (TypeError, ValueError):
+                                continue
+                            if su in btc_syms:
+                                prev_b += fv
+                            elif su in stable_syms:
+                                prev_s += fv
+                        daily_map[d] = (prev_b, prev_s)
+
+            if daily_map:
+                per_ex_daily[name] = daily_map
+                all_dates.update(daily_map.keys())
+        except Exception as e:
+            print(f"[warn] DeFiLlama CEX reserves fetch failed for {name}: {e}", file=sys.stderr)
+
+    if not per_ex_daily or not all_dates:
+        return None
+
+    sorted_dates = sorted(all_dates)[-32:]
+    if len(sorted_dates) < 2:
+        return None
+
+    # Forward-fill each exchange across sorted_dates to prevent 1-day lag dips
+    filled = {}
+    for name, dmap in per_ex_daily.items():
+        arr = []
+        last_val = None
+        for d in sorted_dates:
+            if d in dmap:
+                last_val = dmap[d]
+            arr.append(last_val if last_val is not None else (0.0, 0.0))
+        filled[name] = arr
+
+    history = []
+    for idx, d in enumerate(sorted_dates):
+        tot_btc = sum(filled[n][idx][0] for n in filled)
+        tot_st_b = sum(filled[n][idx][1] for n in filled) / 1e9
+        history.append({
+            "date": d,
+            "btc": round(tot_btc, 1),
+            "stableB": round(tot_st_b, 3),
+        })
+
+    n_pts = len(history)
+    i_last = n_pts - 1
+    i_1d = max(0, n_pts - 2)
+    i_7d = max(0, n_pts - 8)
+
+    by_exchange = []
+    for name, _ in exchanges:
+        if name not in filled:
+            continue
+        arr = filled[name]
+        b_now, s_now = arr[i_last]
+        b_1d, _ = arr[i_1d]
+        b_7d, s_7d = arr[i_7d]
+        by_exchange.append({
+            "name": name,
+            "btc": round(b_now, 1),
+            "btcNet1d": round(b_now - b_1d, 1),
+            "btcNet7d": round(b_now - b_7d, 1),
+            "stableB": round(s_now / 1e9, 2),
+            "stableNet7dB": round((s_now - s_7d) / 1e9, 2),
+        })
+
+    return {
+        "source": "DeFiLlama CEX Reserves (免Key)",
+        "updatedAt": history[i_last]["date"],
+        "btcTotal": history[i_last]["btc"],
+        "btcNet1d": round(history[i_last]["btc"] - history[i_1d]["btc"], 1),
+        "btcNet7d": round(history[i_last]["btc"] - history[i_7d]["btc"], 1),
+        "stableTotalB": history[i_last]["stableB"],
+        "stableNet1dB": round(history[i_last]["stableB"] - history[i_1d]["stableB"], 3),
+        "stableNet7dB": round(history[i_last]["stableB"] - history[i_7d]["stableB"], 3),
+        "byExchange": by_exchange,
+        "history": history[-30:],
+    }
+
+
 def merge_etf_rows(existing_rows, new_rows):
     by_date = {}
     for r in existing_rows or []:
@@ -517,6 +655,11 @@ def main():
             prev_oc.update(onchain)
             doc["onchain"] = prev_oc
             print(f"[onchain] synced network metrics: {onchain}")
+
+        cex = fetch_cex_reserves()
+        if cex:
+            doc["cexReserves"] = cex
+            print(f"[cexReserves] synced {len(cex.get('byExchange', []))} exchanges (BTC {cex['btcTotal']} | 7D {cex['btcNet7d']:+.1f}, Stable ${cex['stableTotalB']}B)")
 
     doc["updatedAt"] = dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
     os.makedirs(os.path.dirname(DATA_PATH), exist_ok=True)
