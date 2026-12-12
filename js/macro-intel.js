@@ -13,6 +13,7 @@
         oiBtc: null,
         oiChg24hPct: null,
         cbSpotPrice: null,
+        bnSpotPrice: null,
         cbPremiumPct: null,
         dxyPrice: null,
         dxyChgPct: null,
@@ -157,23 +158,37 @@
     }
 
     async function fetchCoinbasePremiumIntel() {
-        const url = "https://api.coinbase.com/v2/prices/BTC-USD/spot";
-        let data = null;
-        try {
-            const ctrl = new AbortController();
-            const t = setTimeout(() => ctrl.abort(), 5000);
-            const res = await fetch(url, { signal: ctrl.signal });
-            clearTimeout(t);
-            if (res.ok) data = await res.json();
-        } catch (e) {}
-        if (!data) data = await fetchJsonSafe(url, 5500);
-        const cbPx = parseFloat(data?.data?.amount) || 0;
-        const okxPx = (typeof currentBtcLivePrice !== "undefined" && currentBtcLivePrice > 0) ? currentBtcLivePrice : 0;
-        if (cbPx > 0) {
-            intelState.cbSpotPrice = cbPx;
-            if (okxPx > 0) {
-                intelState.cbPremiumPct = ((cbPx - okxPx) / okxPx) * 100;
+        const cbUrl = "https://api.coinbase.com/v2/prices/BTC-USD/spot";
+        const bnSpotUrls = [
+            "https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT",
+            "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT"
+        ];
+        async function fastGet(url) {
+            try {
+                const ctrl = new AbortController();
+                const t = setTimeout(() => ctrl.abort(), 5000);
+                const res = await fetch(url, { signal: ctrl.signal });
+                clearTimeout(t);
+                if (res.ok) return await res.json();
+            } catch (_) {}
+            return await fetchJsonSafe(url, 5500);
+        }
+        async function fetchBnSpot() {
+            for (const u of bnSpotUrls) {
+                const d = await fastGet(u);
+                const p = parseFloat(d?.price);
+                if (Number.isFinite(p) && p > 0) return p;
             }
+            return 0;
+        }
+        // 同毫秒并行拉取 Coinbase BTC-USD 现货与 Binance BTC/USDT 现货（严格对齐 CoinGlass 口径，避免合约基差干扰）
+        const [cbData, bnSpotPx] = await Promise.all([fastGet(cbUrl), fetchBnSpot()]);
+        const cbPx = parseFloat(cbData?.data?.amount) || 0;
+        if (cbPx > 0 && bnSpotPx > 0) {
+            intelState.cbSpotPrice = cbPx;
+            intelState.bnSpotPrice = bnSpotPx;
+            intelState.cbPremiumPct = ((cbPx - bnSpotPx) / bnSpotPx) * 100;
+            window.coinbasePremiumPct = intelState.cbPremiumPct;
         }
     }
 
@@ -374,18 +389,17 @@
             ? (s.oiChg24hPct > 6 ? "⚡ 杠杆快速堆积 · 防双向插针" : (s.oiChg24hPct < -5 ? "🧊 杠杆明显出清 · 抛压减轻" : "🟢 持仓规模平稳"))
             : "OKX BTC 永续未平仓量";
 
-        // 3. Coinbase 现货溢价率
-        let cbPrem = s.cbPremiumPct;
-        if (s.cbSpotPrice > 0 && liveBtc > 0) {
-            cbPrem = ((s.cbSpotPrice - liveBtc) / liveBtc) * 100;
-        }
-        const cbValTxt = cbPrem !== null && isFinite(cbPrem) ? `${cbPrem >= 0 ? "+" : ""}${cbPrem.toFixed(3)}%` : "--";
-        const cbCol = cbPrem !== null && isFinite(cbPrem)
-            ? (cbPrem >= 0.02 ? "var(--neon-emerald)" : (cbPrem <= -0.04 ? "var(--neon-red)" : "var(--text-main)"))
+        // 3. Coinbase 现货溢价率（严格对齐 CoinGlass：Coinbase BTC-USD 现货 vs Binance BTC/USDT 现货）
+        const cbPrem = (typeof window.coinbasePremiumPct === "number" && isFinite(window.coinbasePremiumPct))
+            ? window.coinbasePremiumPct
+            : (s.cbPremiumPct !== null && isFinite(Number(s.cbPremiumPct)) ? Number(s.cbPremiumPct) : null);
+        const cbValTxt = cbPrem !== null ? `${cbPrem >= 0 ? "+" : ""}${cbPrem.toFixed(3)}%` : "--";
+        const cbCol = cbPrem !== null
+            ? (cbPrem >= 0.02 ? "var(--neon-emerald)" : (cbPrem <= -0.02 ? "var(--neon-red)" : "var(--neon-amber)"))
             : "var(--text-main)";
-        const cbTip = cbPrem !== null && isFinite(cbPrem)
-            ? (cbPrem >= 0.02 ? "🟢 欧美现货正溢价 · 真买盘支撑" : (cbPrem <= -0.04 ? "🚨 负溢价偏弱 · 防合约诱多" : "⚖️ 现货合约价差中性"))
-            : "Coinbase BTC-USD 对比 OKX 永续";
+        const cbTip = cbPrem !== null
+            ? (cbPrem >= 0.02 ? "🟢 美盘现货正溢价 · 欧美真买盘" : (cbPrem <= -0.02 ? "🔴 美盘现货负溢价 · 欧美买盘缺席" : "⚖️ 美亚现货价差中性（对齐 CoinGlass）"))
+            : "Coinbase 现货 vs 币安现货（对齐 CoinGlass）";
 
         // 4. DXY 美元指数 & US10Y 美债收益率
         const dxyTxt = s.dxyPrice ? s.dxyPrice.toFixed(2) : "--";
@@ -540,20 +554,20 @@
             d2Level = "warn"; d2Sub = "突破 63% 警戒线 · 谨防多杀多";
         }
 
-        // 维度 3：现货承接 & Coinbase 溢价 + OBV/CVD
-        const liveBtc = (typeof currentBtcLivePrice !== "undefined" && Number(currentBtcLivePrice) > 0) ? Number(currentBtcLivePrice) : 0;
-        let cbPrem = s.cbPremiumPct;
-        if (s.cbSpotPrice > 0 && liveBtc > 0) cbPrem = ((s.cbSpotPrice - liveBtc) / liveBtc) * 100;
+        // 维度 3：现货承接 & Coinbase 溢价（严格现货对现货，对齐 CoinGlass）+ OBV/CVD
+        const cbPrem = (typeof window.coinbasePremiumPct === "number" && isFinite(window.coinbasePremiumPct))
+            ? window.coinbasePremiumPct
+            : (s.cbPremiumPct !== null && isFinite(Number(s.cbPremiumPct)) ? Number(s.cbPremiumPct) : null);
         const latestObvCvd = (typeof lwObvCvdCache !== "undefined" && Array.isArray(lwObvCvdCache) && lwObvCvdCache.length)
             ? lwObvCvdCache[lwObvCvdCache.length - 1]
             : null;
         const flowWeak = latestObvCvd ? !latestObvCvd.bothBull : false;
-        let d3Level = "ok", d3Val = (cbPrem !== null && isFinite(cbPrem)) ? `${cbPrem >= 0 ? "+" : ""}${cbPrem.toFixed(3)}%` : "--", d3Sub = "欧美现货正溢价 · 承接健康";
-        if (cbPrem !== null && isFinite(cbPrem) && (cbPrem <= -0.04 || (cbPrem < 0 && flowWeak))) {
-            d3Level = "danger"; d3Sub = "现货贴水/买盘缺席 · 反抽多为合约接飞刀";
-        } else if (cbPrem !== null && isFinite(cbPrem) && cbPrem < 0.01) {
-            d3Level = "warn"; d3Sub = "现货溢价偏弱 · 未见大买盘回归";
-        } else if (cbPrem === null || !isFinite(cbPrem)) {
+        let d3Level = "ok", d3Val = cbPrem !== null ? `${cbPrem >= 0 ? "+" : ""}${cbPrem.toFixed(3)}%` : "--", d3Sub = "欧美现货正溢价 · 承接健康";
+        if (cbPrem !== null && (cbPrem <= -0.03 || (cbPrem < 0 && flowWeak))) {
+            d3Level = "danger"; d3Sub = "现货负溢价/美盘买盘缺席 · 反抽谨防接飞刀";
+        } else if (cbPrem !== null && cbPrem < 0.01) {
+            d3Level = "warn"; d3Sub = "现货溢价偏弱 · 未见欧美大买盘回归";
+        } else if (cbPrem === null) {
             d3Level = "ok"; d3Sub = "等待 Coinbase 溢价同步";
         }
 
@@ -725,7 +739,7 @@
 
         // 齿轮 1：大周期/主图重力偏空（均线空头排列且无现货强正溢价）
         const s = intelState;
-        const cbPrem = (s.cbSpotPrice > 0 && livePx > 0) ? ((s.cbSpotPrice - livePx) / livePx) * 100 : s.cbPremiumPct;
+        const cbPrem = (typeof window.coinbasePremiumPct === "number" && isFinite(window.coinbasePremiumPct)) ? window.coinbasePremiumPct : s.cbPremiumPct;
         const bearEma = livePx > 0 && ema10 <= ema15 && livePx <= ma50 * 1.005;
         const spotNotStrong = cbPrem === null || !isFinite(cbPrem) || cbPrem <= 0.02;
         const g1Pass = bearEma && spotNotStrong;
