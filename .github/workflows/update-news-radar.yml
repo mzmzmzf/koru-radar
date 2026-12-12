@@ -230,7 +230,7 @@ jobs:
 
       - name: Commit and push if updated
         run: |
-          if git diff --quiet data/cross_market_news.json; then
+          if [ -z "$(git status --porcelain data/cross_market_news.json)" ]; then
             echo "No changes in data/cross_market_news.json"
             exit 0
           fi
@@ -238,4 +238,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/cross_market_news.json
           git commit -m "chore(news): auto-update cross-market news radar ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+          git pull --rebase || true
           git push
