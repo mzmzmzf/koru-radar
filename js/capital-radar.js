@@ -132,8 +132,9 @@
     }
 
     async function fetchDerivativesAndCoinbase(spotPriceFallback) {
-        const [cbRes, oiRes, futKlRes, premRes, globalLsRes, topLsRes, fngRes] = await Promise.all([
+        const [cbRes, bnSpotRes, oiRes, futKlRes, premRes, globalLsRes, topLsRes, fngRes] = await Promise.all([
             fetchJson("api.coinbase.com", "/v2/prices/BTC-USD/spot", null, 6000),
+            fetchJson("data-api.binance.vision", "/api/v3/ticker/price", { symbol: "BTCUSDT" }, 6000),
             fetchJson("fapi.binance.com", "/futures/data/openInterestHist", { symbol: "BTCUSDT", period: "1h", limit: "13" }, 7000),
             fetchJson("fapi.binance.com", "/fapi/v1/klines", { symbol: "BTCUSDT", interval: "1h", limit: "13" }, 7000),
             fetchJson("fapi.binance.com", "/fapi/v1/premiumIndex", { symbol: "BTCUSDT" }, 6000),
@@ -142,10 +143,11 @@
             fetchJson("api.alternative.me", "/fng/", { limit: "2" }, 6000)
         ]);
 
+        // 严格对齐 CoinGlass 口径：同毫秒 Coinbase BTC-USD 现货 vs 币安 BTC/USDT 现货（绝不用永续 markPrice）
         const cbPx = Number(cbRes?.data?.amount);
-        const markPx = Number(premRes?.markPrice) || spotPriceFallback || null;
-        let cbPremiumPct = (Number.isFinite(cbPx) && cbPx > 0 && Number.isFinite(markPx) && markPx > 0)
-            ? ((cbPx - markPx) / markPx) * 100
+        const bnSpotPx = Number(bnSpotRes?.price) || (Number.isFinite(Number(spotPriceFallback)) ? Number(spotPriceFallback) : null);
+        let cbPremiumPct = (Number.isFinite(cbPx) && cbPx > 0 && Number.isFinite(bnSpotPx) && bnSpotPx > 0)
+            ? ((cbPx - bnSpotPx) / bnSpotPx) * 100
             : (typeof window.coinbasePremiumPct === "number" && Number.isFinite(window.coinbasePremiumPct) ? window.coinbasePremiumPct : null);
 
         let oiNowBtc = null, oiDelta12hBtc = null, oiDelta12hPct = null, price12hPct = null;

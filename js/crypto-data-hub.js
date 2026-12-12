@@ -579,21 +579,34 @@
         `;
     }
 
+    function isPendingEtfRow(r) {
+        if (!r) return false;
+        const hasIssuer = Object.values(r.byIssuer || {}).some(v => Number.isFinite(Number(v)) && Math.abs(Number(v)) >= 0.05);
+        return Math.abs(Number(r.total) || 0) < 0.05 && !hasIssuer;
+    }
+
     function computeEtfStats(rows) {
         if (!rows || !rows.length) return null;
-        const last = rows[rows.length - 1];
-        const last5 = rows.slice(-5);
+        // 若末日为 Farside 尚未公布的 0.0M 占位行，统计连续天数与 5D/20D 净流时自动剔除，防止把“待公布”误算为“连流入 1 日”
+        let settled = rows;
+        let pendingDate = null;
+        if (rows.length >= 2 && isPendingEtfRow(rows[rows.length - 1])) {
+            pendingDate = rows[rows.length - 1].date;
+            settled = rows.slice(0, -1);
+        }
+        const last = settled[settled.length - 1];
+        const last5 = settled.slice(-5);
         const sum5 = last5.reduce((s, r) => s + r.total, 0);
-        const last20 = rows.slice(-20);
+        const last20 = settled.slice(-20);
         const sum20 = last20.reduce((s, r) => s + r.total, 0);
         let streak = 0;
         const dir = last.total >= 0 ? 1 : -1;
-        for (let i = rows.length - 1; i >= 0; i--) {
-            if ((rows[i].total >= 0 ? 1 : -1) === dir) streak++;
+        for (let i = settled.length - 1; i >= 0; i--) {
+            if ((settled[i].total >= 0 ? 1 : -1) === dir) streak++;
             else break;
         }
         const ibit5 = last5.reduce((s, r) => s + (Number(r.byIssuer?.IBIT ?? r.byIssuer?.ETHA) || 0), 0);
-        return { last, sum5, sum20, streak: streak * dir, ibit5 };
+        return { last, pendingDate, sum5, sum20, streak: streak * dir, ibit5 };
     }
 
     function renderStablecoinCard() {
