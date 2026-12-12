@@ -1,13 +1,16 @@
 // 📡 跨市场新闻雷达（加密 × 美股 × 宏观 × 重点监控 · 中文翻译 + 顶栏高危红点）(v113)
 (function () {
     const state = {
-        filter: "all", // 'all' | 'vip' | 'macro_us' | 'crypto' | 'cross_risk'
+        filter: "all", // 'all' | 'vip' | 'pq' | 'macro_us' | 'crypto' | 'cross_risk'
         showOriginal: false,
         loading: false,
         doc: null
     };
 
+    const PQ_RE = /\b(post-quantum|quantum computing|quantum[- ]resistant|quantum threat|bitcoin security consortium|soft fork|adam back|bip[- ]?360|post-ai)\b|抗量子|后量子|软分叉/i;
+
     const CLIENT_VIP_RULES = [
+        { tag: "🛡️ 抗量子软分叉", re: PQ_RE },
         { tag: "👑 特朗普", re: /\b(trump|donald trump|white house|mar-a-lago)\b/i },
         { tag: "🟢 黄仁勋/NVDA", re: /\b(jensen huang|huang|nvidia|nvda|blackwell|cuda|rubin)\b/i },
         { tag: "⚡ 马斯克/TSLA/SpaceX", re: /\b(elon musk|musk|tesla|tsla|spacex|starlink|xai|cybertruck|robotaxi|optimus)\b/i },
@@ -35,10 +38,20 @@
             .replace(/"/g, "&quot;");
     }
 
+    function isPqItem(it) {
+        const full = `${it.title || ""} ${it.summary || ""} ${it.titleZh || ""} ${it.summaryZh || ""}`;
+        return PQ_RE.test(full) || (Array.isArray(it.vipTags) && it.vipTags.includes("🛡️ 抗量子软分叉"));
+    }
+
     function resolveVipTags(it) {
-        if (Array.isArray(it.vipTags) && it.vipTags.length) return it.vipTags;
         const full = `${it.title || ""} ${it.summary || ""}`;
-        return CLIENT_VIP_RULES.filter(r => r.re.test(full)).map(r => r.tag);
+        const base = Array.isArray(it.vipTags) && it.vipTags.length
+            ? it.vipTags.slice()
+            : CLIENT_VIP_RULES.filter(r => r.re.test(full)).map(r => r.tag);
+        if (isPqItem(it) && !base.includes("🛡️ 抗量子软分叉")) {
+            base.unshift("🛡️ 抗量子软分叉");
+        }
+        return base;
     }
 
     function fmtBjt(iso) {
@@ -54,12 +67,14 @@
         if (!doc || !Array.isArray(doc.items)) return [];
         const nowMs = Date.now();
         return doc.items.map(it => {
+            const pq = isPqItem(it);
             const vipTags = resolveVipTags(it);
             const pubMs = it.publishedAt ? new Date(it.publishedAt).getTime() : 0;
             const ageHours = pubMs > 0 && !Number.isNaN(pubMs) ? (nowMs - pubMs) / 3600000 : 999;
             return Object.assign({}, it, {
                 vipTags,
-                isVip: Boolean(it.vip || vipTags.length),
+                isPq: pq,
+                isVip: Boolean(it.vip || vipTags.length || pq),
                 ageHours
             });
         });
@@ -70,6 +85,7 @@
         if (!doc || !Array.isArray(doc.items)) return null;
         const items = enrichItems(doc);
         const recentVipRisks = items.filter(it => it.isVip && it.sentiment === "BEAR" && it.ageHours <= 6);
+        const recentPqUpdates = items.filter(it => it.isPq && it.ageHours <= 24);
         const allVipRisks = items.filter(it => it.isVip && it.sentiment === "BEAR");
         const allRisks = items.filter(it => it.sentiment === "BEAR");
         return {
@@ -78,6 +94,7 @@
             stats: doc.stats || { total: items.length, bull: 0, bear: allRisks.length, neutral: 0, vip: items.filter(i => i.isVip).length },
             items,
             recentVipRisks,
+            recentPqUpdates,
             allVipRisks,
             allRisks
         };
@@ -87,6 +104,7 @@
         const btn = document.getElementById("btnVipNewsAlertBadge");
         if (!btn) return;
         const alerts = snap && Array.isArray(snap.recentVipRisks) ? snap.recentVipRisks : [];
+        const pqAlerts = snap && Array.isArray(snap.recentPqUpdates) ? snap.recentPqUpdates : [];
         if (alerts.length > 0) {
             const top = alerts[0];
             const labelTag = (top.vipTags && top.vipTags[0]) ? top.vipTags[0] : "⭐ 重点风险";
@@ -94,6 +112,12 @@
             btn.style.display = "inline-flex";
             btn.textContent = `🔴 ${labelTag} (${alerts.length})`;
             btn.title = `近 6 小时重点监控风险快讯：${headline}（点击直达新闻雷达）`;
+        } else if (pqAlerts.length > 0) {
+            const top = pqAlerts[0];
+            const headline = decodeEntities(top.titleZh || top.title || "");
+            btn.style.display = "inline-flex";
+            btn.textContent = `🛡️ 抗量子进展 (${pqAlerts.length})`;
+            btn.title = `近 24 小时比特币抗量子软分叉动态：${headline}（点击直达专线）`;
         } else {
             btn.style.display = "none";
         }
@@ -147,6 +171,8 @@
 
         const enriched = snap.items;
         const vipCount = enriched.filter(it => it.isVip).length;
+        const pqItems = enriched.filter(it => it.isPq);
+        const pqCount = pqItems.length;
         const hasZh = enriched.some(it => Boolean(it.titleZh));
 
         const stats = doc.stats || { total: enriched.length, bull: 0, bear: 0, neutral: 0 };
@@ -154,7 +180,9 @@
             ? enriched
             : (state.filter === "vip"
                 ? enriched.filter(it => it.isVip)
-                : enriched.filter(it => it.track === state.filter));
+                : (state.filter === "pq"
+                    ? pqItems
+                    : enriched.filter(it => it.track === state.filter)));
 
         const toneBadge = stats.bear >= stats.bull + 2
             ? { txt: `🔴 风险催化偏多（利空 ${stats.bear} vs 利好 ${stats.bull}）· 防跨市场联动下杀`, col: "var(--neon-red)" }
@@ -170,6 +198,27 @@
             }
             return isAmber ? "border-color:rgba(245,158,11,0.45); color:var(--neon-amber);" : "";
         };
+
+        const latestPq = pqItems[0] || null;
+        const latestPqTitle = latestPq ? ((!state.showOriginal && latestPq.titleZh) ? latestPq.titleZh : latestPq.title) : "";
+        const pqBannerHtml = `
+            <div onclick="setCrossNewsFilter('pq')" title="点击只看比特币抗量子/抗AI软分叉专线动态" style="cursor:pointer; margin-bottom:8px; padding:7px 10px; border-radius:7px; border:1px solid ${pqCount > 0 ? "rgba(6,182,212,0.45)" : "var(--border-color)"}; background:linear-gradient(90deg, rgba(6,182,212,0.08), rgba(16,185,129,0.04)); display:flex; flex-direction:column; gap:4px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:11px;">
+                    <span style="font-weight:800; color:var(--neon-cyan);">🛡️ BTC 抗量子/抗AI 软分叉叙事专线（贝莱德 · Coinbase · Strategy · Adam Back）</span>
+                    <span style="font-size:10px; font-weight:700; color:${pqCount > 0 ? "var(--neon-emerald)" : "var(--text-muted)"};">${pqCount > 0 ? `已捕获 ${pqCount} 条最新动态 · 点击查看` : "24h 自动监听中 · 暂无新动态"}</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:10px; color:var(--text-muted);">
+                    <span style="color:var(--neon-emerald); font-weight:700;">✅ 2026.12 联盟立项</span>
+                    <span>→</span>
+                    <span style="color:var(--neon-amber); font-weight:700;">⏳ 2027.01 正式方案</span>
+                    <span>→</span>
+                    <span>🔍 Q1–Q2 社区/矿工共识</span>
+                    <span>→</span>
+                    <span>🎯 2027.06 潜在激活</span>
+                </div>
+                ${latestPq ? `<div style="font-size:10.5px; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">最新：${esc(latestPqTitle)} <span style="color:var(--text-muted);">(${fmtBjt(latestPq.publishedAt)} BJT)</span></div>` : ""}
+            </div>
+        `;
 
         const rowsHtml = items.slice(0, 16).map(it => {
             const sCol = it.sentiment === "BULL" ? "var(--neon-emerald)" : (it.sentiment === "BEAR" ? "var(--neon-red)" : (it.isVip ? "var(--neon-amber)" : "var(--text-muted)"));
@@ -218,9 +267,11 @@
                     <button type="button" class="btn-sm" onclick="refreshCrossMarketNews(true)">${state.loading ? "⏳ 同步中" : "🔄 刷新"}</button>
                 </div>
             </div>
+            ${pqBannerHtml}
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
                 <button type="button" class="btn-sm" style="${pillStyle("all", false)}" onclick="setCrossNewsFilter('all')">全部 (${enriched.length})</button>
-                <button type="button" class="btn-sm" style="${pillStyle("vip", true)}" title="特朗普 · 黄仁勋/NVDA · 马斯克/TSLA/SpaceX · 美联储/财长/日银 · Saylor/贝莱德/监管 · OpenAI/台积电/韩芯" onclick="setCrossNewsFilter('vip')">⭐ 重点监控 (${vipCount})</button>
+                <button type="button" class="btn-sm" style="${pillStyle("vip", true)}" title="抗量子软分叉 · 特朗普 · 黄仁勋/NVDA · 马斯克/TSLA/SpaceX · 美联储/财长/日银 · Saylor/贝莱德/监管 · OpenAI/台积电/韩芯" onclick="setCrossNewsFilter('vip')">⭐ 重点监控 (${vipCount})</button>
+                <button type="button" class="btn-sm" style="${pillStyle("pq", false)}" title="追踪 BTC 抗量子/抗AI 软分叉提案、BSC 联盟与社区共识进展" onclick="setCrossNewsFilter('pq')">🛡️ 抗量子专线 (${pqCount})</button>
                 <button type="button" class="btn-sm" style="${pillStyle("macro_us", false)}" onclick="setCrossNewsFilter('macro_us')">🔥 宏观 × 美股</button>
                 <button type="button" class="btn-sm" style="${pillStyle("crypto", false)}" onclick="setCrossNewsFilter('crypto')">₿ 加密核心催化</button>
                 <button type="button" class="btn-sm" style="${pillStyle("cross_risk", false)}" onclick="setCrossNewsFilter('cross_risk')">⚡ 跨市场突发风险</button>

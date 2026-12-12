@@ -29,7 +29,7 @@ const TRACKS = [
   {
     id: "crypto",
     label: "加密核心催化",
-    query: "Bitcoin ETF BlackRock IBIT Saylor MSTR Tether SEC crypto breaking news today",
+    query: "Bitcoin ETF BlackRock IBIT Saylor MSTR Tether SEC post-quantum soft fork Adam Back Bitcoin Security Consortium news today",
     feeds: [
       { name: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/" },
       { name: "Cointelegraph", url: "https://cointelegraph.com/rss" }
@@ -50,6 +50,7 @@ const BEAR_KW = ["crash","plunge","selloff","sell-off","dump","liquidat","hawkis
 const BULL_KW = ["rally","surge","inflow","approve","approval","rate cut","dovish","record high","breakout","soar","beat","beats","upgrade","adoption","buyback","stimulus","rebound","bullish","launch","partnership"];
 
 const VIP_RULES = [
+  { tag: "🛡️ 抗量子软分叉", re: /\b(post-quantum|quantum computing|quantum[- ]resistant|quantum threat|bitcoin security consortium|soft fork|adam back|bip[- ]?360|post-ai)\b/i },
   { tag: "👑 特朗普", re: /\b(trump|donald trump|white house|mar-a-lago)\b/i },
   { tag: "🟢 黄仁勋/NVDA", re: /\b(jensen huang|huang|nvidia|nvda|blackwell|cuda|rubin)\b/i },
   { tag: "⚡ 马斯克/TSLA/SpaceX", re: /\b(elon musk|musk|tesla|tsla|spacex|starlink|xai|cybertruck|robotaxi|optimus)\b/i },
@@ -58,7 +59,7 @@ const VIP_RULES = [
   { tag: "🤖 OpenAI/台积电/韩芯", re: /\b(sam altman|altman|openai|tsmc|taiwan semiconductor|samsung|sk hynix|hbm)\b/i }
 ];
 
-const RELEVANCE_RE = /\b(bitcoin|btc|crypto|ethereum|eth|solana|stablecoin|usdt|usdc|tether|circle|etf|ibit|blackrock|larry fink|binance|coinbase|microstrategy|mstr|saylor|sec|cftc|whale|liquidation|nvidia|nvda|semiconductor|chip|tsmc|taiwan semiconductor|amd|broadcom|avgo|soxx|smh|hbm|nasdaq|qqq|s&p|dow jones|ai chip|data center|openai|sam altman|tesla|tsla|spacex|starlink|xai|trump|donald trump|jensen huang|elon musk|musk|federal reserve|fed|fomc|powell|bessent|treasury secretary|cpi|pce|inflation|payroll|nonfarm|recession|rate cut|rate hike|interest rate|treasury|bond yield|10-year|vix|dxy|tariff|trade war|trade act|sanction|shutdown|debt ceiling|boj|bank of japan|ueda|yen|korea|kospi|samsung|sk hynix|ewy|koru|krw)\b/i;
+const RELEVANCE_RE = /\b(bitcoin|btc|crypto|ethereum|eth|solana|stablecoin|usdt|usdc|tether|circle|etf|ibit|blackrock|larry fink|binance|coinbase|microstrategy|mstr|saylor|sec|cftc|whale|liquidation|post-quantum|soft fork|adam back|bitcoin security consortium|nvidia|nvda|semiconductor|chip|tsmc|taiwan semiconductor|amd|broadcom|avgo|soxx|smh|hbm|nasdaq|qqq|s&p|dow jones|ai chip|data center|openai|sam altman|tesla|tsla|spacex|starlink|xai|trump|donald trump|jensen huang|elon musk|musk|federal reserve|fed|fomc|powell|bessent|treasury secretary|cpi|pce|inflation|payroll|nonfarm|recession|rate cut|rate hike|interest rate|treasury|bond yield|10-year|vix|dxy|tariff|trade war|trade act|sanction|shutdown|debt ceiling|boj|bank of japan|ueda|yen|korea|kospi|samsung|sk hynix|ewy|koru|krw)\b/i;
 
 const decodeEntities = (s) => String(s || "")
   .replace(/&apos;|&#0*39;|&#x0*27;/gi, "'")
