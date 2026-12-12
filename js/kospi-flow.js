@@ -39,6 +39,13 @@
         if (!Array.isArray(rawList) || rawList.length < 5) return null;
         const manualMap = loadManualFlowMap();
 
+        // 统一 CMF(20) 权重口径：严禁把「万亿韩元 val (~14)」和「千股 vol (~100,000)」混在同一窗口相加
+        // 仅当全部历史或近 20 日均具备 val 时使用 val，否则全序列统一采用标准成交量 vol 计算 Chaikin Money Flow
+        const recent20Raw = rawList.slice(-20);
+        const useValWeight = recent20Raw.length > 0 && recent20Raw.every(r => Number.isFinite(Number(r.val)) && Number(r.val) > 0)
+            && rawList.every(r => Number.isFinite(Number(r.val)) && Number(r.val) > 0);
+        const parseOptionalNum = (v) => (v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))) ? Number(v) : null;
+
         const rows = rawList.map((r, idx) => {
             const close = Number(r.point) || Number(r.cap) || 0;
             const prevClose = idx > 0 ? (Number(rawList[idx - 1].point) || Number(rawList[idx - 1].cap) || close) : close;
@@ -57,18 +64,22 @@
                 clv = close > prevClose ? 0.5 : (close < prevClose ? -0.5 : 0);
             }
 
-            const weight = (Number.isFinite(val) && val > 0) ? val : ((Number.isFinite(vol) && vol > 0) ? vol : 1);
+            const weight = useValWeight
+                ? ((Number.isFinite(val) && val > 0) ? val : 1)
+                : ((Number.isFinite(vol) && vol > 0) ? vol : 1);
             const signDir = close >= prevClose ? 1 : -1;
             const signedVal = (Number.isFinite(val) && val > 0) ? signDir * val : null;
 
             const dk = r.fullDate || r.date || "";
             const manual = manualMap[dk] || manualMap[r.date];
+            const rawForeign = parseOptionalNum(r.foreignNet);
+            const rawInst = parseOptionalNum(r.instNet);
             const foreignNet = manual && Number.isFinite(manual.foreignNet)
                 ? manual.foreignNet
-                : (Number.isFinite(Number(r.foreignNet)) ? Number(r.foreignNet) : null);
+                : rawForeign;
             const instNet = manual && Number.isFinite(manual.instNet)
                 ? manual.instNet
-                : (Number.isFinite(Number(r.instNet)) ? Number(r.instNet) : null);
+                : rawInst;
 
             return {
                 date: r.date || dk.slice(5).replace("-", "/"),

@@ -66,19 +66,26 @@
         if (hit && (Date.now() - hit.ts) < SPOT_TTL_MS) return hit.rows;
 
         const limit = Math.min(500, Math.max(120, candles.length + 20));
-        const url = `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(base + "USDT")}&interval=${encodeURIComponent(bnInt)}&limit=${limit}`;
+        const qs = `symbol=${encodeURIComponent(base + "USDT")}&interval=${encodeURIComponent(bnInt)}&limit=${limit}`;
+        const hosts = ["data-api.binance.vision", "api.binance.com"];
         let raw = null;
-        if (typeof smartFetchJson === "function") {
-            try {
-                const res = await smartFetchJson(url, { timeoutMs: 6500 });
-                if (res && Array.isArray(res.data)) raw = res.data;
-            } catch (_) {}
-        }
-        if (!raw) {
-            try {
-                const r = await fetch(url);
-                if (r.ok) raw = await r.json();
-            } catch (_) {}
+        for (let u = 0; u < hosts.length && !raw; u++) {
+            const url = `https://${hosts[u]}/api/v3/klines?${qs}`;
+            if (typeof smartFetchJson === "function") {
+                try {
+                    const res = await smartFetchJson(url, { timeoutMs: 6500 });
+                    if (res && Array.isArray(res.data) && res.data.length >= 10) raw = res.data;
+                } catch (_) {}
+            }
+            if (!raw) {
+                try {
+                    const r = await fetch(url);
+                    if (r.ok) {
+                        const j = await r.json();
+                        if (Array.isArray(j) && j.length >= 10) raw = j;
+                    }
+                } catch (_) {}
+            }
         }
 
         const deltaByTime = new Map();

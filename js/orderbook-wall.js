@@ -149,10 +149,15 @@
         const jobs = [];
 
         if (state.exchanges.bn && wantSpot) {
-            const url = buildEndpoint("api.binance.com", "/api/v3/depth", { symbol: `${asset}USDT`, limit: "1000" });
-            jobs.push(fetchBookJson(url).then(d => ({
-                tag: "BN现货", kind: "spot", bids: d?.bids || [], asks: d?.asks || [], mult: 1
-            })));
+            const primaryUrl = buildEndpoint("data-api.binance.vision", "/api/v3/depth", { symbol: `${asset}USDT`, limit: "1000" });
+            const fallbackUrl = buildEndpoint("api.binance.com", "/api/v3/depth", { symbol: `${asset}USDT`, limit: "1000" });
+            jobs.push((async () => {
+                let d = await fetchBookJson(primaryUrl);
+                if (!d || (!Array.isArray(d.bids) && !Array.isArray(d.asks))) {
+                    d = await fetchBookJson(fallbackUrl);
+                }
+                return { tag: "BN现货", kind: "spot", bids: d?.bids || [], asks: d?.asks || [], mult: 1 };
+            })());
         }
         if (state.exchanges.bn && wantPerp) {
             const url = buildEndpoint("fapi.binance.com", "/fapi/v1/depth", { symbol: `${asset}USDT`, limit: "1000" });
