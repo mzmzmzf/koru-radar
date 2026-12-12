@@ -12,6 +12,9 @@
         oiUsd: null,
         oiBtc: null,
         oiChg24hPct: null,
+        oiSource: "OKX 币本位",
+        btcFundingRate: null,
+        btcFundingSource: "",
         cbSpotPrice: null,
         bnSpotPrice: null,
         cbPremiumPct: null,
@@ -128,22 +131,51 @@
     }
 
     async function fetchBtcOiIntel() {
-        const url = "https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId=BTC-USDT-SWAP&period=1H&limit=25";
-        const data = await fetchJsonSafe(url, 6500);
-        const rows = Array.isArray(data?.data) ? data.data : [];
-        if (rows.length >= 2) {
+        const okxUrl = "https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId=BTC-USDT-SWAP&period=1H&limit=25";
+        const bnUrl = "https://fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=25";
+        const [okxData, bnData] = await Promise.all([
+            fetchJsonSafe(okxUrl, 6500),
+            fetchJsonSafe(bnUrl, 6500)
+        ]);
+        let okxCurBtc = 0, okxOldBtc = 0, okxCurUsd = 0;
+        const okxRows = Array.isArray(okxData?.data) ? okxData.data : [];
+        if (okxRows.length >= 2) {
             // OKX 返回按时间倒序: [ts, oi, oiCcy, oiUsd]
-            const latest = rows[0];
-            const prev24 = rows[rows.length - 1];
-            const curBtc = parseFloat(latest[2]) || 0;
-            const curUsd = parseFloat(latest[3]) || 0;
-            const oldUsd = parseFloat(prev24[3]) || 0;
-            if (curUsd > 0) {
-                intelState.oiBtc = curBtc;
-                intelState.oiUsd = curUsd;
-                intelState.oiChg24hPct = oldUsd > 0 ? ((curUsd - oldUsd) / oldUsd) * 100 : null;
-                return;
-            }
+            okxCurBtc = parseFloat(okxRows[0][2]) || 0;
+            okxOldBtc = parseFloat(okxRows[okxRows.length - 1][2]) || 0;
+            okxCurUsd = parseFloat(okxRows[0][3]) || 0;
+        }
+        let bnCurBtc = 0, bnOldBtc = 0, bnCurUsd = 0;
+        const bnRows = Array.isArray(bnData) ? bnData : [];
+        if (bnRows.length >= 2) {
+            // Binance 返回按时间正序: [{ sumOpenInterest, sumOpenInterestValue }]
+            bnOldBtc = parseFloat(bnRows[0]?.sumOpenInterest) || 0;
+            bnCurBtc = parseFloat(bnRows[bnRows.length - 1]?.sumOpenInterest) || 0;
+            bnCurUsd = parseFloat(bnRows[bnRows.length - 1]?.sumOpenInterestValue) || 0;
+        }
+        // 严格使用 BTC 币本位张数算 24H 增减仓幅度，彻底剔除币价涨跌带来的名义美元失真
+        if (bnCurBtc > 0 && okxCurBtc > 0) {
+            const curBtc = bnCurBtc + okxCurBtc;
+            const oldBtc = bnOldBtc + okxOldBtc;
+            intelState.oiBtc = curBtc;
+            intelState.oiUsd = bnCurUsd + okxCurUsd;
+            intelState.oiChg24hPct = oldBtc > 0 ? ((curBtc - oldBtc) / oldBtc) * 100 : null;
+            intelState.oiSource = "BN+OKX 币本位";
+            return;
+        }
+        if (okxCurBtc > 0) {
+            intelState.oiBtc = okxCurBtc;
+            intelState.oiUsd = okxCurUsd;
+            intelState.oiChg24hPct = okxOldBtc > 0 ? ((okxCurBtc - okxOldBtc) / okxOldBtc) * 100 : null;
+            intelState.oiSource = "OKX 币本位";
+            return;
+        }
+        if (bnCurBtc > 0) {
+            intelState.oiBtc = bnCurBtc;
+            intelState.oiUsd = bnCurUsd;
+            intelState.oiChg24hPct = bnOldBtc > 0 ? ((bnCurBtc - bnOldBtc) / bnOldBtc) * 100 : null;
+            intelState.oiSource = "BN 币本位";
+            return;
         }
         const fallback = await fetchJsonSafe("https://www.okx.com/api/v5/public/open-interest?instType=SWAP&instId=BTC-USDT-SWAP", 5000);
         const row = fallback?.data?.[0];
@@ -152,8 +184,28 @@
             const liveBtc = (typeof currentBtcLivePrice !== "undefined" && currentBtcLivePrice > 0) ? currentBtcLivePrice : 0;
             if (ccy > 0) {
                 intelState.oiBtc = ccy;
+                intelState.oiSource = "OKX 币本位";
                 if (liveBtc > 0) intelState.oiUsd = ccy * liveBtc;
             }
+        }
+    }
+
+    async function fetchBtcFundingRateIntel() {
+        // 独立拉取 BTC 永续实时资金费率，绝不与当前看盘品种（如 KORU/ETH）串台
+        const bn = await fetchJsonSafe("https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT", 5500);
+        const bnRate = parseFloat(bn?.lastFundingRate);
+        if (Number.isFinite(bnRate)) {
+            intelState.btcFundingRate = bnRate;
+            intelState.btcFundingSource = "BN";
+            window.latestBtcFundingRate = bnRate;
+            return;
+        }
+        const okx = await fetchJsonSafe("https://www.okx.com/api/v5/public/funding-rate?instId=BTC-USDT-SWAP", 5500);
+        const okxRate = parseFloat(okx?.data?.[0]?.fundingRate);
+        if (Number.isFinite(okxRate)) {
+            intelState.btcFundingRate = okxRate;
+            intelState.btcFundingSource = "OKX";
+            window.latestBtcFundingRate = okxRate;
         }
     }
 
@@ -345,6 +397,7 @@
             await Promise.all([
                 fetchMstrIntel(),
                 fetchBtcOiIntel(),
+                fetchBtcFundingRateIntel(),
                 fetchCoinbasePremiumIntel(),
                 fetchDxyAndUs10yIntel(),
                 fetchCryptoGlobalIntel()
@@ -425,9 +478,9 @@
                 <div class="kpi-mini-sub">${uwTxt} · ${(s.mstrBtcHoldings / 10000).toFixed(1)}万枚</div>
             </div>
             <div class="kpi-mini-box" style="border-top:2px solid ${oiCol};">
-                <div class="kpi-mini-label">📊 BTC 合约未平仓量 (OI 24H)</div>
+                <div class="kpi-mini-label">📊 BTC 合约 OI (${s.oiSource || "币本位"})</div>
                 <div class="kpi-mini-val" style="color:${oiCol};">${oiUsdB}${oiChgTxt}</div>
-                <div class="kpi-mini-sub">${oiTip}</div>
+                <div class="kpi-mini-sub">${s.oiBtc ? `${(s.oiBtc / 10000).toFixed(2)}万 BTC · ` : ""}${oiTip}</div>
             </div>
             <div class="kpi-mini-box" style="border-top:2px solid ${cbCol};">
                 <div class="kpi-mini-label">🇺🇸 Coinbase 现货溢价率</div>

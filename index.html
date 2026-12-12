@@ -2184,7 +2184,7 @@
     <script src="./js/indicators.js?v=20261206-v91"></script>
     <script src="./js/pyramid-math.js"></script>
     <script src="./js/macro-calendar.js?v=20261211-v98"></script>
-    <script src="./js/macro-intel.js?v=20261213-v115"></script>
+    <script src="./js/macro-intel.js?v=20261213-v116"></script>
     <script src="./js/daily-brief.js?v=20261212-v113"></script>
     <script src="./js/orderbook-wall.js?v=20261209-v95"></script>
     <script src="./js/oi-subchart.js?v=20261209-v95"></script>
@@ -11598,7 +11598,12 @@ export default {
             const fngInfo = fngVal !== null && typeof classifyFngScore === "function" ? classifyFngScore(fngVal) : null;
             const fngLabel = latestFngData?.cnLabel || fngInfo?.cnLabel || "--";
             const longPct = Number(latestBtcLongPct) || 0;
-            const fundRate = Number(latestFundingRate) || 0;
+            const intelSnap = typeof window.getMacroIntelSnapshot === "function" ? window.getMacroIntelSnapshot() : null;
+            const btcFundRaw = (intelSnap && Number.isFinite(Number(intelSnap.btcFundingRate)))
+                ? Number(intelSnap.btcFundingRate)
+                : (Number.isFinite(Number(window.latestBtcFundingRate)) ? Number(window.latestBtcFundingRate) : null);
+            const btcFundTxt = btcFundRaw !== null ? `${btcFundRaw >= 0 ? "+" : ""}${(btcFundRaw * 100).toFixed(4)}%` : "--";
+            const btcFundSrc = (intelSnap && intelSnap.btcFundingSource) ? intelSnap.btcFundingSource : "BN";
             const cryptoCb = typeof computeCryptoFourRedlines === "function" ? computeCryptoFourRedlines() : { redCount: 0 };
             const usCb = typeof computeUsEquityFourRedlines === "function" ? computeUsEquityFourRedlines() : { redCount: 0 };
 
@@ -11631,9 +11636,9 @@ export default {
                     <div class="kpi-mini-sub">极度恐慌防接飞刀 · 极度贪婪防清算</div>
                 </div>
                 <div class="kpi-mini-box" style="border-top:2px solid ${sentSafe ? 'var(--neon-emerald)' : 'var(--neon-red)'};">
-                    <div class="kpi-mini-label">⚖️ BTC 多空比 / 资金费率</div>
-                    <div class="kpi-mini-val" style="color:${sentSafe ? 'var(--neon-emerald)' : 'var(--neon-red)'};">${longPct > 0 ? longPct.toFixed(1) + '%' : '--'} / ${(fundRate * 100).toFixed(3)}%</div>
-                    <div class="kpi-mini-sub">${sentSafe ? '🟢 多头未拥挤 (<63%)' : '🚨 多头拥挤 · 防扫多插针'}</div>
+                    <div class="kpi-mini-label">⚖️ BTC 人数多空比 / 资金费率</div>
+                    <div class="kpi-mini-val" style="color:${sentSafe ? 'var(--neon-emerald)' : 'var(--neon-red)'};">${longPct > 0 ? longPct.toFixed(1) + '%' : '--'} / ${btcFundTxt}</div>
+                    <div class="kpi-mini-sub">${sentSafe ? '🟢 多头未拥挤 (<63%)' : '🚨 多头拥挤 · 防扫多插针'} · OKX人数/${btcFundSrc}费率</div>
                 </div>
                 <div class="kpi-mini-box" style="border-top:2px solid ${(cryptoCb.redCount >= 2 || usCb.redCount >= 2) ? 'var(--neon-red)' : 'var(--neon-emerald)'};">
                     <div class="kpi-mini-label">🚨 双市场四红线熔断</div>
@@ -13071,9 +13076,8 @@ export default {
         async function fetchOkxGlobalLongRatio() {
             if (Date.now() - lastLongRatioFetchTs < 30000) return;
             lastLongRatioFetchTs = Date.now();
-            const cur = getActiveSymbolObj();
-            const ccy = KNOWN_CRYPTO_ONLY.has(cur.ticker) ? cur.ticker : "BTC";
-            const rawUrl = `https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio?ccy=${encodeURIComponent(ccy)}&period=1H`;
+            // 宏观与闪崩雷达严格锁死 BTC 多空人数比，切换 ETH/ZEC/KORU 图表绝不串台
+            const rawUrl = "https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio?ccy=BTC&period=1H";
             try {
                 const { data: j } = await smartFetchJson(rawUrl, {
                     timeoutMs: 2800,
