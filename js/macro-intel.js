@@ -22,6 +22,10 @@
         vixChgPct: null,
         btcDomPct: null,
         ethDomPct: null,
+        usdtDomPct: null,
+        prevBtcDomPct: null,
+        prevUsdtDomPct: null,
+        domRefTs: 0,
         totalMcapUsd: null,
         totalMcapChg24hPct: null,
         updatedAt: 0,
@@ -194,8 +198,83 @@
         }
     }
 
+    function getLiveBtc24hChgPct() {
+        try {
+            if (typeof wlSidebarQuoteMap !== "undefined" && wlSidebarQuoteMap) {
+                const q = wlSidebarQuoteMap["BN:BTCUSDC"] || wlSidebarQuoteMap["OKX:BTC"] || wlSidebarQuoteMap["BTCUSDC"];
+                if (q && Number.isFinite(Number(q.chgPct))) return Number(q.chgPct);
+            }
+        } catch (_) {}
+        return null;
+    }
+
+    function evaluateDominanceQuad(s) {
+        const btcD = Number.isFinite(Number(s.btcDomPct)) && Number(s.btcDomPct) > 0 ? Number(s.btcDomPct) : null;
+        const usdtD = Number.isFinite(Number(s.usdtDomPct)) && Number(s.usdtDomPct) > 0 ? Number(s.usdtDomPct) : null;
+        const mcapChg = Number.isFinite(Number(s.totalMcapChg24hPct)) ? Number(s.totalMcapChg24hPct) : null;
+        const btcChg = getLiveBtc24hChgPct();
+
+        let usdtDir = "flat";
+        if (usdtD !== null && Number.isFinite(Number(s.prevUsdtDomPct)) && Math.abs(usdtD - Number(s.prevUsdtDomPct)) >= 0.03) {
+            usdtDir = usdtD > Number(s.prevUsdtDomPct) ? "up" : "down";
+        } else if (mcapChg !== null) {
+            if (mcapChg <= -0.3) usdtDir = "up";
+            else if (mcapChg >= 0.3) usdtDir = "down";
+        }
+
+        let btcDir = "flat";
+        if (btcD !== null && Number.isFinite(Number(s.prevBtcDomPct)) && Math.abs(btcD - Number(s.prevBtcDomPct)) >= 0.05) {
+            btcDir = btcD > Number(s.prevBtcDomPct) ? "up" : "down";
+        } else if (btcChg !== null && mcapChg !== null) {
+            if (btcChg - mcapChg >= 0.25) btcDir = "up";
+            else if (btcChg - mcapChg <= -0.25) btcDir = "down";
+        } else if (btcD !== null && btcD >= 56) {
+            btcDir = "up";
+        }
+
+        const highCashWarn = usdtD !== null && usdtD >= 8.0;
+        let quadKey = "neutral";
+        let label = "⚖️ 均衡轮动";
+        let meaning = "资金方向未形成单边趋势";
+        let action = "以 4H 结构与关键支撑阻力为主";
+        let col = "var(--neon-cyan)";
+
+        if (usdtDir === "down" && btcDir === "up") {
+            quadKey = "btc_only";
+            label = "🟢 USDT.D↓ + BTC.D↑ · 大饼吸血";
+            meaning = "现金进场，但全买大饼";
+            action = "只做 BTC，别碰 ETH/山寨";
+            col = "var(--neon-emerald)";
+        } else if (usdtDir === "down" && btcDir === "down") {
+            quadKey = "risk_on";
+            label = "🟢 USDT.D↓ + BTC.D↓ · 风险回归";
+            meaning = "全面风险偏好回归";
+            action = "BTC 与 ETH/山寨共振，山寨弹性更大";
+            col = "var(--neon-emerald)";
+        } else if (usdtDir === "up" && btcDir === "up") {
+            quadKey = "risk_off";
+            label = "🔴 USDT.D↑ + BTC.D↑ · 避险抛售";
+            meaning = "避险抛售，山寨先崩";
+            action = "管住手空仓/轻仓防守，严禁左侧接飞刀";
+            col = "var(--neon-red)";
+        } else if (usdtDir === "up" && btcDir === "down") {
+            quadKey = "btc_lag";
+            label = "🟡 USDT.D↑ + BTC.D↓ · 大饼补跌";
+            meaning = "大饼补跌或局部异动";
+            action = "观望为主，等大饼企稳";
+            col = "var(--neon-amber)";
+        } else if (highCashWarn) {
+            col = "var(--neon-amber)";
+            label = `🟡 USDT.D ${usdtD.toFixed(1)}% 高避险水位`;
+            meaning = "场内观望现金偏重（平时牛市 4%~6%）";
+            action = "盯 1H/4H USDT.D 是否跌破支撑，破位才确认反弹";
+        }
+
+        return { btcD, usdtD, usdtDir, btcDir, highCashWarn, quadKey, label, meaning, action, col };
+    }
+
     window.getMacroIntelSnapshot = function () {
-        return intelState;
+        return Object.assign({}, intelState, { domQuad: evaluateDominanceQuad(intelState) });
     };
 
     window.editMstrBaselinePrompt = function () {
@@ -228,10 +307,18 @@
         if (!d) return;
         const btcD = Number(d.market_cap_percentage?.btc);
         const ethD = Number(d.market_cap_percentage?.eth);
+        const usdtD = Number(d.market_cap_percentage?.usdt);
         const mcap = Number(d.total_market_cap?.usd);
         const mcapChg = Number(d.market_cap_change_percentage_24h_usd);
+        const nowMs = Date.now();
+        if (!intelState.domRefTs || (nowMs - intelState.domRefTs) >= 4 * 3600 * 1000) {
+            if (Number.isFinite(Number(intelState.btcDomPct)) && Number(intelState.btcDomPct) > 0) intelState.prevBtcDomPct = Number(intelState.btcDomPct);
+            if (Number.isFinite(Number(intelState.usdtDomPct)) && Number(intelState.usdtDomPct) > 0) intelState.prevUsdtDomPct = Number(intelState.usdtDomPct);
+            intelState.domRefTs = nowMs;
+        }
         if (Number.isFinite(btcD) && btcD > 0) intelState.btcDomPct = btcD;
         if (Number.isFinite(ethD) && ethD > 0) intelState.ethDomPct = ethD;
+        if (Number.isFinite(usdtD) && usdtD > 0) intelState.usdtDomPct = usdtD;
         if (Number.isFinite(mcap) && mcap > 0) intelState.totalMcapUsd = mcap;
         if (Number.isFinite(mcapChg)) intelState.totalMcapChg24hPct = mcapChg;
     }
@@ -250,8 +337,9 @@
             intelState.updatedAt = Date.now();
             saveIntelState();
             if (typeof renderMacroOverviewPanel === "function") renderMacroOverviewPanel();
+            window.dispatchEvent(new CustomEvent("macro-intel-updated"));
             if (showMsg && typeof showToast === "function") {
-                showToast("🧭 已同步 MSTR / BTC OI / Coinbase 溢价 / DXY / VIX / BTC.D");
+                showToast("🧭 已同步 MSTR / BTC OI / Coinbase 溢价 / DXY / VIX / BTC.D × USDT.D");
             }
         } finally {
             isFetchingIntel = false;
@@ -304,18 +392,17 @@
         const us10yTxt = s.us10yYield ? `${s.us10yYield.toFixed(2)}%` : "--";
         const macroPressure = (s.dxyPrice && s.dxyPrice >= 106) || (s.us10yYield && s.us10yYield >= 4.5);
 
-        // 5. BTC.D 市占率 & 加密总市值
-        const btcDomTxt = Number.isFinite(Number(s.btcDomPct)) ? `${Number(s.btcDomPct).toFixed(1)}%` : "--";
-        const ethDomTxt = Number.isFinite(Number(s.ethDomPct)) ? `${Number(s.ethDomPct).toFixed(1)}%` : "--";
+        // 5. BTC.D × USDT.D 双市占率雷达 & 加密总市值
+        const domQ = evaluateDominanceQuad(s);
+        const btcArr = domQ.btcDir === "up" ? "↑" : (domQ.btcDir === "down" ? "↓" : "");
+        const usdtArr = domQ.usdtDir === "up" ? "↑" : (domQ.usdtDir === "down" ? "↓" : "");
+        const btcDomTxt = domQ.btcD !== null ? `${domQ.btcD.toFixed(1)}%${btcArr}` : "--";
+        const usdtDomTxt = domQ.usdtD !== null ? `${domQ.usdtD.toFixed(1)}%${usdtArr}` : "--";
         const mcapVal = Number(s.totalMcapUsd);
         const mcapTxt = Number.isFinite(mcapVal) && mcapVal > 0 ? `$${(mcapVal / 1e12).toFixed(2)}T` : "--";
         const mcapChg = Number(s.totalMcapChg24hPct);
         const mcapChgTxt = Number.isFinite(mcapChg) ? ` (${mcapChg >= 0 ? "+" : ""}${mcapChg.toFixed(1)}%)` : "";
-        const domHigh = Number.isFinite(Number(s.btcDomPct)) && Number(s.btcDomPct) >= 57;
-        const domCol = domHigh ? "var(--neon-amber)" : "var(--neon-emerald)";
-        const domTip = domHigh
-            ? (Number.isFinite(mcapChg) && mcapChg < 0 ? "🛡️ 资金虹吸避险 · 慎接 ETH/ZEC 飞刀" : "👑 BTC 强势主导 · 优先盯 BTC 结构")
-            : (Number.isFinite(mcapChg) && mcapChg > 0 ? "🌊 风险偏好回暖 · ETH/ZEC 弹性窗口" : `ETH.D ${ethDomTxt} · 场内均衡轮动`);
+        const domCol = domQ.col || "var(--neon-cyan)";
 
         return `
             <div class="kpi-mini-box" style="border-top:2px solid ${mstrCol}; cursor:pointer;" onclick="editMstrBaselinePrompt()" title="点击可手动微调 MSTR 8-K 持仓与均价（配置新版 Worker 后自动同步）">
@@ -338,12 +425,79 @@
                 <div class="kpi-mini-val" style="color:${macroPressure ? 'var(--neon-amber)' : 'var(--neon-cyan)'};">${dxyTxt} / ${us10yTxt}</div>
                 <div class="kpi-mini-sub">${macroPressure ? '⚠️ 流动性收紧 · 压制 BTC 与 KORU' : '🟢 全球美元流动性温和'}</div>
             </div>
-            <div class="kpi-mini-box" style="border-top:2px solid ${domCol};">
-                <div class="kpi-mini-label">🌐 BTC.D 市占率 / 加密总市值</div>
-                <div class="kpi-mini-val" style="color:${domCol};">${btcDomTxt} · ${mcapTxt}${mcapChgTxt}</div>
-                <div class="kpi-mini-sub">${domTip} · ETH.D ${ethDomTxt}</div>
+            <div class="kpi-mini-box" style="border-top:2px solid ${domCol}; cursor:pointer;" onclick="toggleDomPlaybookModal(true)" title="点击查看 BTC.D × USDT.D 四象限实战打法对照表">
+                <div class="kpi-mini-label" style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
+                    <span>🌐 BTC.D × USDT.D</span>
+                    <span style="font-size:9.5px; color:var(--neon-cyan); font-weight:700;">📖 4象限打法</span>
+                </div>
+                <div class="kpi-mini-val" style="color:${domCol}; font-size:14px;">BTC ${btcDomTxt} · U ${usdtDomTxt}</div>
+                <div class="kpi-mini-sub">${domQ.action} · 总市值 ${mcapTxt}${mcapChgTxt}</div>
             </div>
         `;
+    };
+
+    window.toggleDomPlaybookModal = function (forceShow) {
+        let modal = document.getElementById("domPlaybookModal");
+        if (forceShow === false) {
+            if (modal) modal.style.display = "none";
+            return;
+        }
+        const domQ = evaluateDominanceQuad(intelState);
+        const mcapVal = Number(intelState.totalMcapUsd);
+        const mcapTxt = Number.isFinite(mcapVal) && mcapVal > 0 ? `$${(mcapVal / 1e12).toFixed(2)}T` : "--";
+        const rows = [
+            { key: "btc_only", dir: "USDT.D ↓ + BTC.D ↑", meaning: "现金进场，但全买大饼", action: "只做 BTC，别碰 ETH/山寨", col: "var(--neon-emerald)" },
+            { key: "risk_on", dir: "USDT.D ↓ + BTC.D ↓", meaning: "全面风险偏好回归", action: "BTC 与 ETH/山寨共振，山寨弹性更大", col: "var(--neon-emerald)" },
+            { key: "risk_off", dir: "USDT.D ↑ + BTC.D ↑", meaning: "避险抛售，山寨先崩", action: "管住手空仓/轻仓防守，严禁左侧接飞刀", col: "var(--neon-red)" },
+            { key: "btc_lag", dir: "USDT.D ↑ + BTC.D ↓", meaning: "大饼补跌或局部异动", action: "观望为主，等大饼企稳", col: "var(--neon-amber)" }
+        ];
+        if (!modal) {
+            modal = document.createElement("div");
+            modal.id = "domPlaybookModal";
+            modal.style.cssText = "position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,0.58); display:flex; align-items:center; justify-content:center; padding:16px;";
+            modal.onclick = (e) => { if (e.target === modal) modal.style.display = "none"; };
+            document.body.appendChild(modal);
+        }
+        const rowsHtml = rows.map(r => {
+            const active = domQ.quadKey === r.key;
+            const rowBg = active ? "background:rgba(6,182,212,0.12); outline:1px solid var(--neon-cyan);" : "";
+            return `
+                <tr style="${rowBg}">
+                    <td style="padding:8px 10px; border-bottom:1px solid var(--border-color); font-family:monospace; font-weight:800; color:${r.col}; white-space:nowrap;">${r.dir}${active ? " ◀ 当前" : ""}</td>
+                    <td style="padding:8px 10px; border-bottom:1px solid var(--border-color); color:var(--text-main);">${r.meaning}</td>
+                    <td style="padding:8px 10px; border-bottom:1px solid var(--border-color); font-weight:700; color:${active ? r.col : "var(--text-main)"};">${r.action}</td>
+                </tr>
+            `;
+        }).join("");
+
+        modal.innerHTML = `
+            <div style="width:100%; max-width:640px; background:var(--card-bg, #0f172a); color:var(--text-main); border:1px solid var(--border-color); border-top:3px solid ${domQ.col}; border-radius:12px; padding:16px 18px; box-shadow:0 18px 48px rgba(0,0,0,0.45);">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+                    <div style="font-size:14.5px; font-weight:800;">🌐 BTC.D × USDT.D 四象限实战打法</div>
+                    <button type="button" class="btn-sm" onclick="toggleDomPlaybookModal(false)">✕ 关闭</button>
+                </div>
+                <div style="padding:8px 10px; border-radius:8px; background:var(--bg-subtle); border:1px solid var(--border-color); margin-bottom:10px; font-size:12px; line-height:1.5;">
+                    <div><strong>当前读数：</strong>BTC.D <b style="color:var(--neon-cyan);">${domQ.btcD !== null ? domQ.btcD.toFixed(1) + "%" : "--"}</b> · USDT.D <b style="color:${domQ.highCashWarn ? "var(--neon-red)" : "var(--neon-emerald)"};">${domQ.usdtD !== null ? domQ.usdtD.toFixed(1) + "%" : "--"}</b> · 总市值 <b>${mcapTxt}</b></div>
+                    <div style="margin-top:3px; color:${domQ.col}; font-weight:800;">当前判定：${domQ.label} → ${domQ.action}</div>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:12px; text-align:left;">
+                        <thead>
+                            <tr style="color:var(--text-muted); border-bottom:1px solid var(--border-color);">
+                                <th style="padding:6px 10px;">组合方向</th>
+                                <th style="padding:6px 10px;">盘面含义</th>
+                                <th style="padding:6px 10px;">对应打法</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                </div>
+                <div style="margin-top:10px; font-size:11px; color:var(--text-muted); line-height:1.55;">
+                    💡 <b>看图防坑提醒</b>：<code>USDT.D</code> 平时牛市在 4%~6%，冲到 <b>8%~10%+</b> 属高避险水位（和 BTC 呈镜像负相关）。在 TradingView 盯这两个指数时请看 <b>1H / 4H / 日线</b>关键支撑阻力，避开 15m 级别噪音。
+                </div>
+            </div>
+        `;
+        modal.style.display = "flex";
     };
 
     // =========================================================================

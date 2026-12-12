@@ -76,6 +76,19 @@
             risks.push({ prio: 50, txt: `韩元走弱 (${usdKrw.toFixed(0)})，对 KORU/韩指形成汇率逆风` });
         }
 
+        // 1.5 BTC.D × USDT.D 双市占率水位与四象限联动
+        const domQ = intel.domQuad || null;
+        const usdtD = Number.isFinite(Number(intel.usdtDomPct)) ? Number(intel.usdtDomPct) : null;
+        if (domQ && domQ.quadKey === "risk_off") {
+            score -= 1;
+            risks.push({ prio: 80, txt: `USDT.D↑ + BTC.D↑ 避险抛售（U占比 ${usdtD !== null ? usdtD.toFixed(1) + "%" : "--"}），严禁左侧接飞刀` });
+        } else if (usdtD !== null && usdtD >= 8.5) {
+            risks.push({ prio: 62, txt: `USDT.D 处于 ${usdtD.toFixed(1)}% 高避险水位，待 1H/4H 跌破支撑再确认真反转` });
+        } else if (domQ && (domQ.quadKey === "btc_only" || domQ.quadKey === "risk_on")) {
+            score += 1;
+            tailwinds.push(domQ.quadKey === "btc_only" ? "USDT.D↓+BTC.D↑（大饼吸血）" : "USDT.D↓+BTC.D↓（风险回归）");
+        }
+
         // 2. 闪崩与接飞刀雷达
         if (dangerLamps.length > 0) {
             score -= 2;
