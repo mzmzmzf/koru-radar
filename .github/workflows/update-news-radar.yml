@@ -2,11 +2,8 @@ name: Auto Update Cross-Market News Radar (Monid)
 
 on:
   schedule:
-    # 4x/day: Asian Open (08:30 BJT), EU Open (15:30 BJT), US Pre-Market (20:30 BJT), US Close (05:30 BJT)
-    - cron: '30 0 * * *'
-    - cron: '30 7 * * *'
-    - cron: '30 12 * * *'
-    - cron: '30 21 * * *'
+    # Every 2 hours (12x/day) so breaking Trump/NVDA/Musk/Fed/Crypto headlines stay fresh
+    - cron: '0 */2 * * *'
   workflow_dispatch:
 
 permissions:

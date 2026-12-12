@@ -132,6 +132,8 @@
         const micro = typeof window.getDerivativesMicrostructure === "function" ? (window.getDerivativesMicrostructure() || {}) : {};
         const etf = window.latestBtcEtfFlow || null;
         const flash = typeof window.evaluateFlashCrashAndKnifeRadar === "function" ? window.evaluateFlashCrashAndKnifeRadar() : null;
+        const onchain = typeof window.getOnChainCapitalSnapshot === "function" ? window.getOnChainCapitalSnapshot() : null;
+        const newsDoc = typeof window.getCrossMarketNewsSnapshot === "function" ? window.getCrossMarketNewsSnapshot() : null;
         const usRankSnap = typeof window.getUsRankSnapshot === "function" ? window.getUsRankSnapshot() : null;
         const macroEvents = typeof window.getUpcomingMacroEventsList === "function" ? window.getUpcomingMacroEventsList(4) : [];
 
@@ -198,7 +200,7 @@
         return {
             dateStr: getTodayDateStr(),
             btcQ, ethQ, zecQ, ewyQ, koruQ, qqqQ, nvdaQ, soxxQ, smhQ,
-            intel, micro, etf, flash,
+            intel, micro, etf, flash, onchain, newsDoc,
             longPct, fundingPct, cbPrem, vix, vixChgPct, usdJpy, usdKrw,
             usTop3, macroEvents,
             autoLine1, autoLine2, regimeTag, regimeColor
@@ -598,13 +600,26 @@
         drawKv(c2X, cy + 138, "北美现货溢价", cbStr, cbCol);
 
         ctx.textAlign = "left";
-        ctx.fillStyle = PALETTE.inkMuted;
-        ctx.font = `400 10.5px ${SANS}`;
-        const streakTxt = data.etf && data.etf.streak >= 2
-            ? `当前连续净${data.etf.streakDir === "in" ? "流入" : "流出"} ${data.etf.streak} 个交易日`
-            : "数据源: Farside Investors";
-        ctx.fillText(streakTxt, c2X, cy + 168);
-        ctx.fillText(Number.isFinite(data.intel.mnav) ? `MSTR mNAV 溢价: ${data.intel.mnav.toFixed(2)}x` : "北美机构承接与溢价监控", c2X, cy + 184);
+        const oc = data.onchain;
+        if (oc && oc.quadKey) {
+            const qCol = oc.quadKey === "true_inflow" ? PALETTE.green : (oc.quadKey === "true_outflow" ? PALETTE.red : PALETTE.gold);
+            ctx.fillStyle = qCol;
+            ctx.font = `600 10.5px ${SANS}`;
+            ctx.fillText(`链上四象限: ${oc.quadLabel}`, c2X, cy + 168);
+            ctx.fillStyle = PALETTE.inkMuted;
+            ctx.font = `400 10.5px ${SANS}`;
+            const btc7 = Number.isFinite(oc.btcNet7d) ? `BTC ${oc.btcNet7d >= 0 ? "+" : ""}${oc.btcNet7d.toLocaleString()}` : "BTC --";
+            const u7 = Number.isFinite(oc.stableNet7dB) ? `U ${oc.stableNet7dB >= 0 ? "+" : ""}$${oc.stableNet7dB.toFixed(2)}B` : "U --";
+            ctx.fillText(`四大所7D: ${btc7} · ${u7}`, c2X, cy + 184);
+        } else {
+            ctx.fillStyle = PALETTE.inkMuted;
+            ctx.font = `400 10.5px ${SANS}`;
+            const streakTxt = data.etf && data.etf.streak >= 2
+                ? `当前连续净${data.etf.streakDir === "in" ? "流入" : "流出"} ${data.etf.streak} 个交易日`
+                : "数据源: Farside Investors";
+            ctx.fillText(streakTxt, c2X, cy + 168);
+            ctx.fillText(Number.isFinite(data.intel.mnav) ? `MSTR mNAV 溢价: ${data.intel.mnav.toFixed(2)}x` : "北美机构承接与溢价监控", c2X, cy + 184);
+        }
 
         // --- 右栏：美股成交额 Top 3 & 宏观 ---
         cy = colTop + 10;
@@ -833,7 +848,10 @@
                             <input type="text" id="briefLine2" class="brief-input" placeholder="留空则按 ETF 资金流自动生成" />
                         </div>
                         <div class="brief-field">
-                            <label>今日热点（可选 0–3 条，留空自动隐藏不占版面）</label>
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                                <label style="margin:0;">今日热点（可选 0–3 条，留空自动隐藏）</label>
+                                <button type="button" class="brief-btn-ghost" style="padding:2px 7px; font-size:11px;" onclick="fillBriefNewsFromRadar(false)">📡 同步雷达热点</button>
+                            </div>
                             ${[0, 1, 2].map(i => `
                                 <div class="brief-news-row">
                                     <input type="text" id="briefNewsTag${i}" class="brief-input brief-news-tag" value="${["美股", "宏观", "币圈"][i]}" />
@@ -960,6 +978,7 @@
         if (l2El) l2El.value = (meta.lineDate === today && meta.line2) ? meta.line2 : data.autoLine2;
 
         const news = loadNews();
+        const allEmpty = [0, 1, 2].every(i => !(news[i] && news[i].text && news[i].text.trim()));
         [0, 1, 2].forEach(i => {
             const it = news[i] || { tag: ["美股", "宏观", "币圈"][i], text: "", source: "" };
             const tEl = document.getElementById(`briefNewsTag${i}`);
@@ -969,6 +988,9 @@
             if (xEl) xEl.value = it.text || "";
             if (sEl) sEl.value = it.source || "";
         });
+        if (allEmpty) {
+            window.fillBriefNewsFromRadar(true);
+        }
 
         modal.style.display = "flex";
         preloadAvatar(renderBriefCanvas);
@@ -977,6 +999,34 @@
         hydrateMissingBriefData(false).then(() => {
             if (modal.style.display === "flex") renderBriefCanvas();
         });
+    };
+
+    window.fillBriefNewsFromRadar = function (silent = false) {
+        const snap = typeof window.getCrossMarketNewsSnapshot === "function" ? window.getCrossMarketNewsSnapshot() : null;
+        if (!snap || !Array.isArray(snap.items) || !snap.items.length) {
+            if (!silent && typeof showToast === "function") showToast("⚠️ 新闻雷达暂无最新快讯可同步");
+            return false;
+        }
+        const ranked = snap.items.slice().sort((a, b) => {
+            const pa = (a.isVip ? 2 : 0) + (a.sentiment === "BEAR" ? 1 : 0);
+            const pb = (b.isVip ? 2 : 0) + (b.sentiment === "BEAR" ? 1 : 0);
+            if (pb !== pa) return pb - pa;
+            return String(b.publishedAt || "").localeCompare(String(a.publishedAt || ""));
+        }).slice(0, 3);
+        ranked.forEach((it, i) => {
+            const tag = it.track === "crypto" ? "币圈" : (it.isVip ? "重点" : (it.track === "cross_risk" ? "宏观" : "美股"));
+            const title = (it.titleZh || it.title || "").slice(0, 48);
+            const src = String(it.source || "").replace(/^Monid\s*·\s*/i, "").slice(0, 14);
+            const tEl = document.getElementById(`briefNewsTag${i}`);
+            const xEl = document.getElementById(`briefNewsText${i}`);
+            const sEl = document.getElementById(`briefNewsSrc${i}`);
+            if (tEl) tEl.value = tag;
+            if (xEl) xEl.value = title;
+            if (sEl) sEl.value = src;
+        });
+        persistInputsAndRedraw();
+        if (!silent && typeof showToast === "function") showToast(`📡 已自动填入 ${ranked.length} 条雷达热点`);
+        return true;
     };
 
     window.closeDailyBriefModal = function () {

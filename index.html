@@ -42,6 +42,7 @@
                 </span>
                 <span id="cbUsLabel">🇺🇸 美股 0/4</span>
             </button>
+            <button type="button" class="badge" id="btnVipNewsAlertBadge" onclick="jumpToVipNewsRadar()" style="display:none; cursor:pointer; border-color:var(--neon-red); color:var(--neon-red); background:rgba(239,68,68,0.12); font-weight:800;" title="近 6 小时重点监控高危快讯">🔴 重点风险</button>
             <button type="button" class="badge" id="btnMacroClockBadge" onclick="toggleMacroCalendarDrawer()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main);" title="关键时间节点倒计时与宏观核弹日历（资金费率、美股开盘、期权交割、FOMC/CPI/非农）">⏱️ 关键节点</button>
             <button type="button" class="badge" id="btnDailyBriefToggle" onclick="openDailyBriefModal()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main); font-weight:600;" title="一键生成《轻装见天地》报刊编辑部风格高清每日风控简报长图">📰 简报</button>
             <button type="button" class="badge" id="btnSwissMinimalToggle" onclick="toggleSwissMinimalMode()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main); font-weight:600;" title="一键切换瑞士极简设计预览（随时可切回原版，保留全部实盘与指标功能）">✦ 极简预览</button>
@@ -837,6 +838,7 @@
     <!-- 模块 0.5：🧭 盘前宏观与全站情绪总览                                        -->
     <!-- ========================================================================= -->
     <main class="view-panel" id="view-macro">
+        <div class="card" id="dailyActionVerdictCard" style="border-top: 3px solid var(--neon-emerald);"></div>
         <div class="card" style="border-top: 3px solid var(--neon-cyan);">
             <div class="card-title" style="flex-wrap:wrap; gap:8px;">
                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -2183,7 +2185,7 @@
     <script src="./js/pyramid-math.js"></script>
     <script src="./js/macro-calendar.js?v=20261211-v98"></script>
     <script src="./js/macro-intel.js?v=20261206-v81"></script>
-    <script src="./js/daily-brief.js?v=20261206-v81"></script>
+    <script src="./js/daily-brief.js?v=20261212-v113"></script>
     <script src="./js/orderbook-wall.js?v=20261209-v95"></script>
     <script src="./js/oi-subchart.js?v=20261209-v95"></script>
     <script src="./js/capital-radar.js?v=20261211-v96"></script>
@@ -2191,15 +2193,16 @@
     <script src="./js/chart-verdict.js?v=20261211-v99"></script>
     <script src="./js/kospi-flow.js?v=20261211-v97"></script>
     <script src="./js/btc-turn-radar.js?v=20261211-v99"></script>
-    <script src="./js/crypto-data-hub.js?v=20261212-v109"></script>
+    <script src="./js/crypto-data-hub.js?v=20261212-v113"></script>
     <script src="./js/crypto-order-guard.js?v=20261212-v105"></script>
     <script src="./js/pyramid-blueprint.js?v=20261212-v105"></script>
     <script src="./js/main-chart-cvd-oi.js?v=20261211-v104"></script>
-    <script src="./js/news-radar.js?v=20261212-v112"></script>
+    <script src="./js/news-radar.js?v=20261212-v113"></script>
+    <script src="./js/action-verdict.js?v=20261212-v113"></script>
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js?v=20261212-v105"></script>
     <script src="./js/rolling-nav-15m.js"></script>
-    <script src="./js/discipline-journal.js"></script>
+    <script src="./js/discipline-journal.js?v=20261212-v113"></script>
     <script src="./js/whale-radar.js"></script>
     <script>
         const LEGACY_WORKERS_DEV_URL = "https://quant-relay.zhefeng0513.workers.dev";

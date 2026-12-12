@@ -547,21 +547,34 @@
         if (!slice || !slice.length) return "<span>📅 等待数据同步...</span>";
         const idx = state.hoverIdx >= 0 && state.hoverIdx < slice.length ? state.hoverIdx : (slice.length - 1);
         const r = slice[idx];
-        const col = r.total >= 0 ? "#10b981" : "#ef4444";
         const topIssuers = Object.entries(r.byIssuer || {})
             .filter(([, v]) => Number.isFinite(v) && Math.abs(v) >= 0.1)
             .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
             .slice(0, 4)
             .map(([k, v]) => `<span style="color:${v >= 0 ? "#34d399" : "#f87171"};">${esc(k)} ${fmtUsdM(v)}</span>`)
             .join(" · ");
+        const isPending = (idx === slice.length - 1) && Math.abs(Number(r.total) || 0) < 0.05 && !topIssuers;
+        let prevSettledHtml = "";
+        if (isPending) {
+            for (let j = idx - 1; j >= 0; j--) {
+                if (Math.abs(Number(slice[j].total) || 0) >= 0.05) {
+                    const pr = slice[j];
+                    const pCol = pr.total >= 0 ? "#10b981" : "#ef4444";
+                    prevSettledHtml = `上一结算日 (${esc(pr.date.slice(5))}): <span style="color:${pCol}; font-weight:700;">${fmtUsdM(pr.total)}</span>`;
+                    break;
+                }
+            }
+        }
+        const col = isPending ? "var(--neon-amber)" : (r.total >= 0 ? "#10b981" : "#ef4444");
+        const flowText = isPending ? "待公布 (Farside 盘后更新)" : fmtUsdM(r.total);
         return `
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:11.5px; font-family:monospace;">
                 <div>
                     <span style="color:var(--text-muted);">📅 ${esc(r.date)}</span>
-                    <span style="margin-left:10px; font-weight:800; color:${col};">日净流: ${fmtUsdM(r.total)}</span>
+                    <span style="margin-left:10px; font-weight:800; color:${col};">日净流: ${flowText}</span>
                     <span style="margin-left:10px; color:#38bdf8;">累计: ${fmtUsdM(r.cum, false)}</span>
                 </div>
-                <div style="font-size:11px; color:var(--text-muted);">${topIssuers || "主发行商拆解待同步"}</div>
+                <div style="font-size:11px; color:var(--text-muted);">${topIssuers || prevSettledHtml || "主发行商拆解待同步"}</div>
             </div>
         `;
     }
@@ -1243,6 +1256,62 @@
         ev.target.value = "";
     };
 
+    function computeOnChainCapitalSnapshot() {
+        const cex = state.cexReserves;
+        const gRows = Array.isArray(state.stableRows) ? state.stableRows : [];
+        const gLast = gRows.length ? Number(gRows[gRows.length - 1].totalB) : 0;
+        const g7 = gRows.length >= 8 ? (gLast - Number(gRows[gRows.length - 8].totalB)) : null;
+        const stTot = cex && Number.isFinite(Number(cex.stableTotalB)) ? Number(cex.stableTotalB) : null;
+        const st7d = cex && Number.isFinite(Number(cex.stableNet7dB)) ? Number(cex.stableNet7dB) : null;
+        const btcNet7d = cex && Number.isFinite(Number(cex.btcNet7d)) ? Number(cex.btcNet7d) : null;
+        const btcTot = cex && Number.isFinite(Number(cex.btcTotal)) ? Number(cex.btcTotal) : null;
+        const cexRatioPct = (gLast > 0 && stTot !== null && stTot > 0) ? ((stTot / gLast) * 100) : null;
+
+        let quadKey = null, quadShort = "同步中", quadLabel = "资金状态同步中", quadCol = "var(--neon-amber)";
+        if (g7 !== null && st7d !== null) {
+            if (g7 >= 0 && st7d >= 0) {
+                quadKey = "true_inflow";
+                quadShort = "🟢 真进场";
+                quadLabel = "真进场（全网+交易所双增）";
+                quadCol = "var(--neon-emerald)";
+            } else if (g7 >= 0 && st7d < 0) {
+                quadKey = "onchain_idle";
+                quadShort = "🟡 链上空转";
+                quadLabel = "链上空转（未进盘口）";
+                quadCol = "var(--neon-amber)";
+            } else if (g7 < 0 && st7d >= 0) {
+                quadKey = "rotation";
+                quadShort = "🟡 存量搬家";
+                quadLabel = "存量搬家（老钱回流交易所）";
+                quadCol = "var(--neon-amber)";
+            } else {
+                quadKey = "true_outflow";
+                quadShort = "🔴 真跑路";
+                quadLabel = "真跑路（现金撤离）";
+                quadCol = "var(--neon-red)";
+            }
+        }
+        const btcStats = computeEtfStats(state.btcRows);
+        return {
+            loaded: state.loadedStatic,
+            updatedAt: cex?.updatedAt || (gRows.length ? gRows[gRows.length - 1].date : ""),
+            quadKey,
+            quadShort,
+            quadLabel,
+            quadCol,
+            globalStableTotalB: gLast || null,
+            globalStableNet7dB: g7,
+            btcTotal: btcTot,
+            btcNet7d,
+            stableTotalB: stTot,
+            stableNet7dB: st7d,
+            cexRatioPct,
+            btcEtf5dM: btcStats ? btcStats.sum5 : null
+        };
+    }
+
+    window.getOnChainCapitalSnapshot = computeOnChainCapitalSnapshot;
+
     window.refreshCryptoDataHub = async function (force = false) {
         if (state.syncing) return;
         state.syncing = true;
@@ -1250,6 +1319,7 @@
         try {
             if (!state.loadedStatic) await fetchStaticHistory();
             renderDataHub();
+            window.dispatchEvent(new CustomEvent("onchain-capital-updated"));
             await Promise.all([
                 fetchLiveEtfHotMerge("btc", force),
                 fetchLiveEtfHotMerge("eth", force),
@@ -1263,6 +1333,7 @@
             state.syncing = false;
             renderDataHub();
             renderDerivCompareCard();
+            window.dispatchEvent(new CustomEvent("onchain-capital-updated"));
         }
     };
 
@@ -1281,4 +1352,20 @@
         } catch (_) {}
         window.switchCryptoSubTab(saved);
     };
+
+    // 首页作战总评与日报长图随时需要链上四象限快照，启动时静默预热本地静态历史库
+    if (typeof document !== "undefined") {
+        const preload = () => {
+            if (!state.loadedStatic) {
+                fetchStaticHistory().then(() => {
+                    window.dispatchEvent(new CustomEvent("onchain-capital-updated"));
+                });
+            }
+        };
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", preload, { once: true });
+        } else {
+            preload();
+        }
+    }
 })();

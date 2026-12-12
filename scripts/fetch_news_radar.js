@@ -222,6 +222,43 @@ async function fetchRssTrack(tr) {
   return out;
 }
 
+async function translateToZh(text) {
+  const s = String(text || "").trim();
+  if (!s || /[\u4e00-\u9fff]/.test(s)) return "";
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 5000);
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(s)}`;
+    const r = await fetch(url, { signal: ac.signal, headers: { "User-Agent": "Mozilla/5.0" } });
+    if (!r.ok) return "";
+    const d = await r.json();
+    if (!Array.isArray(d) || !Array.isArray(d[0])) return "";
+    return d[0].map(seg => (Array.isArray(seg) ? seg[0] : "")).join("").trim();
+  } catch (_) {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function enrichChineseTranslations(items) {
+  let okCount = 0;
+  for (const it of items) {
+    try {
+      const zhTitle = await translateToZh(it.title);
+      if (zhTitle) {
+        it.titleZh = zhTitle;
+        okCount++;
+      }
+      if (it.summary) {
+        const zhSum = await translateToZh(it.summary);
+        if (zhSum) it.summaryZh = zhSum;
+      }
+    } catch (_) {}
+  }
+  console.log(`[translate] translated ${okCount}/${items.length} headlines to zh-CN`);
+}
+
 (async () => {
   const ep = await discoverMonid();
   let collected = [];
@@ -245,6 +282,7 @@ async function fetchRssTrack(tr) {
   }
   deduped.sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)));
   const finalItems = deduped.slice(0, 30);
+  await enrichChineseTranslations(finalItems);
   const bull = finalItems.filter(x => x.sentiment === "BULL").length;
   const bear = finalItems.filter(x => x.sentiment === "BEAR").length;
   const vipCount = finalItems.filter(x => x.vip).length;

@@ -209,10 +209,15 @@
 
                     <!-- 卡片 3：近期复盘流（最近 10 条） -->
                     <div class="dj-card dj-card-log">
-                        <div class="dj-card-head">
+                        <div class="dj-card-head" style="flex-wrap:wrap; gap:6px;">
                             <span class="dj-card-title">📜 近期复盘流 <span id="djLogCount" style="opacity:0.65; font-weight:600;">(0)</span></span>
-                            <button type="button" class="dj-mini-btn dj-export-btn" onclick="exportDisciplineMarkdown()" title="导出全部复盘记录为 Markdown 笔记">📤 导出 Markdown</button>
+                            <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+                                <button type="button" class="dj-mini-btn" onclick="exportDisciplineJsonBackup()" title="备份全部纪律与复盘记录为 JSON 文件，防清缓存丢失">💾 备份</button>
+                                <label class="dj-mini-btn" style="cursor:pointer; margin:0;" title="从 JSON 备份文件恢复复盘记录">📂 恢复<input type="file" accept=".json,application/json" style="display:none;" onchange="importDisciplineJsonBackup(event)"></label>
+                                <button type="button" class="dj-mini-btn dj-export-btn" onclick="exportDisciplineMarkdown()" title="导出全部复盘记录为 Markdown 笔记">📤 MD</button>
+                            </div>
                         </div>
+                        <div id="djStatsStrip" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; font-size:10.5px; color:var(--text-muted); padding:5px 8px; margin-bottom:6px; border-radius:6px; background:var(--bg-subtle); border:1px solid var(--border-color);"></div>
                         <div class="dj-log-list" id="djLogList"></div>
                     </div>
                 </div>
@@ -309,10 +314,16 @@
             `).join("");
         }
 
-        // 5. 渲染近期复盘流（倒序展示最近 10 条）
+        // 5. 渲染复盘统计条与近期复盘流（倒序展示最近 10 条）
         const logList = document.getElementById("djLogList");
         const logCount = document.getElementById("djLogCount");
+        const statsStrip = document.getElementById("djStatsStrip");
         if (logCount) logCount.textContent = `(${state.notes.length})`;
+        if (statsStrip) {
+            const posCount = state.notes.filter(n => /#(忍住|止盈|抽离|观望|全平|一致预期|利润抽离|低效期|无利回撤)/.test(n.text || "")).length;
+            const warnCount = state.notes.filter(n => n.stageId === "C" || n.stageId === "D").length;
+            statsStrip.innerHTML = `<span>累计 <b>${state.notes.length}</b> 条</span><span style="color:var(--neon-emerald);">🟢 纪律达标 <b>${posCount}</b></span><span style="color:var(--neon-amber);">🛡️ 警戒/边界 <b>${warnCount}</b></span>`;
+        }
         if (logList) {
             const recent = state.notes.slice(0, 10);
             if (!recent.length) {
@@ -481,6 +492,62 @@
             navigator.clipboard.writeText(md).catch(() => {});
         }
         notify(`📤 已导出 ${state.notes.length} 条 Markdown 复盘笔记并复制到剪贴板`);
+    };
+
+    window.exportDisciplineJsonBackup = function () {
+        try {
+            const payload = {
+                version: "v113",
+                exportedAt: getBeijingTimeStr(new Date()),
+                state
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `trading-discipline-backup-${getBeijingDateCompact(new Date())}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            notify(`💾 已备份 ${state.notes.length} 条复盘记录（JSON）`);
+        } catch (e) {
+            notify("⚠️ 备份失败，请重试");
+        }
+    };
+
+    window.importDisciplineJsonBackup = function (ev) {
+        const file = ev && ev.target && ev.target.files ? ev.target.files[0] : null;
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function () {
+            try {
+                const parsed = JSON.parse(String(reader.result || "{}"));
+                const src = parsed && parsed.state ? parsed.state : parsed;
+                if (!src || !Array.isArray(src.notes)) {
+                    notify("⚠️ 备份文件格式无效（缺少 notes 字段）");
+                    return;
+                }
+                const seen = new Set(state.notes.map(n => n.id));
+                let added = 0;
+                src.notes.forEach(n => {
+                    if (n && n.id && n.text && !seen.has(n.id)) {
+                        seen.add(n.id);
+                        state.notes.push(n);
+                        added++;
+                    }
+                });
+                state.notes = state.notes.slice(0, 100);
+                if (src.stageId && STAGES.some(s => s.id === src.stageId)) state.stageId = src.stageId;
+                saveState();
+                renderAll();
+                notify(`📂 已合并恢复 ${added} 条复盘记录（共 ${state.notes.length} 条）`);
+            } catch (_) {
+                notify("⚠️ JSON 解析失败，请确认是本终端导出的备份文件");
+            }
+        };
+        reader.readAsText(file, "utf-8");
+        ev.target.value = "";
     };
 
     // 快捷键 Alt+R 呼出/收起右侧复盘抽屉，Esc 关闭
