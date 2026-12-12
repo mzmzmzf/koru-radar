@@ -10,7 +10,7 @@ const TRACKS = [
   {
     id: "vip",
     label: "重点人物",
-    query: "Donald Trump Jensen Huang Nvidia Elon Musk Tesla SpaceX breaking news today",
+    query: "Donald Trump Jensen Huang Nvidia Elon Musk Tesla SpaceX Powell BlackRock Saylor OpenAI TSMC news today",
     feeds: [
       { name: "CNBC Politics", url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000113" },
       { name: "CNBC Tech", url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=19854910" }
@@ -19,16 +19,17 @@ const TRACKS = [
   {
     id: "macro_us",
     label: "宏观 × 美股",
-    query: "Federal Reserve CPI Nasdaq NVDA US stock market breaking news today",
+    query: "Federal Reserve Powell Bessent BOJ CPI Nasdaq NVDA US stock market breaking news today",
     feeds: [
       { name: "CNBC", url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114" },
+      { name: "CNBC Economy", url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258" },
       { name: "CNBC Investing", url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=15839069" }
     ]
   },
   {
     id: "crypto",
     label: "加密核心催化",
-    query: "Bitcoin ETF crypto market breaking news whale liquidation today",
+    query: "Bitcoin ETF BlackRock IBIT Saylor MSTR Tether SEC crypto breaking news today",
     feeds: [
       { name: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/" },
       { name: "Cointelegraph", url: "https://cointelegraph.com/rss" }
@@ -37,9 +38,10 @@ const TRACKS = [
   {
     id: "cross_risk",
     label: "跨市场突发风险",
-    query: "US Treasury yield VIX tariff semiconductor KOSPI selloff today",
+    query: "US Treasury yield VIX BOJ yen tariff TSMC Samsung SK Hynix KOSPI selloff today",
     feeds: [
-      { name: "CNBC Markets", url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664" }
+      { name: "CNBC Markets", url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664" },
+      { name: "CNBC World", url: "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100727362" }
     ]
   }
 ];
@@ -50,10 +52,13 @@ const BULL_KW = ["rally","surge","inflow","approve","approval","rate cut","dovis
 const VIP_RULES = [
   { tag: "👑 特朗普", re: /\b(trump|donald trump|white house|mar-a-lago)\b/i },
   { tag: "🟢 黄仁勋/NVDA", re: /\b(jensen huang|huang|nvidia|nvda|blackwell|cuda|rubin)\b/i },
-  { tag: "⚡ 马斯克/TSLA/SpaceX", re: /\b(elon musk|musk|tesla|tsla|spacex|starlink|xai|cybertruck|robotaxi|optimus)\b/i }
+  { tag: "⚡ 马斯克/TSLA/SpaceX", re: /\b(elon musk|musk|tesla|tsla|spacex|starlink|xai|cybertruck|robotaxi|optimus)\b/i },
+  { tag: "🏛️ 美联储/财长/日银", re: /\b(federal reserve|powell|jerome powell|fed chair|bessent|scott bessent|treasury secretary|bank of japan|boj|ueda|kazuo ueda)\b/i },
+  { tag: "₿ Saylor/贝莱德/监管", re: /\b(michael saylor|saylor|microstrategy|mstr|blackrock|larry fink|ibit|tether|circle|usdt|usdc|sec|cftc)\b/i },
+  { tag: "🤖 OpenAI/台积电/韩芯", re: /\b(sam altman|altman|openai|tsmc|taiwan semiconductor|samsung|sk hynix|hbm)\b/i }
 ];
 
-const RELEVANCE_RE = /\b(bitcoin|btc|crypto|ethereum|eth|solana|stablecoin|usdt|usdc|etf|binance|coinbase|microstrategy|mstr|whale|liquidation|nvidia|nvda|semiconductor|chip|tsmc|amd|broadcom|avgo|soxx|smh|nasdaq|qqq|s&p|dow jones|ai chip|data center|tesla|tsla|spacex|starlink|xai|trump|donald trump|jensen huang|elon musk|musk|federal reserve|fed|fomc|powell|cpi|pce|inflation|payroll|nonfarm|recession|rate cut|rate hike|interest rate|treasury|bond yield|10-year|vix|dxy|tariff|trade war|trade act|sanction|shutdown|debt ceiling|boj|yen|korea|kospi|samsung|sk hynix|ewy|koru|krw)\b/i;
+const RELEVANCE_RE = /\b(bitcoin|btc|crypto|ethereum|eth|solana|stablecoin|usdt|usdc|tether|circle|etf|ibit|blackrock|larry fink|binance|coinbase|microstrategy|mstr|saylor|sec|cftc|whale|liquidation|nvidia|nvda|semiconductor|chip|tsmc|taiwan semiconductor|amd|broadcom|avgo|soxx|smh|hbm|nasdaq|qqq|s&p|dow jones|ai chip|data center|openai|sam altman|tesla|tsla|spacex|starlink|xai|trump|donald trump|jensen huang|elon musk|musk|federal reserve|fed|fomc|powell|bessent|treasury secretary|cpi|pce|inflation|payroll|nonfarm|recession|rate cut|rate hike|interest rate|treasury|bond yield|10-year|vix|dxy|tariff|trade war|trade act|sanction|shutdown|debt ceiling|boj|bank of japan|ueda|yen|korea|kospi|samsung|sk hynix|ewy|koru|krw)\b/i;
 
 const decodeEntities = (s) => String(s || "")
   .replace(/&apos;|&#0*39;|&#x0*27;/gi, "'")

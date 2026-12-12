@@ -1,4 +1,4 @@
-// 📡 跨市场新闻雷达（加密 × 美股 × 宏观 × 重点人物 · Monid 实时引擎 + 精选白名单源）(v111)
+// 📡 跨市场新闻雷达（加密 × 美股 × 宏观 × 重点人物 · Monid 实时引擎 + 精选白名单源）(v112)
 (function () {
     const state = {
         filter: "all", // 'all' | 'vip' | 'macro_us' | 'crypto' | 'cross_risk'
@@ -9,7 +9,10 @@
     const CLIENT_VIP_RULES = [
         { tag: "👑 特朗普", re: /\b(trump|donald trump|white house|mar-a-lago)\b/i },
         { tag: "🟢 黄仁勋/NVDA", re: /\b(jensen huang|huang|nvidia|nvda|blackwell|cuda|rubin)\b/i },
-        { tag: "⚡ 马斯克/TSLA/SpaceX", re: /\b(elon musk|musk|tesla|tsla|spacex|starlink|xai|cybertruck|robotaxi|optimus)\b/i }
+        { tag: "⚡ 马斯克/TSLA/SpaceX", re: /\b(elon musk|musk|tesla|tsla|spacex|starlink|xai|cybertruck|robotaxi|optimus)\b/i },
+        { tag: "🏛️ 美联储/财长/日银", re: /\b(federal reserve|powell|jerome powell|fed chair|bessent|scott bessent|treasury secretary|bank of japan|boj|ueda|kazuo ueda)\b/i },
+        { tag: "₿ Saylor/贝莱德/监管", re: /\b(michael saylor|saylor|microstrategy|mstr|blackrock|larry fink|ibit|tether|circle|usdt|usdc|sec|cftc)\b/i },
+        { tag: "🤖 OpenAI/台积电/韩芯", re: /\b(sam altman|altman|openai|tsmc|taiwan semiconductor|samsung|sk hynix|hbm)\b/i }
     ];
 
     function decodeEntities(s) {
@@ -136,7 +139,7 @@
             </div>
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
                 <button type="button" class="btn-sm" style="${pillStyle("all", false)}" onclick="setCrossNewsFilter('all')">全部 (${enriched.length})</button>
-                <button type="button" class="btn-sm" style="${pillStyle("vip", true)}" onclick="setCrossNewsFilter('vip')">⭐ 特朗普/黄仁勋/马斯克 (${vipCount})</button>
+                <button type="button" class="btn-sm" style="${pillStyle("vip", true)}" title="特朗普 · 黄仁勋/NVDA · 马斯克/TSLA/SpaceX · 美联储/财长/日银 · Saylor/贝莱德/监管 · OpenAI/台积电/韩芯" onclick="setCrossNewsFilter('vip')">⭐ 重点监控 (${vipCount})</button>
                 <button type="button" class="btn-sm" style="${pillStyle("macro_us", false)}" onclick="setCrossNewsFilter('macro_us')">🔥 宏观 × 美股</button>
                 <button type="button" class="btn-sm" style="${pillStyle("crypto", false)}" onclick="setCrossNewsFilter('crypto')">₿ 加密核心催化</button>
                 <button type="button" class="btn-sm" style="${pillStyle("cross_risk", false)}" onclick="setCrossNewsFilter('cross_risk')">⚡ 跨市场突发风险</button>
