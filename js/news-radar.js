@@ -1,17 +1,40 @@
-// 📡 跨市场新闻雷达（加密 × 美股 × 宏观 · Monid 实时引擎 + RSS 兜底）(v108)
+// 📡 跨市场新闻雷达（加密 × 美股 × 宏观 × 重点人物 · Monid 实时引擎 + 精选白名单源）(v111)
 (function () {
     const state = {
-        filter: "all", // 'all' | 'macro_us' | 'crypto' | 'cross_risk'
+        filter: "all", // 'all' | 'vip' | 'macro_us' | 'crypto' | 'cross_risk'
         loading: false,
         doc: null
     };
 
-    function esc(s) {
+    const CLIENT_VIP_RULES = [
+        { tag: "👑 特朗普", re: /\b(trump|donald trump|white house|mar-a-lago)\b/i },
+        { tag: "🟢 黄仁勋/NVDA", re: /\b(jensen huang|huang|nvidia|nvda|blackwell|cuda|rubin)\b/i },
+        { tag: "⚡ 马斯克/TSLA/SpaceX", re: /\b(elon musk|musk|tesla|tsla|spacex|starlink|xai|cybertruck|robotaxi|optimus)\b/i }
+    ];
+
+    function decodeEntities(s) {
         return String(s == null ? "" : s)
+            .replace(/&apos;|&#0*39;|&#x0*27;/gi, "'")
+            .replace(/&quot;|&#0*34;|&#x0*22;/gi, '"')
+            .replace(/&nbsp;/gi, " ")
+            .replace(/&#8217;|&#8216;/g, "'")
+            .replace(/&#8220;|&#8221;/g, '"')
+            .replace(/&#8211;|&#8212;/g, "-")
+            .replace(/&amp;/gi, "&");
+    }
+
+    function esc(s) {
+        return decodeEntities(s)
             .replace(/&/g, "&amp;")
             .replace(/</g, "&lt;")
             .replace(/>/g, "&gt;")
             .replace(/"/g, "&quot;");
+    }
+
+    function resolveVipTags(it) {
+        if (Array.isArray(it.vipTags) && it.vipTags.length) return it.vipTags;
+        const full = `${it.title || ""} ${it.summary || ""}`;
+        return CLIENT_VIP_RULES.filter(r => r.re.test(full)).map(r => r.tag);
     }
 
     function fmtBjt(iso) {
@@ -44,10 +67,18 @@
             return;
         }
 
-        const stats = doc.stats || { total: doc.items.length, bull: 0, bear: 0, neutral: 0 };
+        const enriched = doc.items.map(it => {
+            const vipTags = resolveVipTags(it);
+            return Object.assign({}, it, { vipTags, isVip: Boolean(it.vip || vipTags.length) });
+        });
+        const vipCount = enriched.filter(it => it.isVip).length;
+
+        const stats = doc.stats || { total: enriched.length, bull: 0, bear: 0, neutral: 0 };
         const items = state.filter === "all"
-            ? doc.items
-            : doc.items.filter(it => it.track === state.filter);
+            ? enriched
+            : (state.filter === "vip"
+                ? enriched.filter(it => it.isVip)
+                : enriched.filter(it => it.track === state.filter));
 
         const toneBadge = stats.bear >= stats.bull + 2
             ? { txt: `🔴 风险催化偏多（利空 ${stats.bear} vs 利好 ${stats.bull}）· 防跨市场联动下杀`, col: "var(--neon-red)" }
@@ -55,19 +86,26 @@
                 ? { txt: `🟢 利好催化主导（利好 ${stats.bull} vs 利空 ${stats.bear}）· 顺势关注承接`, col: "var(--neon-emerald)" }
                 : { txt: `🟡 多空消息交织（利好 ${stats.bull} · 利空 ${stats.bear} · 中性 ${stats.neutral}）`, col: "var(--neon-amber)" });
 
-        const pillStyle = (k) => state.filter === k
-            ? "border-color:var(--neon-cyan); color:var(--neon-cyan); background:rgba(6,182,212,0.12); font-weight:700;"
-            : "";
+        const pillStyle = (k, isAmber) => {
+            if (state.filter === k) {
+                return isAmber
+                    ? "border-color:var(--neon-amber); color:var(--neon-amber); background:rgba(245,158,11,0.14); font-weight:800;"
+                    : "border-color:var(--neon-cyan); color:var(--neon-cyan); background:rgba(6,182,212,0.12); font-weight:700;";
+            }
+            return isAmber ? "border-color:rgba(245,158,11,0.45); color:var(--neon-amber);" : "";
+        };
 
-        const rowsHtml = items.slice(0, 12).map(it => {
-            const sCol = it.sentiment === "BULL" ? "var(--neon-emerald)" : (it.sentiment === "BEAR" ? "var(--neon-red)" : "var(--text-muted)");
+        const rowsHtml = items.slice(0, 16).map(it => {
+            const sCol = it.sentiment === "BULL" ? "var(--neon-emerald)" : (it.sentiment === "BEAR" ? "var(--neon-red)" : (it.isVip ? "var(--neon-amber)" : "var(--text-muted)"));
             const sTag = it.sentiment === "BULL" ? "🟢 利好" : (it.sentiment === "BEAR" ? "🔴 风险" : "⚪ 中性");
+            const vipBadges = (it.vipTags || []).map(tg => `<span style="font-size:9.5px; padding:1px 6px; border-radius:4px; border:1px solid var(--neon-amber); background:rgba(245,158,11,0.14); color:var(--neon-amber); font-weight:800;">${esc(tg)}</span>`).join(" ");
             const impacts = (it.impacts || []).map(tg => `<span style="font-size:9.5px; padding:1px 5px; border-radius:4px; border:1px solid var(--border-color); color:var(--text-muted);">${esc(tg)}</span>`).join(" ");
             const titleHtml = it.url
                 ? `<a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--text-main); text-decoration:none; font-weight:700;">${esc(it.title)}</a>`
                 : `<span style="color:var(--text-main); font-weight:700;">${esc(it.title)}</span>`;
+            const cardBorder = it.isVip ? "border-color:rgba(245,158,11,0.4);" : "border-color:var(--border-color);";
             return `
-                <div style="padding:7px 9px; border-radius:7px; border:1px solid var(--border-color); border-left:3px solid ${sCol}; background:var(--bg-subtle); display:flex; flex-direction:column; gap:3px;">
+                <div style="padding:7px 9px; border-radius:7px; border:1px solid var(--border-color); ${cardBorder} border-left:3px solid ${sCol}; background:var(--bg-subtle); display:flex; flex-direction:column; gap:3px;">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; font-size:12px; line-height:1.45;">
                         <div>${titleHtml}</div>
                         <span style="flex-shrink:0; font-size:10px; font-weight:800; color:${sCol};">${sTag}</span>
@@ -75,6 +113,7 @@
                     ${it.summary ? `<div style="font-size:10.5px; color:var(--text-muted); line-height:1.4;">${esc(it.summary)}</div>` : ""}
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:10px; color:var(--text-muted);">
                         <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                            ${vipBadges}
                             <span style="font-weight:700; color:var(--neon-cyan);">${esc(it.trackLabel || "")}</span>
                             ${impacts}
                         </div>
@@ -96,12 +135,13 @@
                 </div>
             </div>
             <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
-                <button type="button" class="btn-sm" style="${pillStyle("all")}" onclick="setCrossNewsFilter('all')">全部 (${doc.items.length})</button>
-                <button type="button" class="btn-sm" style="${pillStyle("macro_us")}" onclick="setCrossNewsFilter('macro_us')">🔥 宏观 × 美股</button>
-                <button type="button" class="btn-sm" style="${pillStyle("crypto")}" onclick="setCrossNewsFilter('crypto')">₿ 加密核心催化</button>
-                <button type="button" class="btn-sm" style="${pillStyle("cross_risk")}" onclick="setCrossNewsFilter('cross_risk')">⚡ 跨市场突发风险</button>
+                <button type="button" class="btn-sm" style="${pillStyle("all", false)}" onclick="setCrossNewsFilter('all')">全部 (${enriched.length})</button>
+                <button type="button" class="btn-sm" style="${pillStyle("vip", true)}" onclick="setCrossNewsFilter('vip')">⭐ 特朗普/黄仁勋/马斯克 (${vipCount})</button>
+                <button type="button" class="btn-sm" style="${pillStyle("macro_us", false)}" onclick="setCrossNewsFilter('macro_us')">🔥 宏观 × 美股</button>
+                <button type="button" class="btn-sm" style="${pillStyle("crypto", false)}" onclick="setCrossNewsFilter('crypto')">₿ 加密核心催化</button>
+                <button type="button" class="btn-sm" style="${pillStyle("cross_risk", false)}" onclick="setCrossNewsFilter('cross_risk')">⚡ 跨市场突发风险</button>
             </div>
-            <div style="display:flex; flex-direction:column; gap:6px; max-height:360px; overflow-y:auto; padding-right:2px;">
+            <div style="display:flex; flex-direction:column; gap:6px; max-height:380px; overflow-y:auto; padding-right:2px;">
                 ${rowsHtml || `<div style="font-size:11px; color:var(--text-muted); padding:10px;">该分类暂无最新快讯。</div>`}
             </div>
         `;
