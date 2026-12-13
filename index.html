@@ -11486,7 +11486,27 @@ export default {
             }
         }
 
+        const VALID_MAIN_TABS = ["chart", "macro", "pyramid", "koru", "btc"];
+
+        function getSavedMainTab() {
+            try {
+                const hashTab = String(window.location.hash || "").replace(/^#/, "").trim().toLowerCase();
+                if (VALID_MAIN_TABS.includes(hashTab)) return hashTab;
+                const saved = String(localStorage.getItem("quant_active_main_tab") || "").trim().toLowerCase();
+                if (VALID_MAIN_TABS.includes(saved)) return saved;
+            } catch (_) {}
+            return "chart";
+        }
+
         function switchMainTab(tab) {
+            const normalizedTab = VALID_MAIN_TABS.includes(tab) ? tab : "btc";
+            try {
+                localStorage.setItem("quant_active_main_tab", normalizedTab);
+                const targetHash = "#" + normalizedTab;
+                if (window.location.hash !== targetHash && window.history && typeof window.history.replaceState === "function") {
+                    window.history.replaceState(null, "", targetHash);
+                }
+            } catch (_) {}
             if (typeof closeAllTopDrawers === "function") closeAllTopDrawers();
             const btnChart = document.getElementById("btnTabChart");
             const btnMacro = document.getElementById("btnTabMacro");
@@ -11501,9 +11521,9 @@ export default {
 
             [btnChart, btnMacro, btnKoru, btnBtc, btnPyr].forEach(b => { if (b) b.classList.remove("active"); });
             [viewChart, viewMacro, viewKoru, viewBtc, viewPyr].forEach(v => { if (v) v.classList.remove("active"); });
-            document.body.classList.toggle("chart-tab-active", tab === "chart");
+            document.body.classList.toggle("chart-tab-active", normalizedTab === "chart");
 
-            if (tab === "chart") {
+            if (normalizedTab === "chart") {
                 if (btnChart) btnChart.classList.add("active");
                 if (viewChart) viewChart.classList.add("active");
                 requestAnimationFrame(() => {
@@ -11514,17 +11534,19 @@ export default {
                     }
                     if (typeof syncQuickDockUI === "function") syncQuickDockUI();
                 });
-            } else if (tab === "macro") {
+            } else if (normalizedTab === "macro") {
                 if (btnMacro) btnMacro.classList.add("active");
                 if (viewMacro) viewMacro.classList.add("active");
                 renderMacroOverviewPanel();
-            } else if (tab === "koru") {
+            } else if (normalizedTab === "koru") {
                 if (btnKoru) btnKoru.classList.add("active");
                 if (viewKoru) viewKoru.classList.add("active");
                 if (!document.querySelector(".koru-subview.active")) {
-                    switchKoruSubTab("overview");
+                    let savedKoruSub = "overview";
+                    try { savedKoruSub = localStorage.getItem("quant_active_koru_subtab") || "overview"; } catch (_) {}
+                    switchKoruSubTab(savedKoruSub);
                 }
-            } else if (tab === "pyramid") {
+            } else if (normalizedTab === "pyramid") {
                 if (btnPyr) btnPyr.classList.add("active");
                 if (viewPyr) viewPyr.classList.add("active");
                 if (typeof initPyramidHubView === "function") initPyramidHubView();
@@ -11552,6 +11574,7 @@ export default {
         function switchKoruSubTab(subId, btnEl) {
             const groupIds = KORU_SUBTAB_GROUPS[subId] || ["overview", "mapping"];
             const primaryKey = groupIds[0];
+            try { localStorage.setItem("quant_active_koru_subtab", primaryKey); } catch (_) {}
             document.querySelectorAll(".subtab-btn").forEach(b => b.classList.remove("active"));
             document.querySelectorAll(".koru-subview").forEach(v => v.classList.remove("active"));
             const targetBtn = btnEl || document.querySelector(`.subtab-btn[data-subtab="${primaryKey}"]`);
@@ -15372,13 +15395,29 @@ export default {
             }, 1000);
             if (typeof updateMacroClockUI === "function") updateMacroClockUI();
 
-            // 异步无阻塞加载图表引擎并拉取首屏K线
-            fetchAndRenderStrategyChart(false);
-
             setBtcTradeSide('SHORT', false);
             restorePositionFormStates();
             renderPyramidLogs("BTC");
             renderPyramidLogs("KORU");
+
+            // 刷新页面时留在上次停留的独立标签页（不强制跳回图表页）
+            const restoredTab = getSavedMainTab();
+            if (restoredTab !== "chart") {
+                switchMainTab(restoredTab);
+            } else {
+                try {
+                    if (!window.location.hash && window.history && typeof window.history.replaceState === "function") {
+                        window.history.replaceState(null, "", "#chart");
+                    }
+                } catch (_) {}
+            }
+            window.addEventListener("hashchange", () => {
+                const h = String(window.location.hash || "").replace(/^#/, "").trim().toLowerCase();
+                if (VALID_MAIN_TABS.includes(h)) switchMainTab(h);
+            });
+
+            // 异步无阻塞加载图表引擎并拉取首屏K线
+            fetchAndRenderStrategyChart(false);
 
             fetchMarketPublicHolidays();
             fetchFearAndGreedIndex(false);
