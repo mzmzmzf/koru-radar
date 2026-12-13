@@ -5,6 +5,7 @@ const path = require("path");
 const MONID_KEY = (process.env.MONID_API_KEY || "").trim();
 const MONID_BASE = "https://api.monid.ai";
 const OUT_PATH = path.join(process.cwd(), "data", "cross_market_news.json");
+const PQ_OUT_PATH = path.join(process.cwd(), "data", "pq_narrative_timeline.json");
 
 const TRACKS = [
   {
@@ -298,4 +299,71 @@ async function enrichChineseTranslations(items) {
   fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
   fs.writeFileSync(OUT_PATH, JSON.stringify(doc));
   console.log(`Saved ${finalItems.length} items (vip=${vipCount}, monidHits=${monidHits}) to ${OUT_PATH}`);
+
+  // 持久化追加「BTC 抗量子/抗AI 软分叉」可追溯发展时间线（永不随滚动30条覆盖丢失）
+  try {
+    const pqCandidates = deduped.filter(it => Array.isArray(it.vipTags) && it.vipTags.includes("🛡️ 抗量子软分叉"));
+    let timeline = { updatedAt: new Date().toISOString(), milestones: [], events: [] };
+    if (fs.existsSync(PQ_OUT_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(PQ_OUT_PATH, "utf8"));
+      if (parsed && Array.isArray(parsed.events)) timeline = parsed;
+    }
+    const normKey = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "").slice(0, 64);
+    const existingUrls = new Set(timeline.events.map(e => String(e.url || "").trim()).filter(Boolean));
+    const existingKeys = new Set(timeline.events.map(e => normKey(e.title)));
+
+    const classifyPqStage = (text) => {
+      const l = String(text || "").toLowerCase();
+      if (/(activat|live on mainnet|locked in|soft fork goes live|deployed)/.test(l)) return "激活落地";
+      if (/(bip|formal plan|proposal|draft|specification|code review|testnet)/.test(l)) return "正式方案";
+      if (/(consensus|miner|debate|split|opposition|controversy|delay|capitulation|warning|crisis|threat)/.test(l)) return "共识博弈";
+      return "立项推进";
+    };
+
+    const newOnes = [];
+    for (const it of pqCandidates) {
+      const u = String(it.url || "").trim();
+      const k = normKey(it.title);
+      if ((u && existingUrls.has(u)) || (k && existingKeys.has(k))) continue;
+      if (!it.titleZh) {
+        const zt = await translateToZh(it.title);
+        if (zt) it.titleZh = zt;
+      }
+      if (it.summary && !it.summaryZh) {
+        const zs = await translateToZh(it.summary);
+        if (zs) it.summaryZh = zs;
+      }
+      const pubIso = String(it.publishedAt || new Date().toISOString());
+      const dateStr = pubIso.slice(0, 10);
+      newOnes.push({
+        id: `auto-${dateStr}-${Math.random().toString(36).slice(2, 8)}`,
+        publishedAt: pubIso,
+        date: dateStr,
+        stage: classifyPqStage(`${it.title} ${it.summary}`),
+        sentiment: it.sentiment || "NEUTRAL",
+        title: it.title,
+        titleZh: it.titleZh || "",
+        summary: it.summary || "",
+        summaryZh: it.summaryZh || "",
+        source: it.source || "",
+        url: u,
+        pinned: false
+      });
+      if (u) existingUrls.add(u);
+      if (k) existingKeys.add(k);
+    }
+
+    if (newOnes.length > 0) {
+      timeline.events = [...newOnes, ...timeline.events]
+        .sort((a, b) => String(b.publishedAt || b.date).localeCompare(String(a.publishedAt || a.date)))
+        .slice(0, 200);
+      timeline.updatedAt = new Date().toISOString();
+      fs.writeFileSync(PQ_OUT_PATH, JSON.stringify(timeline, null, 2));
+      console.log(`[pq-timeline] appended ${newOnes.length} new event(s), total=${timeline.events.length}`);
+    } else {
+      console.log(`[pq-timeline] no new PQ events (archive total=${timeline.events.length})`);
+    }
+  } catch (e) {
+    console.warn("[pq-timeline] archive update error:", e.message);
+  }
 })();

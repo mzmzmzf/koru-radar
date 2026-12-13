@@ -1,0 +1,63 @@
+{
+  "updatedAt": "2026-12-13T07:15:00.000Z",
+  "milestones": [
+    {
+      "id": "m1",
+      "date": "2026-12",
+      "label": "联盟立项",
+      "status": "done",
+      "note": "Bitcoin Security Consortium（贝莱德/Coinbase/Strategy）+ Adam Back 宣布资助 Core 开发者推进抗量子/抗AI软分叉"
+    },
+    {
+      "id": "m2",
+      "date": "2027-01",
+      "label": "正式方案",
+      "status": "active",
+      "note": "Core 核心团队（The Avengers）预计发布正式软分叉技术提案（BIP）"
+    },
+    {
+      "id": "m3",
+      "date": "2027 Q1-Q2",
+      "label": "共识博弈",
+      "status": "pending",
+      "note": "开发者、矿工、交易所与社区路线共识与潜在 FUD 博弈期"
+    },
+    {
+      "id": "m4",
+      "date": "2027-06",
+      "label": "潜在激活",
+      "status": "pending",
+      "note": "Adam Back 预计最快 6 个月内激活自 2021 年 Taproot 后的首次软分叉"
+    }
+  ],
+  "events": [
+    {
+      "id": "seed-2026-12-12-scaramucci",
+      "publishedAt": "2026-12-12T09:13:00.000Z",
+      "date": "2026-12-12",
+      "stage": "共识博弈",
+      "sentiment": "NEUTRAL",
+      "title": "Scaramucci warns of low-$30,000 capitulation amid quantum fears while BSC backs 6-month soft fork roadmap",
+      "titleZh": "Scaramucci 称量子恐慌下 BTC 或探至 3 万美元出头，报道同步确认 BSC 正推进 6 个月内抗量子软分叉",
+      "summary": "Bloomberg/Cointelegraph report notes AI & quantum cryptography fears weighing on BTC, while Adam Back & Stacks founder Muneeb Ali confirm a 6-month soft fork timeline is feasible.",
+      "summaryZh": "彭博/Cointelegraph 报道指出 AI 与量子密码学担忧压制短线情绪，但 Adam Back 与 Stacks 创始人 Muneeb Ali 均确认 6 个月内完成抗量子软分叉升级具备可行性。",
+      "source": "Cointelegraph / Bloomberg",
+      "url": "",
+      "pinned": true
+    },
+    {
+      "id": "seed-2026-12-10-bsc",
+      "publishedAt": "2026-12-10T12:00:00.000Z",
+      "date": "2026-12-10",
+      "stage": "立项推进",
+      "sentiment": "BULL",
+      "title": "Bitcoin Core devs ('The Avengers'), Adam Back & Bitcoin Security Consortium explore post-quantum & post-AI soft fork",
+      "titleZh": "比特币核心开发者（The Avengers）获 Adam Back 与比特币安全联盟（贝莱德/Coinbase/Strategy）资助，探索抗量子/抗AI软分叉",
+      "summary": "Core devs backed by Blockstream's Adam Back and BSC (BlackRock, Coinbase, Strategy) are preparing a formal post-quantum soft fork plan due in January 2027, with potential activation by June.",
+      "summaryZh": "由 Blockstream 的 Adam Back 及比特币安全联盟（含贝莱德、Coinbase、Strategy）出资支持，Core 团队正筹备自 2021 年 Taproot 后的首次软分叉，正式方案预计 2027 年 1 月公布、最快 6 月激活。",
+      "source": "Cointelegraph Magazine",
+      "url": "",
+      "pinned": true
+    }
+  ]
+}
