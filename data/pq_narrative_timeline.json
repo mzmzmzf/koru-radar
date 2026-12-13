@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-13T07:15:00.000Z",
+  "updatedAt": "2026-12-13T18:54:52.127Z",
   "milestones": [
     {
       "id": "m1",
@@ -32,6 +32,20 @@
   ],
   "events": [
     {
+      "id": "auto-2026-12-12-lhxje2",
+      "publishedAt": "2026-12-12T09:13:00.000Z",
+      "date": "2026-12-12",
+      "stage": "共识博弈",
+      "sentiment": "BEAR",
+      "title": "Scaramucci says Bitcoin’s price may drop into the low-$30,000 range: Report",
+      "titleZh": "",
+      "summary": "As Bitcoin faces a crisis, a post-quantum and post-AI upgrade is being explored.",
+      "summaryZh": "比特币面临危机，后量子、后人工智能升级正在探索。",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/scaramucci-says-bitcoin-price-may-drop-into-the-low-30000-range-report?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
+    {
       "id": "seed-2026-12-12-scaramucci",
       "publishedAt": "2026-12-12T09:13:00.000Z",
       "date": "2026-12-12",
@@ -44,6 +58,20 @@
       "source": "Cointelegraph / Bloomberg",
       "url": "",
       "pinned": true
+    },
+    {
+      "id": "auto-2026-12-11-x75axp",
+      "publishedAt": "2026-12-11T12:41:31.000Z",
+      "date": "2026-12-11",
+      "stage": "正式方案",
+      "sentiment": "NEUTRAL",
+      "title": "Zcash testnet adds post-quantum addresses, freezes Sapling deposits",
+      "titleZh": "Zcash 测试网添加后量子地址，冻结 Sapling 存款",
+      "summary": "Zcash is testing quantum-resistant signatures for transparent transactions and blocking new deposits into its older Sapling privacy pool.",
+      "summaryZh": "",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/zcash-post-quantum-addresses-testnet-freezes-sapling-deposits?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
     },
     {
       "id": "seed-2026-12-10-bsc",
