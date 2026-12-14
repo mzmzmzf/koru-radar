@@ -2,8 +2,8 @@ name: Auto Update KOSPI 200 History
 
 on:
   schedule:
-    # Mon-Fri 07:15 UTC = 15:15 Beijing Time (16:15 KST, 45m after Korea market close)
-    - cron: '15 7 * * 1-5'
+    # Mon-Fri 07:45 UTC = 15:45 Beijing Time (16:45 KST, 75m after Korea market close so final prints settle)
+    - cron: '45 7 * * 1-5'
   workflow_dispatch:
 
 permissions:
@@ -34,4 +34,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/kospi_history.json
           git commit -m "chore(data): auto-update KOSPI 200 history ($(date -u +'%Y-%m-%d'))"
+          git pull --rebase || true
           git push

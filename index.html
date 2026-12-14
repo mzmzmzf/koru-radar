@@ -10086,18 +10086,24 @@ export default {
                 const instIdx = lowerHeaders.findIndex(h => h.includes("기관") || h.includes("inst") || h.includes("机构"));
                 const flowIdx = lowerHeaders.findIndex(h => h.includes("순매수") || h.includes("netflow") || h.includes("flow") || h.includes("净流入") || h.includes("资金"));
 
-                // 情况 A: 多日历史指数趋势表 (同时同步走势图 + 计算 10/15 EMA)
+                // 情况 A: 多日历史指数趋势表 (按日期合并到现有历史中，不覆盖丢弃早期数据，并同步资金流雷达)
                 if (dateIdx !== -1 && (capIdx !== -1 || closeIdx !== -1)) {
                     const histParsed = parseKrxCsvTextToHistory(text, fileName);
                     if (histParsed.length > 0) {
-                        fullKospiHistoryCache = histParsed;
-                        localStorage.setItem("quant_kospi_history_cache", JSON.stringify(histParsed));
+                        fullKospiHistoryCache = mergeKospiHistoryLists(fullKospiHistoryCache, histParsed);
+                        localStorage.setItem("quant_kospi_history_cache", JSON.stringify(fullKospiHistoryCache));
+                        const latest = fullKospiHistoryCache[fullKospiHistoryCache.length - 1];
+                        if (latest && latest.point) {
+                            BASE_KOSPI_ANCHOR = latest.point;
+                            initKospiSliderRange(BASE_KOSPI_ANCHOR);
+                        }
                         switchKospiChartSpan(kospiChartSpan);
                         renderMappingTable();
                         syncAnalyticsFromLiveHistory(false);
+                        if (typeof window.renderKospiFlowRadar === "function") window.renderKospiFlowRadar(fullKospiHistoryCache);
                         analyticsState.sourceLabel = `历史趋势文件: ${fileName}`;
                         const fileBadge = document.getElementById("uploadedFileMetaBadge");
-                        if (fileBadge) fileBadge.textContent = `已导入 ${fileName} (${histParsed.length}日)`;
+                        if (fileBadge) fileBadge.textContent = `已合并 ${fileName} (最新 ${latest ? latest.date : "--"} · 共 ${fullKospiHistoryCache.length}日)`;
                         recomputeEwyKoruAnalytics();
                         return true;
                     }
@@ -10984,9 +10990,15 @@ export default {
             };
 
             const headers = parseCsvRow(lines[0]).map(h => h.replace(/^"|"$/g, "").trim());
-            const dateIdx = headers.findIndex(h => h.includes("일자") || h.includes("날짜") || h.toLowerCase().includes("date"));
-            const closeIdx = headers.findIndex(h => h === "종가" || h.includes("현재가") || h.includes("지수") || h.toLowerCase().includes("close"));
-            const capIdx = headers.findIndex(h => h.includes("상장시가총액") || h.includes("시가총액") || h.toLowerCase().includes("cap"));
+            const lowerH = headers.map(h => h.toLowerCase());
+            const dateIdx = lowerH.findIndex(h => h.includes("일자") || h.includes("날짜") || h.includes("date") || h.includes("日期"));
+            const closeIdx = lowerH.findIndex(h => h === "종가" || h.includes("현재가") || h.includes("지수") || h.includes("close") || h.includes("收盘"));
+            const openIdx = lowerH.findIndex(h => h === "시가" || h.includes("open") || h.includes("开盘"));
+            const highIdx = lowerH.findIndex(h => h === "고가" || h.includes("high") || h.includes("最高"));
+            const lowIdx = lowerH.findIndex(h => h === "저가" || h.includes("low") || h.includes("最低"));
+            const volIdx = lowerH.findIndex(h => h.includes("거래량") || h.includes("volume") || h.includes("成交量"));
+            const valIdx = lowerH.findIndex(h => h.includes("거래대금") || h.includes("trading value") || h.includes("value") || h.includes("成交额"));
+            const capIdx = lowerH.findIndex(h => h.includes("상장시가총액") || h.includes("시가총액") || h.includes("market cap") || h.includes("cap") || h.includes("市值"));
 
             const toNum = (s) => parseFloat(String(s || "").replace(/,/g, "").replace(/"/g, "").trim());
             const normalizeCapTrillion = (rawCap) => {
@@ -10996,31 +11008,49 @@ export default {
                 if (rawCap > 1e2) return rawCap;              // 单位: 조원
                 return rawCap;
             };
+            const normalizeValTrillion = (rawVal) => {
+                if (!isFinite(rawVal) || rawVal <= 0) return 0;
+                if (rawVal > 1e11) return rawVal / 1e12;
+                if (rawVal > 1e4) return rawVal / 1e6;
+                return rawVal;
+            };
+            const normalizeVolThousand = (rawVol) => {
+                if (!isFinite(rawVol) || rawVol <= 0) return 0;
+                return rawVol > 1e6 ? rawVol / 1e3 : rawVol;
+            };
 
-            // 模式 A: KRX 历史指数趋势表 (如 data_4256_20261116.csv，包含多日 일자 + 종가 + 상장시가총액)
-            if (dateIdx !== -1 && capIdx !== -1) {
+            // 模式 A: KRX 历史指数趋势表 (如 data_4256_xxx.csv / data_3155_xxx.csv，包含多日 일자/Date + 종가/Close + 시가총액/Market cap)
+            if (dateIdx !== -1 && (capIdx !== -1 || closeIdx !== -1)) {
                 const parsed = [];
                 for (let i = 1; i < lines.length; i++) {
                     const cols = parseCsvRow(lines[i]);
                     const rawDate = (cols[dateIdx] || "").replace(/"/g, "").trim();
-                    const m = rawDate.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+                    const m = rawDate.match(/(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})/);
                     if (!m) continue;
-                    const sortKey = `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+                    const fullDate = `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
                     const labelDate = `${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`;
-                    const capVal = normalizeCapTrillion(toNum(cols[capIdx]));
+                    const capVal = capIdx !== -1 ? normalizeCapTrillion(toNum(cols[capIdx])) : 0;
                     const ptVal = closeIdx !== -1 ? toNum(cols[closeIdx]) : 0;
-                    if (capVal > 100) {
-                        parsed.push({
-                            sortKey,
-                            date: labelDate,
-                            cap: parseFloat(capVal.toFixed(2)),
-                            point: isFinite(ptVal) && ptVal > 0 ? parseFloat(ptVal.toFixed(2)) : undefined
-                        });
+                    if (capVal > 100 || (isFinite(ptVal) && ptVal > 50)) {
+                        const rowObj = { fullDate, date: labelDate };
+                        if (capVal > 100) rowObj.cap = parseFloat(capVal.toFixed(2));
+                        if (isFinite(ptVal) && ptVal > 0) rowObj.point = parseFloat(ptVal.toFixed(2));
+                        const oV = openIdx !== -1 ? toNum(cols[openIdx]) : NaN;
+                        const hV = highIdx !== -1 ? toNum(cols[highIdx]) : NaN;
+                        const lV = lowIdx !== -1 ? toNum(cols[lowIdx]) : NaN;
+                        const volV = volIdx !== -1 ? normalizeVolThousand(toNum(cols[volIdx])) : 0;
+                        const valV = valIdx !== -1 ? normalizeValTrillion(toNum(cols[valIdx])) : 0;
+                        if (isFinite(oV) && oV > 0) rowObj.open = parseFloat(oV.toFixed(2));
+                        if (isFinite(hV) && hV > 0) rowObj.high = parseFloat(hV.toFixed(2));
+                        if (isFinite(lV) && lV > 0) rowObj.low = parseFloat(lV.toFixed(2));
+                        if (volV > 0) rowObj.vol = parseFloat(volV.toFixed(2));
+                        if (valV > 0) rowObj.val = parseFloat(valV.toFixed(2));
+                        parsed.push(rowObj);
                     }
                 }
                 if (parsed.length > 0) {
-                    parsed.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-                    return parsed.map(({ date, cap, point }) => point ? { date, cap, point } : { date, cap });
+                    parsed.sort((a, b) => a.fullDate.localeCompare(b.fullDate));
+                    return parsed;
                 }
             }
 
@@ -11035,13 +11065,43 @@ export default {
                 const capTrillion = normalizeCapTrillion(sumCap);
                 if (capTrillion > 100) {
                     const m = fallbackDateStr.match(/(\d{4})(\d{2})(\d{2})/);
+                    const fullDate = m ? `${m[1]}-${m[2]}-${m[3]}` : new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
                     const dStr = m ? `${m[2]}/${m[3]}` : formatBeijingTime(Math.floor(Date.now() / 1000), "date");
-                    const merged = fullKospiHistoryCache.filter(x => x.date !== dStr);
-                    merged.push({ date: dStr, cap: parseFloat(capTrillion.toFixed(2)), point: BASE_KOSPI_ANCHOR });
-                    return merged;
+                    return [{ fullDate, date: dStr, cap: parseFloat(capTrillion.toFixed(2)), point: BASE_KOSPI_ANCHOR }];
                 }
             }
             return [];
+        }
+
+        function mergeKospiHistoryLists(baseList, incomingList) {
+            const byKey = new Map();
+            const keyOf = (r) => {
+                if (!r) return "";
+                if (r.fullDate && /^\d{4}-\d{2}-\d{2}$/.test(r.fullDate)) return r.fullDate;
+                const d = String(r.date || "").trim();
+                if (/^\d{2}\/\d{2}$/.test(d)) return `2026-${d.replace("/", "-")}`;
+                return d;
+            };
+            (Array.isArray(baseList) ? baseList : []).forEach(r => {
+                const k = keyOf(r);
+                if (k) byKey.set(k, Object.assign({}, r, { fullDate: k }));
+            });
+            (Array.isArray(incomingList) ? incomingList : []).forEach(r => {
+                const k = keyOf(r);
+                if (!k) return;
+                const prev = byKey.get(k) || {};
+                byKey.set(k, Object.assign({}, prev, r, { fullDate: k }));
+            });
+            const sorted = Array.from(byKey.values()).sort((a, b) => String(a.fullDate).localeCompare(String(b.fullDate)));
+            let lastCap = null, lastPt = null;
+            sorted.forEach(r => {
+                if ((!r.cap || r.cap <= 100) && r.point && lastCap && lastPt) {
+                    r.cap = parseFloat((lastCap * (r.point / lastPt)).toFixed(2));
+                }
+                if (r.cap > 100) lastCap = r.cap;
+                if (r.point > 50) lastPt = r.point;
+            });
+            return sorted.filter(r => r.cap > 100).slice(-260);
         }
 
         function handleLocalKospiCsvUpload(evt) {
@@ -11060,19 +11120,20 @@ export default {
                 }
                 evt.target.value = "";
                 if (parsed.length > 0) {
-                    fullKospiHistoryCache = parsed;
-                    localStorage.setItem("quant_kospi_history_cache", JSON.stringify(parsed));
-                    const latest = parsed[parsed.length - 1];
+                    fullKospiHistoryCache = mergeKospiHistoryLists(fullKospiHistoryCache, parsed);
+                    localStorage.setItem("quant_kospi_history_cache", JSON.stringify(fullKospiHistoryCache));
+                    const latest = fullKospiHistoryCache[fullKospiHistoryCache.length - 1];
                     if (latest && latest.point) {
                         BASE_KOSPI_ANCHOR = latest.point;
                         initKospiSliderRange(BASE_KOSPI_ANCHOR);
                     }
                     switchKospiChartSpan(kospiChartSpan);
                     renderMappingTable();
+                    syncAnalyticsFromLiveHistory(false);
                     if (typeof window.renderKospiFlowRadar === "function") window.renderKospiFlowRadar(fullKospiHistoryCache);
-                    showToast(`✅ 已成功解析 ${file.name}（共 ${parsed.length} 个交易日，最新 ${latest.date}）`);
+                    showToast(`✅ 已合并 ${file.name}（新增/更新 ${parsed.length} 日，最新 ${latest.date}，累计 ${fullKospiHistoryCache.length} 日）`);
                 } else {
-                    showToast("⚠️ 未能识别该 CSV 列结构，请确认文件包含 일자/종가/상장시가총액 字段");
+                    showToast("⚠️ 未能识别该 CSV 列结构，请确认文件包含 일자/Date 与 종가/Close 或 시가총액/Market cap 字段");
                 }
             };
             reader.readAsArrayBuffer(file);
@@ -11110,15 +11171,20 @@ export default {
                 if (res.ok) {
                     const remoteData = await res.json();
                     if (Array.isArray(remoteData) && remoteData.length > 0) {
-                        const remoteLatest = remoteData[remoteData.length - 1]?.date || "";
-                        const localLatest = localCached ? (localCached[localCached.length - 1]?.date || "") : "";
-                        let chosen = remoteData;
-                        if (localCached && localCached.length >= chosen.length && localLatest > remoteLatest) {
-                            chosen = localCached;
+                        // 按日期合并远端 JSON 与本地上传缓存（不再因本地行数少于远端就丢弃用户刚上传的新日期）
+                        let chosen = (localCached && !forceRefresh)
+                            ? mergeKospiHistoryLists(remoteData, localCached)
+                            : remoteData;
+                        if (forceRefresh && localCached) {
+                            const remoteLast = remoteData[remoteData.length - 1]?.fullDate || remoteData[remoteData.length - 1]?.date || "";
+                            const localLast = localCached[localCached.length - 1]?.fullDate || localCached[localCached.length - 1]?.date || "";
+                            if (localLast > remoteLast) {
+                                chosen = mergeKospiHistoryLists(remoteData, localCached);
+                            }
                         }
                         const chosenLatest = chosen[chosen.length - 1]?.date || "";
                         if (DEFAULT_KOSPI_HISTORY.length > chosen.length && defaultLatest >= chosenLatest) {
-                            chosen = DEFAULT_KOSPI_HISTORY;
+                            chosen = mergeKospiHistoryLists(DEFAULT_KOSPI_HISTORY, chosen);
                         }
                         applyLoadedKospiHistory(chosen);
                         if (forceRefresh) {
