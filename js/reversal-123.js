@@ -720,7 +720,7 @@
             }
         }
 
-        // 3. 绘制 1-2-3 自动颈线横线（活跃延伸 / 突破锁定 / 跌破 L1 虚线弱化）
+        // 3. 绘制 1-2-3 自动颈线横线（加粗高亮 + 彩色胶囊标签 + L1/L2 醒目点位徽章）
         for (const nl of snap.necklines) {
             const x1 = timeToOverlayX(nl.h1Time);
             const x2 = timeToOverlayX(nl.endTime);
@@ -734,136 +734,228 @@
             const isBroken = nl.status === "BROKEN";
             const isReady = nl.status === "RETEST_OK";
 
-            ctx.lineWidth = isFailed ? 1.1 : (isBroken || isReady ? 2.0 : 1.5);
-            ctx.setLineDash(isFailed ? [4, 4] : (isReady || isBroken ? [] : [6, 3]));
-            ctx.strokeStyle = isFailed
+            const mainCol = isFailed
                 ? (isDark ? "rgba(148,163,184,0.38)" : "rgba(100,116,139,0.42)")
-                : (isBroken
-                    ? (isDark ? "rgba(16,185,129,0.92)" : "rgba(5,150,105,0.92)")
-                    : (isReady
-                        ? (isDark ? "rgba(56,189,248,0.95)" : "rgba(2,132,199,0.95)")
-                        : (isDark ? "rgba(245,158,11,0.78)" : "rgba(217,119,6,0.82)")));
+                : (isBroken ? "#059669" : (isReady ? "#0284c7" : "#d97706"));
 
+            // 非失败颈线先铺一条柔和光带，一眼区别于普通均线/SMC 线
+            if (!isFailed) {
+                ctx.save();
+                ctx.setLineDash([]);
+                ctx.lineWidth = 6;
+                ctx.strokeStyle = isBroken
+                    ? "rgba(16,185,129,0.18)"
+                    : (isReady ? "rgba(2,132,199,0.20)" : "rgba(245,158,11,0.16)");
+                ctx.beginPath();
+                ctx.moveTo(left, y);
+                ctx.lineTo(right, y);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            ctx.lineWidth = isFailed ? 1.1 : 2.5;
+            ctx.setLineDash(isFailed ? [4, 4] : (isReady || isBroken ? [] : [7, 4]));
+            ctx.strokeStyle = mainCol;
             ctx.beginPath();
             ctx.moveTo(left, y);
             ctx.lineTo(right, y);
             ctx.stroke();
 
-            // 标注 H1 颈线价格标签（活跃或刚突破时显示，失败颈线仅显示弱化小字）
+            // 标注 H1 颈线圆角彩色胶囊（白字高对比，绝不融进浅色背景）
             if (!isFailed && canPlaceRightY(y)) {
+                ctx.save();
+                ctx.setLineDash([]);
                 const tag = isBroken
-                    ? `H1颈线(已破) ${nl.h1Price.toFixed(dec)}`
-                    : (isReady ? `H1颈线(踩底有效) ${nl.h1Price.toFixed(dec)}` : `H1颈线(待回踩) ${nl.h1Price.toFixed(dec)}`);
-                ctx.font = "700 10px -apple-system, BlinkMacSystemFont, monospace";
+                    ? `H1颈线·已破 ${nl.h1Price.toFixed(dec)}`
+                    : (isReady ? `H1颈线·有效踩底 ${nl.h1Price.toFixed(dec)}` : `H1颈线·待回踩 ${nl.h1Price.toFixed(dec)}`);
+                ctx.font = "800 10.5px -apple-system, BlinkMacSystemFont, monospace";
+                ctx.textBaseline = "middle";
                 const tw = ctx.measureText(tag).width;
-                const lx = Math.max(left + 4, Math.min(plotW - tw - 6, right - tw - 4));
-                ctx.fillStyle = ctx.strokeStyle;
-                ctx.fillText(tag, lx, y - 5);
+                const pillW = Math.ceil(tw + 12);
+                const pillH = 18;
+                const lx = Math.max(left + 4, Math.min(plotW - pillW - 6, right - pillW - 4));
+                const ly = Math.max(4, y - pillH - 4);
+                ctx.fillStyle = mainCol;
+                ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(lx, ly, pillW, pillH, 4);
+                else ctx.rect(lx, ly, pillW, pillH);
+                ctx.fill();
+                ctx.strokeStyle = "rgba(255,255,255,0.85)";
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.fillStyle = "#ffffff";
+                ctx.fillText(tag, lx + 6, ly + pillH / 2 + 0.5);
+                ctx.restore();
             }
 
-            // 对当前活跃颈线轻标 L1 / L2 点位圆点
+            // 对当前活跃颈线绘制高对比 L1 / L2 圆环与圆角小徽章
             if (!isFailed && !isBroken) {
-                const drawPivotDot = (t, p, lbl, col) => {
+                const drawPivotBadge = (t, p, lbl, bgCol) => {
                     const px = timeToOverlayX(t);
                     const py = priceToOverlayY(p);
-                    if (px === null || py === null || px < 4 || px > plotW - 4) return;
+                    if (px === null || py === null || px < 8 || px > plotW - 8) return;
+                    ctx.save();
                     ctx.setLineDash([]);
-                    ctx.fillStyle = col;
+                    ctx.fillStyle = bgCol;
+                    ctx.strokeStyle = "#ffffff";
+                    ctx.lineWidth = 1.6;
                     ctx.beginPath();
-                    ctx.arc(px, py + 3, 3, 0, Math.PI * 2);
+                    ctx.arc(px, py + 4, 4.2, 0, Math.PI * 2);
                     ctx.fill();
-                    ctx.font = "700 9.5px monospace";
-                    ctx.fillText(lbl, px - 6, py + 15);
+                    ctx.stroke();
+
+                    ctx.font = "800 10px -apple-system, BlinkMacSystemFont, monospace";
+                    ctx.textBaseline = "middle";
+                    const tw = ctx.measureText(lbl).width;
+                    const bw = Math.ceil(tw + 10);
+                    const bh = 16;
+                    const bx = Math.max(4, Math.min(plotW - bw - 4, Math.round(px - bw / 2)));
+                    const by = Math.min(canvasH - bh - 4, Math.round(py + 11));
+                    ctx.fillStyle = bgCol;
+                    ctx.beginPath();
+                    if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 4);
+                    else ctx.rect(bx, by, bw, bh);
+                    ctx.fill();
+                    ctx.fillStyle = "#ffffff";
+                    ctx.fillText(lbl, bx + 5, by + bh / 2 + 0.5);
+                    ctx.restore();
                 };
-                drawPivotDot(nl.l1Time, nl.l1Price, "L1", "#f59e0b");
+                drawPivotBadge(nl.l1Time, nl.l1Price, "L1底", "#d97706");
                 if (nl.l2Time && nl.l2Price !== null && nl.l2Idx !== nl.l1Idx) {
-                    drawPivotDot(nl.l2Time, nl.l2Price, nl.retestValid ? "L2✓" : "L2", nl.retestValid ? "#10b981" : "#38bdf8");
+                    drawPivotBadge(nl.l2Time, nl.l2Price, nl.retestValid ? "L2✓踩底" : "L2回踩", nl.retestValid ? "#059669" : "#0284c7");
                 }
             }
         }
 
-        // 4. 绘制「▲ 破前高反转」胶囊标记（避开现有 15m 滚仓与三阶回踩标签）
+        // 4. 绘制「▲ 破前高反转」大号高光主信号胶囊 + 垂直引导虚线（彻底跳出杂乱标签堆）
         if (snap.breakoutMarkers.length) {
-            ctx.setLineDash([]);
-            ctx.font = "800 10.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
+            ctx.save();
+            ctx.font = "800 12px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
             ctx.textBaseline = "middle";
-            const pillH = 19;
-            const padX = 7;
-            const triH = 4;
-            const baseGap = (typeof showRollingNav15m !== "undefined" && showRollingNav15m) ? 34 : 12;
+            const pillH = 24;
+            const padX = 10;
+            const triH = 5;
+            const baseGap = (typeof showRollingNav15m !== "undefined" && showRollingNav15m) ? 44 : 22;
             const placedBoxes = [];
 
             for (const m of snap.breakoutMarkers) {
                 const x = timeToOverlayX(m.time);
                 const ay = priceToOverlayY(m.anchorPrice);
-                if (x === null || ay === null || x < 8 || x > plotW - 8) continue;
+                if (x === null || ay === null || x < 10 || x > plotW - 10) continue;
                 const label = m.text;
                 const tw = ctx.measureText(label).width;
                 const pillW = Math.ceil(tw + padX * 2);
-                const bx = Math.max(4, Math.min(plotW - pillW - 4, Math.round(x - pillW / 2)));
+                const bx = Math.max(6, Math.min(plotW - pillW - 6, Math.round(x - pillW / 2)));
                 let by = Math.round(ay + baseGap + triH);
                 for (let attempt = 0; attempt < 3; attempt++) {
                     const hit = placedBoxes.some(b =>
-                        bx < b.x + b.w + 3 && bx + pillW + 3 > b.x &&
-                        by < b.y + b.h + 3 && by + pillH + 3 > b.y
+                        bx < b.x + b.w + 4 && bx + pillW + 4 > b.x &&
+                        by < b.y + b.h + 4 && by + pillH + 4 > b.y
                     );
                     if (!hit) break;
-                    by += pillH + 4;
+                    by += pillH + 6;
                 }
-                by = Math.max(8, Math.min(canvasH - pillH - 8, by));
+                by = Math.max(10, Math.min(canvasH - pillH - 10, by));
                 placedBoxes.push({ x: bx, y: by, w: pillW, h: pillH });
 
+                // 垂直翠绿引导虚线 + 突破柱锚点高光圆环
+                ctx.save();
+                ctx.setLineDash([3, 2]);
+                ctx.strokeStyle = "#059669";
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(x, ay + 4);
+                ctx.lineTo(x, by - triH);
+                ctx.stroke();
+
+                ctx.setLineDash([]);
+                ctx.fillStyle = "#10b981";
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.arc(x, ay + 3, 4.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+
+                // 大号高光胶囊（白描边 + 轻阴影，一眼锁定）
+                ctx.save();
+                ctx.setLineDash([]);
+                ctx.shadowColor = "rgba(5, 150, 105, 0.42)";
+                ctx.shadowBlur = 8;
+                ctx.shadowOffsetY = 2;
                 ctx.fillStyle = "#059669";
                 ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(bx, by, pillW, pillH, 5);
+                if (ctx.roundRect) ctx.roundRect(bx, by, pillW, pillH, 6);
                 else ctx.rect(bx, by, pillW, pillH);
                 ctx.fill();
+                ctx.shadowColor = "transparent";
+                ctx.strokeStyle = "#ffffff";
+                ctx.lineWidth = 1.8;
+                ctx.stroke();
 
-                const tipX = Math.max(bx + 6, Math.min(bx + pillW - 6, x));
+                const tipX = Math.max(bx + 8, Math.min(bx + pillW - 8, x));
+                ctx.fillStyle = "#059669";
                 ctx.beginPath();
-                ctx.moveTo(tipX - 3.5, by + 0.5);
-                ctx.lineTo(tipX + 3.5, by + 0.5);
+                ctx.moveTo(tipX - 5, by + 0.5);
+                ctx.lineTo(tipX + 5, by + 0.5);
                 ctx.lineTo(tipX, by - triH);
                 ctx.closePath();
                 ctx.fill();
 
                 ctx.fillStyle = "#ffffff";
                 ctx.fillText(label, bx + padX, by + pillH / 2 + 0.5);
+                ctx.restore();
             }
+            ctx.restore();
         }
 
-        // 5. 绘制左下角紧凑状态徽章（显示当前 1-2-3 阶段 + 防地板加空刹车）
-        const hudParts = [`📐 ${snap.stageLabel}`];
+        // 5. 顶部左上显眼浮条（移出底部成交量遮挡区，高对比显示 1-2-3 状态 / 破前高 / 防地板加空刹车）
+        const isBrakeActive = Boolean(snap.floorShortBrake && snap.floorShortBrake.active);
+        const isRecentBreak = Boolean(snap.recentBreakoutActive);
+        const hudParts = [`📐 1-2-3 ${snap.stageLabel}`];
         if (snap.livePreview) hudParts.push(snap.livePreview.text);
-        if (snap.floorShortBrake && snap.floorShortBrake.active) {
-            hudParts.push(`${snap.floorShortBrake.text} (${snap.floorShortBrake.detail})`);
+        if (isBrakeActive) {
+            hudParts.push(`${snap.floorShortBrake.text} · ${snap.floorShortBrake.detail}`);
+        } else if (isRecentBreak) {
+            hudParts.push("空单及时移动止盈/锁利");
         }
         const hudText = hudParts.join("  |  ");
+
+        ctx.save();
         ctx.setLineDash([]);
-        ctx.font = "700 10.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
+        ctx.font = "800 11.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
         ctx.textBaseline = "middle";
-        const hudW = Math.min(plotW - 16, Math.ceil(ctx.measureText(hudText).width + 16));
-        const hudH = 22;
-        const hudX = 8;
-        const hudY = Math.max(8, canvasH - hudH - 8);
-        const isBrakeActive = Boolean(snap.floorShortBrake && snap.floorShortBrake.active);
-        ctx.fillStyle = isBrakeActive
-            ? (isDark ? "rgba(127, 29, 29, 0.86)" : "rgba(254, 226, 226, 0.94)")
-            : (isDark ? "rgba(15, 23, 42, 0.82)" : "rgba(248, 250, 252, 0.92)");
-        ctx.strokeStyle = isBrakeActive
-            ? "rgba(239, 68, 68, 0.75)"
-            : (isDark ? "rgba(56, 189, 248, 0.45)" : "rgba(2, 132, 199, 0.42)");
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(hudX, hudY, hudW, hudH, 6);
-        else ctx.rect(hudX, hudY, hudW, hudH);
-        ctx.fill();
-        ctx.stroke();
+        const hudW = Math.min(plotW - 24, Math.ceil(ctx.measureText(hudText).width + 22));
+        const hudH = 26;
+        const hudX = 10;
+        const hudY = 44;
+
+        ctx.shadowColor = isBrakeActive
+            ? "rgba(220, 38, 38, 0.30)"
+            : (isRecentBreak ? "rgba(5, 150, 105, 0.28)" : "rgba(15, 23, 42, 0.14)");
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 2;
 
         ctx.fillStyle = isBrakeActive
-            ? (isDark ? "#fecaca" : "#991b1b")
-            : (isDark ? "#e2e8f0" : "#0f172a");
-        ctx.fillText(hudText, hudX + 8, hudY + hudH / 2 + 0.5, hudW - 16);
+            ? (isDark ? "rgba(153, 27, 27, 0.94)" : "rgba(220, 38, 38, 0.94)")
+            : (isRecentBreak
+                ? (isDark ? "rgba(6, 95, 70, 0.94)" : "rgba(5, 150, 105, 0.94)")
+                : (isDark ? "rgba(15, 23, 42, 0.90)" : "rgba(15, 23, 42, 0.86)"));
+        ctx.strokeStyle = isBrakeActive
+            ? "#fecaca"
+            : (isRecentBreak ? "#a7f3d0" : "#38bdf8");
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(hudX, hudY, hudW, hudH, 7);
+        else ctx.rect(hudX, hudY, hudW, hudH);
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(hudText, hudX + 11, hudY + hudH / 2 + 0.5, hudW - 22);
+        ctx.restore();
 
         ctx.restore();
     };
