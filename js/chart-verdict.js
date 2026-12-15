@@ -19,6 +19,19 @@
         if (btn) btn.classList.toggle("active", !verdictBarHidden);
     }
 
+    function syncVolatilityGuardTopBadge(active, ratio, symObj, tfLabel) {
+        const btn = document.getElementById("btnVolatilityGuardBadge");
+        if (!btn) return;
+        if (!active) {
+            btn.style.display = "none";
+            return;
+        }
+        const symTag = symObj?.ticker || symObj?.label || "当前标的";
+        btn.style.display = "inline-flex";
+        btn.textContent = `🛑 极端波动·降频 (${ratio.toFixed(1)}×ATR)`;
+        btn.title = `${symTag} (${tfLabel}) 单根波幅或跳空达 ${ratio.toFixed(1)}×ATR14，建议切回「观望等结构重塑」，严禁极端脉冲中强行做单或扛单（点击查看裁判依据）`;
+    }
+
     function esc(str) {
         return String(str == null ? "" : str)
             .replace(/&/g, "&amp;")
@@ -267,7 +280,7 @@
             }
         }
 
-        // 6. 静音事件过滤器（期权48H强磁力 + 命中当前标的的事件风控标签）
+        // 6. 静音事件过滤器（期权48H强磁力 + 命中当前标的的提前预警/当日红灯事件标签）
         let optMagnet = false;
         let optHint = "";
         if (!isUs && typeof window.getOptionsExpiryActionability === "function") {
@@ -286,11 +299,53 @@
         }
         const eventFlagLock = Boolean(activeEventFlag && activeEventFlag.strictLock);
         if (activeEventFlag) {
-            const evPrefix = `🚨 ${activeEventFlag.stanceLabel}事件窗(${activeEventFlag.title.slice(0, 12)})：${activeEventFlag.riskNote}`;
+            const evIcon = activeEventFlag.isPreWarn ? "🟡" : "🚨";
+            const phaseTag = activeEventFlag.phaseLabel ? `[${activeEventFlag.phaseLabel}] ` : "";
+            const evPrefix = `${evIcon} ${phaseTag}${activeEventFlag.title.slice(0, 18)}：${activeEventFlag.riskNote}`;
             optHint = optHint ? `${optHint} · ${evPrefix}` : evPrefix;
         }
 
-        // ==================== 裁判合成（主图定调 + 盘外否决/油门 + 持续负资费护栏） ====================
+        // 7. 高波动 / 跳空日「降频/空仓」纪律灯（ATR14 异常脉冲检测）
+        let extremeVolAlert = false;
+        let extremeVolRatio = 0;
+        let extremeVolDesc = "";
+        if (n >= 16) {
+            let trSum = 0;
+            let trCnt = 0;
+            for (let i = n - 15; i < n - 1; i++) {
+                const c = candles[i];
+                const p = candles[i - 1];
+                const hi = Number(c.high), lo = Number(c.low), pc = Number(p.close);
+                if (Number.isFinite(hi) && Number.isFinite(lo) && Number.isFinite(pc)) {
+                    const tr = Math.max(hi - lo, Math.abs(hi - pc), Math.abs(lo - pc));
+                    if (tr > 0) { trSum += tr; trCnt++; }
+                }
+            }
+            const atr14 = trCnt > 0 ? (trSum / trCnt) : 0;
+            const prevBar = candles[n - 2];
+            const lastHi = Number(last.high), lastLo = Number(last.low), lastOpen = Number(last.open);
+            const prevClose = Number(prevBar?.close);
+            if (atr14 > 0 && Number.isFinite(lastHi) && Number.isFinite(lastLo) && Number.isFinite(prevClose)) {
+                const curTr = Math.max(lastHi - lastLo, Math.abs(lastHi - prevClose), Math.abs(lastLo - prevClose));
+                const curBody = Math.abs(close - lastOpen);
+                const openGap = Math.abs(lastOpen - prevClose);
+                const trRatio = curTr / atr14;
+                const bodyRatio = curBody / atr14;
+                const gapRatio = openGap / atr14;
+                extremeVolRatio = Math.max(trRatio, bodyRatio, gapRatio);
+                if (trRatio >= 2.3 || bodyRatio >= 2.0 || gapRatio >= 1.5) {
+                    extremeVolAlert = true;
+                    const reason = gapRatio >= 1.5
+                        ? `跳空缺口达 ${gapRatio.toFixed(1)}×ATR`
+                        : `单根波幅达 ${trRatio.toFixed(1)}×ATR`;
+                    extremeVolDesc = `🛑 高波动/跳空纪律灯：${reason}（${tfLabel}），切回观望等结构重塑，严禁强行做单或扛单`;
+                    optHint = optHint ? `${extremeVolDesc} · ${optHint}` : extremeVolDesc;
+                }
+            }
+        }
+        syncVolatilityGuardTopBadge(extremeVolAlert, extremeVolRatio, symObj, tfLabel);
+
+        // ==================== 裁判合成（主图定调 + 盘外否决/油门 + 持续负资费护栏 + 高波动降频灯） ====================
         let tier = "WAIT";
         let badge = "🟡 分歧观望 · 轻仓或不动";
         let advice = "主图结构与量仓信号尚未对齐，胜率不足，管住手等明确破位";
@@ -298,8 +353,17 @@
         let bg = "rgba(245, 158, 11, 0.08)";
         let sizing = "仓位建议：观望 / 0–20% 极轻仓";
 
+        // 情形 -1：🛑 极端波动/跳空纪律灯（单根波幅或跳空远超常规均值，强制切回降频观望）
+        if (extremeVolAlert) {
+            tier = "VOL_STANDDOWN";
+            badge = `🛑 高波动/跳空纪律灯 (${extremeVolRatio.toFixed(1)}×ATR) · 降频观望`;
+            advice = `当前 ${tfLabel} 周期出现极端波动/跳空脉冲（${extremeVolRatio.toFixed(1)}×ATR14），盘口失真——立即切回「观望等结构重塑」，严禁在极端脉冲中强行做单或扛单`;
+            color = "#ef4444";
+            bg = "rgba(239, 68, 68, 0.14)";
+            sizing = "仓位建议：空仓观望 / 已有持仓仅收紧保护，绝不逆势加仓";
+        }
         // 情形 0：🚨 持续负资费 + 价格止跌/买盘抬头（高危轧空区，优先保护空单落袋）
-        if (!isUs && negFundActive && (negFundHigh || (fundingInfo.negStreak >= 3 && (obvDir >= 0 || p3Pct >= 0.1 || oiDir === 1))) && (structDir >= 0 || obvDir >= 0 || p3Pct >= 0.15)) {
+        else if (!isUs && negFundActive && (negFundHigh || (fundingInfo.negStreak >= 3 && (obvDir >= 0 || p3Pct >= 0.1 || oiDir === 1))) && (structDir >= 0 || obvDir >= 0 || p3Pct >= 0.15)) {
             tier = "SQUEEZE_WARN";
             badge = negFundHigh ? "🚨 持续负资费轧空高危 · 空单优先减仓/离场" : "⚠️ 持续负资费警示 · 空单慎重去留";
             advice = `${negFundTag}，空头贴水拥挤且盘面跌势钝化${obvDir > 0 ? "/买盘抬头" : ""}——严禁追新空，持有空单优先分批落袋或收紧保本止损`;
@@ -395,9 +459,13 @@
             });
         }
         if (activeEventFlag) {
+            const gateName = activeEventFlag.phaseLabel || (activeEventFlag.isPreWarn ? "🟡 事件预警" : "🚨 事件窗");
+            const gateColor = !activeEventFlag.isPreWarn && (activeEventFlag.category === "EX_DIV" || activeEventFlag.stance === "BEARISH")
+                ? "#ef4444"
+                : "#f59e0b";
             gates.push({
-                name: "🚨 事件窗",
-                color: activeEventFlag.stance === "BEARISH" ? "#ef4444" : "#f59e0b",
+                name: gateName,
+                color: gateColor,
                 desc: `${activeEventFlag.title} [${activeEventFlag.stanceLabel}] · ${activeEventFlag.riskNote}`
             });
         }
@@ -480,6 +548,24 @@
     window.toggleChartVerdictDetail = function () {
         verdictDetailOpen = !verdictDetailOpen;
         if (lastVerdictSnapshot) renderBar(lastVerdictSnapshot);
+    };
+
+    window.jumpToVolatilityGuard = function () {
+        if (typeof switchTab === "function") {
+            const chartPane = document.getElementById("tab-chart");
+            if (!chartPane || !chartPane.classList.contains("active")) {
+                switchTab("chart");
+            }
+        }
+        if (verdictBarHidden && typeof window.toggleChartVerdictBarVisible === "function") {
+            window.toggleChartVerdictBarVisible(true);
+        }
+        verdictDetailOpen = true;
+        if (lastVerdictSnapshot) renderBar(lastVerdictSnapshot);
+        const host = document.getElementById("chartVerdictBar");
+        if (host && typeof host.scrollIntoView === "function") {
+            host.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
     };
 
     window.toggleChartVerdictBarVisible = function (forceShow) {

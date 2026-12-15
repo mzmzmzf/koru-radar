@@ -1,19 +1,32 @@
-// 关键时间节点倒计时 & 宏观/事件风控标签模块 (UTC+8 北京时间基准 · v98)
-// 轻量零噪音：支持标的定向 + 事件前后生效窗口(±N天) + 与主图五关发令枪联动自动收紧仓位
+// 关键时间节点倒计时 & 宏观/除息/财报提前预警模块 (UTC+8 北京时间基准 · v123)
+// 轻量零噪音：支持 T-3 ~ T-1 提前预警 + 当日红灯 + 标的定向 + 与主图五关发令枪联动自动收紧仓位
 
 (function () {
     const CUSTOM_EVENTS_KEY = "quant_custom_macro_events_v1";
     const DEFAULT_RISK_NOTE = "事件窗口期：提高右侧结构确认门槛、维持轻仓侦察兵、不追现价";
+    const EX_DIV_RISK_NOTE = "事件日定价调整 · 防跳空与费率畸变（提前核对除息价差与合约基差，切忌把除息跳空误判为破位）";
 
-    // 内置经官方日历核验的高影响宏观事件 (UTC+8)
+    // 内置经官方/发行商日历核验的高影响事件 (UTC+8)
+    // 注：OKX 映射 ETF 合约在 symObj 中属于 OKX 市场，故 ETF 除息与财报统一设为 market: "BOTH" 以精确命中 EWY/KORU/QQQ/SOXX/SMH
     const BUILTIN_MACRO_EVENTS = [
-        { id: "msci_20261130", title: "MSCI 指数季度调整生效窗口 (关注 MSTR 权重)", market: "BOTH", symbols: "MSTR,BTC", stance: "VOLATILE", windowDays: 1, impact: "HIGH", iso: "2026-12-01T05:00:00+08:00", riskNote: "被动指数调仓尾盘易剧烈甩动，不追现价" },
-        { id: "fomc_202612", title: "美联储 FOMC 利率决议 & 点阵图", market: "BOTH", symbols: "ALL", stance: "VOLATILE", windowDays: 1, impact: "HIGH", iso: "2026-12-10T03:00:00+08:00", riskNote: "议息前后24H易上下扫流动性，维持轻仓侦察兵" },
-        { id: "cpi_202612", title: "美国 11 月 CPI 通胀数据", market: "BOTH", symbols: "ALL", stance: "VOLATILE", windowDays: 1, impact: "HIGH", iso: "2026-12-10T21:30:00+08:00", riskNote: "通胀数据落地前后提高右侧确认门槛，不追第一根针" },
-        { id: "ppi_202612", title: "美国 11 月 PPI 生产者物价", market: "BOTH", symbols: "ALL", stance: "VOLATILE", windowDays: 1, impact: "MED", iso: "2026-12-15T21:30:00+08:00", riskNote: DEFAULT_RISK_NOTE },
-        { id: "nfp_202701", title: "美国 12 月非农就业报告 (NFP)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", windowDays: 1, impact: "HIGH", iso: "2027-01-08T21:30:00+08:00", riskNote: "非农夜高波动，等收盘结构稳住再动" },
-        { id: "cpi_202701", title: "美国 12 月 CPI 通胀数据", market: "BOTH", symbols: "ALL", stance: "VOLATILE", windowDays: 1, impact: "HIGH", iso: "2027-01-13T21:30:00+08:00", riskNote: "CPI 窗口期严禁重仓博弈，轻仓侦察兵为主" },
-        { id: "ppi_202701", title: "美国 12 月 PPI 生产者物价", market: "BOTH", symbols: "ALL", stance: "VOLATILE", windowDays: 1, impact: "MED", iso: "2027-01-14T21:30:00+08:00", riskNote: DEFAULT_RISK_NOTE }
+        // ===== 1. ETF 除息 / 分配日红灯 =====
+        { id: "ewy_exdiv_20261215", category: "EX_DIV", title: "EWY 年度除息/分配日 (预计 $3.50–$3.86/股)", market: "BOTH", symbols: "EWY,KORU", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2026-12-15T22:30:00+08:00", riskNote: EX_DIV_RISK_NOTE },
+        { id: "soxx_exdiv_20261215", category: "EX_DIV", title: "SOXX 季度除息日 (官方排期)", market: "BOTH", symbols: "SOXX", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2026-12-15T22:30:00+08:00", riskNote: EX_DIV_RISK_NOTE },
+        { id: "qqq_exdiv_20261221", category: "EX_DIV", title: "QQQ 季度除息日 (官方排期)", market: "BOTH", symbols: "QQQ", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2026-12-21T22:30:00+08:00", riskNote: EX_DIV_RISK_NOTE },
+        { id: "smh_exdiv_20261221", category: "EX_DIV", title: "SMH 年度除息日 (预计 $1.10/股)", market: "BOTH", symbols: "SMH", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2026-12-21T22:30:00+08:00", riskNote: EX_DIV_RISK_NOTE },
+        { id: "koru_exdiv_20261222", category: "EX_DIV", title: "KORU 年底除息窗口 (Direxion 历史 12/21–23 · 核对公告)", market: "BOTH", symbols: "KORU,EWY", stance: "VOLATILE", preWarnDays: 3, windowDays: 1.5, impact: "HIGH", iso: "2026-12-22T22:30:00+08:00", riskNote: "事件日定价调整 · 防跳空与费率畸变（3X 杠杆 ETF 年底分配窗口，提前核对 Direxion 官方公告）" },
+
+        // ===== 2. 宏观数据 & 央行决议 =====
+        { id: "ppi_202612", category: "MACRO", title: "美国 11 月 PPI 生产者物价", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "MED", iso: "2026-12-15T21:30:00+08:00", riskNote: "通胀数据落地前收紧单笔试探仓位与杠杆预期，不追第一根针" },
+        { id: "boj_202612", category: "MACRO", title: "日本央行 BOJ 利率决议 (12/17–18)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2026-12-18T11:00:00+08:00", riskNote: "日元套息与韩股/美股/BTC 联动窗口，决议落地前收紧试探仓位与杠杆预期" },
+        { id: "nfp_202701", category: "MACRO", title: "美国 12 月非农就业报告 (NFP)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-01-08T21:30:00+08:00", riskNote: "非农夜高波动，落地前收紧试探仓位，等收盘结构稳住再动" },
+        { id: "cpi_202701", category: "MACRO", title: "美国 12 月 CPI 通胀数据", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-01-13T21:30:00+08:00", riskNote: "CPI 窗口期严禁重仓博弈，提前收紧试探仓位与杠杆" },
+        { id: "ppi_202701", category: "MACRO", title: "美国 12 月 PPI 生产者物价", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "MED", iso: "2027-01-14T21:30:00+08:00", riskNote: DEFAULT_RISK_NOTE },
+        { id: "boj_202701", category: "MACRO", title: "日本央行 BOJ 利率决议 (1/21–22)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-01-22T11:00:00+08:00", riskNote: "日本央行决议窗口，提前收紧试探仓位与杠杆，防日元波动外溢" },
+        { id: "fomc_202701", category: "MACRO", title: "美联储 FOMC 利率决议 (1/26–27)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-01-28T03:00:00+08:00", riskNote: "议息前后 24H 易上下扫流动性，提前收紧试探仓位与杠杆预期" },
+
+        // ===== 3. 芯片 / AI 龙头重磅财报 =====
+        { id: "tsmc_q4_20270121", category: "EARNINGS", title: "台积电 TSMC Q4 财报与指引 (芯片/AI 龙头)", market: "BOTH", symbols: "AI,SOXX,SMH,NVDA,QQQ,EWY,KORU", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-01-21T14:00:00+08:00", riskNote: "芯片/AI 龙头财报窗口，落地前收紧试探仓位与杠杆预期，防业绩缺口" }
     ];
 
     function esc(str) {
@@ -130,17 +143,25 @@
     function normalizeEvent(ev) {
         const ts = Date.parse(ev.iso);
         const windowDays = Number.isFinite(Number(ev.windowDays)) ? Math.max(0.5, Number(ev.windowDays)) : (ev.custom ? 2 : 1);
+        const preWarnDays = Number.isFinite(Number(ev.preWarnDays)) ? Math.max(windowDays, Number(ev.preWarnDays)) : 3;
         const stance = ["VOLATILE", "BEARISH", "NEUTRAL"].includes(String(ev.stance || "").toUpperCase())
             ? String(ev.stance).toUpperCase()
             : "VOLATILE";
+        const catRaw = String(ev.category || "").toUpperCase();
+        const category = ["EX_DIV", "MACRO", "EARNINGS"].includes(catRaw)
+            ? catRaw
+            : (/除息|分红|分配|EX-DIV/i.test(String(ev.title || "")) ? "EX_DIV"
+                : (/财报|业绩|EARNINGS/i.test(String(ev.title || "")) ? "EARNINGS" : "MACRO"));
         const symbolsRaw = String(ev.symbols || "ALL").trim().toUpperCase();
         return {
             ...ev,
             ts,
+            category,
+            preWarnDays,
             windowDays,
             stance,
             symbols: symbolsRaw || "ALL",
-            riskNote: String(ev.riskNote || "").trim() || DEFAULT_RISK_NOTE
+            riskNote: String(ev.riskNote || "").trim() || (category === "EX_DIV" ? EX_DIV_RISK_NOTE : DEFAULT_RISK_NOTE)
         };
     }
 
@@ -176,19 +197,43 @@
         });
     }
 
-    // 供主图五关发令枪调用：返回当前标的处于生效窗口（±windowDays）内的事件风控标签
+    function classifyEventPhase(ev, nowMs) {
+        const diffMs = ev.ts - nowMs;
+        const redBeforeMs = Math.min(24 * 3600 * 1000, ev.windowDays * 86400 * 1000);
+        const postMs = ev.windowDays * 86400 * 1000;
+        const preWarnMs = ev.preWarnDays * 86400 * 1000;
+
+        if (diffMs <= redBeforeMs && diffMs >= -postMs) {
+            const isPost = diffMs < 0;
+            const phaseLabel = ev.category === "EX_DIV"
+                ? (isPost ? "🔴 除息余震" : "🔴 除息日红灯")
+                : (ev.category === "EARNINGS" ? (isPost ? "🔴 财报余震" : "🔴 财报窗口") : (isPost ? "⚠️ 余震窗" : "🚨 今日事件"));
+            return { inScope: true, isPreWarn: false, isRedLight: true, daysBefore: 0, phaseLabel };
+        }
+        if (diffMs > redBeforeMs && diffMs <= preWarnMs) {
+            const daysBefore = Math.max(1, Math.ceil(diffMs / 86400000));
+            const phaseLabel = ev.category === "EX_DIV"
+                ? `🟡 T-${daysBefore} 除息预警`
+                : (ev.category === "EARNINGS" ? `🟡 T-${daysBefore} 财报预警` : `🟡 T-${daysBefore} 提前预警`);
+            return { inScope: true, isPreWarn: true, isRedLight: false, daysBefore, phaseLabel };
+        }
+        return { inScope: false, isPreWarn: false, isRedLight: false, daysBefore: Math.ceil(diffMs / 86400000), phaseLabel: "" };
+    }
+
+    // 供主图五关发令枪调用：返回当前标的处于提前预警（T-3~T-1）或当日红灯/生效窗口内的事件标签
     window.getActiveEventFlagsForSymbol = function (symObj, nowMs = Date.now()) {
         const all = getAllNormalizedEvents();
         const hits = [];
         for (const ev of all) {
-            const winMs = ev.windowDays * 86400 * 1000;
-            if (nowMs < ev.ts - winMs || nowMs > ev.ts + winMs) continue;
+            const ph = classifyEventPhase(ev, nowMs);
+            if (!ph.inScope) continue;
             if (!matchEventToSymbol(ev, symObj)) continue;
-            const stanceLabel = ev.stance === "BEARISH"
-                ? "偏空重定价"
-                : (ev.stance === "NEUTRAL" ? "中性观察" : "高波动");
+            const stanceLabel = ev.category === "EX_DIV"
+                ? "除息定价调整"
+                : (ev.stance === "BEARISH" ? "偏空重定价" : (ev.stance === "NEUTRAL" ? "中性观察" : "高波动"));
             hits.push({
                 id: ev.id,
+                category: ev.category,
                 title: ev.title,
                 symbols: ev.symbols,
                 stance: ev.stance,
@@ -196,10 +241,17 @@
                 riskNote: ev.riskNote,
                 ts: ev.ts,
                 diffMs: ev.ts - nowMs,
-                strictLock: ev.stance === "BEARISH" || ev.stance === "VOLATILE"
+                isPreWarn: ph.isPreWarn,
+                phaseLabel: ph.phaseLabel,
+                daysBefore: ph.daysBefore,
+                strictLock: !ph.isPreWarn && (ev.stance === "BEARISH" || ev.stance === "VOLATILE")
             });
         }
-        hits.sort((a, b) => Math.abs(a.diffMs) - Math.abs(b.diffMs));
+        hits.sort((a, b) => {
+            if (a.isPreWarn !== b.isPreWarn) return a.isPreWarn ? 1 : -1;
+            if ((a.category === "EX_DIV") !== (b.category === "EX_DIV")) return a.category === "EX_DIV" ? -1 : 1;
+            return Math.abs(a.diffMs) - Math.abs(b.diffMs);
+        });
         return hits;
     };
 
@@ -254,6 +306,7 @@
             market,
             symbols,
             stance,
+            preWarnDays: 3,
             windowDays: 2,
             riskNote,
             impact: stance === "NEUTRAL" ? "MED" : "HIGH",
@@ -266,7 +319,7 @@
         if (symEl) symEl.value = "";
         if (noteEl) noteEl.value = "";
         window.updateMacroClockUI();
-        if (typeof showToast === "function") showToast(`🚨 已添加事件风控标签：${title}（生效窗口 ±2 天）`);
+        if (typeof showToast === "function") showToast(`🚨 已添加事件预警：${title}（提前 T-3 预警 + ±2 天窗口）`);
     };
 
     window.deleteCustomMacroEvent = function (id) {
@@ -280,25 +333,44 @@
         const nodes = computeRecurringNodes(nowMs);
         const events = getUpcomingMacroEvents(nowMs);
 
-        // 顶部状态栏紧凑倒计时胶囊（优先高亮当前生效窗口内的事件风控标签）
+        // 顶部状态栏紧凑预警胶囊：当日除息红灯 > 24H内高危事件 > T-3~T-1提前预警 > 余震窗 > 盘口常规倒计时
         const badge = document.getElementById("btnMacroClockBadge");
         if (badge) {
-            const activeNow = events.find(ev => Math.abs(ev.ts - nowMs) <= ev.windowDays * 86400 * 1000 && ev.stance !== "NEUTRAL");
-            const nextMacro = events.find(ev => ev.ts > nowMs);
-            const macroDiff = nextMacro ? (nextMacro.ts - nowMs) : Infinity;
+            const redExDivs = events.filter(ev => ev.category === "EX_DIV" && classifyEventPhase(ev, nowMs).isRedLight);
+            const activeCustom = events.find(ev => ev.custom && classifyEventPhase(ev, nowMs).isRedLight && ev.stance !== "NEUTRAL");
+            const next24h = events.find(ev => ev.ts > nowMs && (ev.ts - nowMs) <= 24 * 3600 * 1000 && ev.impact === "HIGH");
+            const preWarnList = events
+                .map(ev => ({ ev, ph: classifyEventPhase(ev, nowMs) }))
+                .filter(x => x.ph.isPreWarn && (x.ev.category === "EX_DIV" || x.ev.category === "EARNINGS" || x.ev.impact === "HIGH"));
+            const aftershock = events.find(ev => ev.ts <= nowMs && classifyEventPhase(ev, nowMs).isRedLight && ev.stance !== "NEUTRAL");
             const nearestNode = nodes.slice().sort((a, b) => (a.targetMs - nowMs) - (b.targetMs - nowMs))[0];
             const nodeDiff = nearestNode ? (nearestNode.targetMs - nowMs) : Infinity;
 
-            if (activeNow && activeNow.custom) {
-                badge.textContent = `🚨 事件窗: ${activeNow.title.slice(0, 7)}`;
+            if (redExDivs.length) {
+                const syms = Array.from(new Set(redExDivs.map(e => String(e.symbols || "").split(",")[0]).filter(Boolean))).slice(0, 2).join("/");
+                badge.textContent = `🔴 除息红灯: ${syms || "ETF"}`;
                 badge.style.borderColor = "#ef4444";
                 badge.style.color = "#f87171";
-            } else if (nextMacro && macroDiff <= 24 * 3600 * 1000 && macroDiff > 0) {
-                badge.textContent = `🚨 ${nextMacro.title.slice(0, 8)} ${formatCountdown(macroDiff)}`;
+                badge.title = `ETF 除息/分配日红灯：${redExDivs.map(e => e.title).join(" | ")} — 事件日定价调整 · 防跳空与费率畸变`;
+            } else if (activeCustom) {
+                badge.textContent = `🚨 事件窗: ${activeCustom.title.slice(0, 7)}`;
                 badge.style.borderColor = "#ef4444";
                 badge.style.color = "#f87171";
-            } else if (activeNow) {
-                badge.textContent = `⚠️ 余震窗: ${activeNow.title.slice(0, 7)}`;
+            } else if (next24h) {
+                badge.textContent = `🚨 ${next24h.title.slice(0, 8)} ${formatCountdown(next24h.ts - nowMs)}`;
+                badge.style.borderColor = "#ef4444";
+                badge.style.color = "#f87171";
+            } else if (preWarnList.length) {
+                const topPre = preWarnList[0];
+                const shortLabel = topPre.ev.category === "EX_DIV"
+                    ? `${String(topPre.ev.symbols || "").split(",")[0]}除息`
+                    : topPre.ev.title.slice(0, 7);
+                badge.textContent = `🟡 T-${topPre.ph.daysBefore}预警: ${shortLabel}`;
+                badge.style.borderColor = "#f59e0b";
+                badge.style.color = "#fbbf24";
+                badge.title = `提前 ${topPre.ph.daysBefore} 天预警：${topPre.ev.title} (${formatBjDateTime(topPre.ev.ts)} UTC+8) · ${topPre.ev.riskNote}`;
+            } else if (aftershock) {
+                badge.textContent = `⚠️ 余震窗: ${aftershock.title.slice(0, 7)}`;
                 badge.style.borderColor = "#f59e0b";
                 badge.style.color = "#fbbf24";
             } else if (nearestNode && nodeDiff <= nearestNode.warnMs) {
@@ -329,36 +401,43 @@
             }).join("");
         }
 
-        // 2. 渲染宏观核弹日历 & 事件风控标签列表
+        // 2. 渲染 ETF 除息红灯 + 宏观央行 + 芯片/AI 龙头财报预警列表
         const listEl = document.getElementById("macroEventsList");
         if (listEl) {
             if (!events.length) {
-                listEl.innerHTML = `<div style="font-size:11px; color:var(--text-muted); padding:4px 0;">暂无未来或生效中的事件风控标签，可在下方手动添加（默认前后 ±2 天自动联动主图发令枪）。</div>`;
+                listEl.innerHTML = `<div style="font-size:11px; color:var(--text-muted); padding:4px 0;">暂无未来或生效中的事件风控标签，可在下方手动添加（默认 T-3 提前预警 + ±2 天窗口自动联动主图发令枪）。</div>`;
             } else {
-                listEl.innerHTML = events.slice(0, 10).map(ev => {
+                listEl.innerHTML = events.slice(0, 14).map(ev => {
                     const diff = ev.ts - nowMs;
-                    const inWindow = Math.abs(diff) <= ev.windowDays * 86400 * 1000;
-                    const isLive = diff <= 0;
-                    const mTag = ev.market === "CRYPTO" ? "🪙 加密" : (ev.market === "US" ? "🇺🇸 美股" : "🌐 双市场");
+                    const ph = classifyEventPhase(ev, nowMs);
+                    const isRed = ph.isRedLight;
+                    const isPre = ph.isPreWarn;
+                    const catBadge = ev.category === "EX_DIV"
+                        ? { txt: "📅 ETF除息", color: "#ef4444" }
+                        : (ev.category === "EARNINGS" ? { txt: "💻 龙头财报", color: "#a855f7" } : { txt: "🏛️ 宏观央行", color: "#38bdf8" });
                     const symTag = ev.symbols && ev.symbols !== "ALL"
                         ? `<span class="badge" style="padding:0 5px; font-size:10px; border-color:rgba(56,189,248,0.45); color:var(--neon-cyan);">${esc(ev.symbols)}</span>`
                         : "";
-                    const stanceColor = ev.stance === "BEARISH" ? "#ef4444" : (ev.stance === "NEUTRAL" ? "#94a3b8" : "#f59e0b");
-                    const stanceTxt = ev.stance === "BEARISH" ? "偏空重定价" : (ev.stance === "NEUTRAL" ? "中性" : "高波动");
+                    const phaseColor = isRed ? "#ef4444" : (isPre ? "#f59e0b" : "var(--neon-emerald)");
+                    const rowBg = isRed
+                        ? "background:rgba(239,68,68,0.08); border-radius:6px;"
+                        : (isPre ? "background:rgba(245,158,11,0.07); border-radius:6px;" : "");
+                    const statusText = isRed
+                        ? (diff <= 0 ? (ev.category === "EX_DIV" ? "🔴 除息日生效" : "🔥 生效余震窗") : `${ph.phaseLabel} · ${formatCountdown(diff)}`)
+                        : (isPre ? `${ph.phaseLabel} · ${formatCountdown(diff)}` : formatCountdown(diff));
                     const delBtn = ev.custom
                         ? `<button type="button" class="btn-sm" onclick="deleteCustomMacroEvent('${ev.id}')" style="padding:1px 5px; font-size:10px; color:#f87171;">✕</button>`
                         : "";
-                    return `<div style="display:flex; flex-direction:column; gap:3px; padding:6px 8px; border-bottom:1px dashed var(--border-color); font-size:11px; ${inWindow ? "background:rgba(245,158,11,0.06); border-radius:6px;" : ""}">
+                    return `<div style="display:flex; flex-direction:column; gap:3px; padding:6px 8px; border-bottom:1px dashed var(--border-color); font-size:11px; ${rowBg}">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
                             <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                                <span class="badge" style="padding:0 5px; font-size:10px; border-color:${inWindow ? stanceColor : 'var(--border-color)'}; color:${inWindow ? stanceColor : 'var(--text-muted)'};">${mTag}</span>
+                                <span class="badge" style="padding:0 5px; font-size:10px; border-color:${catBadge.color}66; color:${catBadge.color};">${catBadge.txt}</span>
                                 ${symTag}
-                                <span class="badge" style="padding:0 5px; font-size:10px; border-color:${stanceColor}66; color:${stanceColor};">${stanceTxt}</span>
                                 <b style="color:var(--text-main);">${esc(ev.title)}</b>
-                                <span style="color:var(--text-muted); font-family:monospace;">${formatBjDateTime(ev.ts)} (±${ev.windowDays}天)</span>
+                                <span style="color:var(--text-muted); font-family:monospace;">${formatBjDateTime(ev.ts)} (提前T-${ev.preWarnDays}预警)</span>
                             </div>
                             <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
-                                <span style="font-family:monospace; font-weight:800; color:${inWindow ? stanceColor : 'var(--neon-emerald)'};">${inWindow ? (isLive ? "🔥 生效余震窗" : `🔥 窗口 ${formatCountdown(diff)}`) : formatCountdown(diff)}</span>
+                                <span style="font-family:monospace; font-weight:800; color:${phaseColor};">${statusText}</span>
                                 ${delBtn}
                             </div>
                         </div>

@@ -43,7 +43,8 @@
                 <span id="cbUsLabel">🇺🇸 美股 0/4</span>
             </button>
             <button type="button" class="badge" id="btnVipNewsAlertBadge" onclick="jumpToVipNewsRadar()" style="display:none; cursor:pointer; border-color:var(--neon-red); color:var(--neon-red); background:rgba(239,68,68,0.12); font-weight:800;" title="近 6 小时重点监控高危快讯">🔴 重点风险</button>
-            <button type="button" class="badge" id="btnMacroClockBadge" onclick="toggleMacroCalendarDrawer()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main);" title="关键时间节点倒计时与宏观核弹日历（资金费率、美股开盘、期权交割、FOMC/CPI/非农）">⏱️ 关键节点</button>
+            <button type="button" class="badge" id="btnVolatilityGuardBadge" onclick="jumpToVolatilityGuard()" style="display:none; cursor:pointer; border-color:var(--neon-red); color:var(--neon-red); background:rgba(239,68,68,0.14); font-weight:800;" title="高波动/跳空纪律灯：单根波幅或跳空远超ATR均值，建议降频观望等结构重塑">🛑 极端波动·降频</button>
+            <button type="button" class="badge" id="btnMacroClockBadge" onclick="toggleMacroCalendarDrawer()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main);" title="事件提前预警与红灯日历（ETF 除息/分配日、美联储/BOJ 央行决议、CPI/非农、芯片/AI 龙头财报）">⏱️ 关键节点</button>
             <button type="button" class="badge" id="btnDailyBriefToggle" onclick="openDailyBriefModal()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main); font-weight:600;" title="一键生成《轻装见天地》报刊编辑部风格高清每日风控简报长图">📰 简报</button>
             <button type="button" class="badge" id="btnSwissMinimalToggle" onclick="toggleSwissMinimalMode()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main); font-weight:600;" title="一键切换瑞士极简设计预览（随时可切回原版，保留全部实盘与指标功能）">✦ 极简预览</button>
             <button type="button" class="badge" id="btnSystemSettingsToggle" onclick="toggleSystemSettingsDrawer()" style="cursor:pointer; border-color:var(--border-color); color:var(--text-main); font-weight:700;" title="展开系统设置：浅色/深色主题、多端云同步、中继路由、整页全屏与连接延迟">⚙️ 系统</button>
@@ -2183,14 +2184,14 @@
     <script src="./js/market-feed.js"></script>
     <script src="./js/indicators.js?v=20261206-v91"></script>
     <script src="./js/pyramid-math.js"></script>
-    <script src="./js/macro-calendar.js?v=20261211-v98"></script>
+    <script src="./js/macro-calendar.js?v=20261215-v123"></script>
     <script src="./js/macro-intel.js?v=20261213-v116"></script>
     <script src="./js/daily-brief.js?v=20261212-v113"></script>
     <script src="./js/orderbook-wall.js?v=20261213-v118"></script>
     <script src="./js/oi-subchart.js?v=20261209-v95"></script>
     <script src="./js/capital-radar.js?v=20261213-v117"></script>
     <script src="./js/options-expiry.js?v=20261209-v95"></script>
-    <script src="./js/chart-verdict.js?v=20261211-v99"></script>
+    <script src="./js/chart-verdict.js?v=20261215-v123"></script>
     <script src="./js/kospi-flow.js?v=20261213-v118"></script>
     <script src="./js/btc-turn-radar.js?v=20261211-v99"></script>
     <script src="./js/crypto-data-hub.js?v=20261213-v117"></script>
