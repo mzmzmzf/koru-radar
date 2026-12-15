@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
 Auto-updater for KOSPI 200 history & money-flow fields (data/kospi_history.json).
-Runs via GitHub Actions every Korea trading day after close (15:15 UTC+8)
+Runs via GitHub Actions every Korea trading day after close (15:45 & 17:30 UTC+8)
 or manually on macOS. Uses Python standard library only.
 
-Live data pipeline (ordered by cloud-IP reliability):
-1. Naver Finance XML Chart Feed (fchart.stock.naver.com — KPI200 daily OHLCV)
-2. Naver Finance Classic Daily Table (finance.naver.com — KPI200 daily closes)
-3. Daum Finance API (finance.daum.net — KPI200 daily JSON)
-4. Yahoo Finance query2 (^KS200 daily chart)
+Live data pipeline (merges across sources until today's KST bar is captured):
+1. Naver Mobile Stock API (m.stock.naver.com — KPI200 daily JSON with OHLCV + trading value)
+2. Naver Finance XML Chart Feed (fchart.stock.naver.com — KPI200 daily OHLCV)
+3. Naver Finance Classic Daily Table (finance.naver.com — KPI200 daily closes + value)
+4. Daum Finance API (finance.daum.net — KPI200 daily JSON)
+5. Yahoo Finance query2 (^KS200 daily chart)
 Plus:
 - Best-effort Naver Finance KOSPI investor net flow (foreign / institution / retail, 100M KRW)
 - Automatic index-return cap propagation (prev_cap * close_today / prev_close)
@@ -198,8 +199,47 @@ def load_local_krx_csvs(records):
         print(f"[info] merged {added} rows from {os.path.basename(path)}")
 
 
+def fetch_naver_mobile_kospi200(pages=2):
+    """Source 1: Naver Mobile Stock JSON API (OHLCV + trading value, cloud-friendly)."""
+    out = {}
+    try:
+        for page in range(1, pages + 1):
+            txt = http_get_text(
+                "m.stock.naver.com",
+                "/api/index/KPI200/price",
+                params={"pageSize": "25", "page": str(page)},
+                headers={"Referer": "https://m.stock.naver.com/domestic/index/KPI200/total"},
+            )
+            rows = json.loads(txt)
+            if not isinstance(rows, list):
+                continue
+            for row in rows:
+                raw_d = str(row.get("localTradedAt") or "").strip()[:10]
+                if not re.match(r"^\d{4}-\d{2}-\d{2}$", raw_d):
+                    continue
+                close_v = to_float(row.get("closePrice"))
+                if not close_v or close_v <= 50:
+                    continue
+                bar = {"close": round(close_v, 2)}
+                for src_k, dst_k in (("openPrice", "open"), ("highPrice", "high"), ("lowPrice", "low")):
+                    v = to_float(row.get(src_k))
+                    if v and v > 50:
+                        bar[dst_k] = round(v, 2)
+                vol_v = to_float(row.get("accumulatedTradingVolume"))
+                if vol_v and vol_v > 0:
+                    bar["vol"] = round(vol_v, 2)
+                val_v = normalize_val_trillion(to_float(row.get("accumulatedTradingValue")))
+                if val_v and val_v > 0:
+                    bar["val"] = round(val_v, 2)
+                out[raw_d] = bar
+        print(f"[info] Naver mobile KPI200 fetched {len(out)} daily bars (latest={max(out.keys()) if out else 'none'})")
+    except Exception as exc:
+        print(f"[warn] Naver mobile KPI200 failed: {exc}", file=sys.stderr)
+    return out
+
+
 def fetch_naver_fchart_kospi200(count=140):
-    """Source 1: Naver Finance XML chart feed (full daily OHLCV, no auth)."""
+    """Source 2: Naver Finance XML chart feed (full daily OHLCV, no auth)."""
     out = {}
     try:
         xml_text = http_get_text(
@@ -228,14 +268,14 @@ def fetch_naver_fchart_kospi200(count=140):
                 if vol_v and vol_v > 0:
                     bar["vol"] = round(vol_v, 2)
                 out[full_d] = bar
-        print(f"[info] Naver fchart KPI200 fetched {len(out)} daily OHLCV bars")
+        print(f"[info] Naver fchart KPI200 fetched {len(out)} daily OHLCV bars (latest={max(out.keys()) if out else 'none'})")
     except Exception as exc:
         print(f"[warn] Naver fchart KPI200 failed: {exc}", file=sys.stderr)
     return out
 
 
 def fetch_naver_html_kospi200():
-    """Source 2: Naver Finance classic daily HTML table (sise_index_day.naver)."""
+    """Source 3: Naver Finance classic daily HTML table (sise_index_day.naver)."""
     out = {}
     try:
         for page in (1, 2):
@@ -246,20 +286,31 @@ def fetch_naver_html_kospi200():
                 headers={"Referer": "https://finance.naver.com/sise/sise_index.naver?code=KPI200"},
                 encoding="euc-kr",
             )
-            dates = re.findall(r'<td class="date">(\d{4}\.\d{2}\.\d{2})</td>', html)
-            closes = re.findall(r'<td class="date">\d{4}\.\d{2}\.\d{2}</td>\s*<td class="number_1">([\d,\.]+)</td>', html)
-            for raw_d, raw_c in zip(dates, closes):
-                pt = to_float(raw_c)
+            for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.S):
+                dm = re.search(r'<td class="date">(\d{4}\.\d{2}\.\d{2})</td>', tr)
+                if not dm:
+                    continue
+                nums = re.findall(r'<td class="number_1"[^>]*>\s*([\d,\.]+)\s*</td>', tr)
+                pt = to_float(nums[0]) if nums else None
                 if pt and pt > 50:
-                    out[raw_d.replace(".", "-")] = {"close": round(pt, 2)}
-        print(f"[info] Naver HTML KPI200 fetched {len(out)} daily closes")
+                    bar = {"close": round(pt, 2)}
+                    # Columns in sise_index_day: close, change_pct, vol(천주), val(백만)
+                    if len(nums) >= 3:
+                        vol_v = to_float(nums[1])
+                        val_v = normalize_val_trillion(to_float(nums[2]))
+                        if vol_v and vol_v > 0:
+                            bar["vol"] = round(vol_v, 2)
+                        if val_v and val_v > 0:
+                            bar["val"] = round(val_v, 2)
+                    out[dm.group(1).replace(".", "-")] = bar
+        print(f"[info] Naver HTML KPI200 fetched {len(out)} daily bars (latest={max(out.keys()) if out else 'none'})")
     except Exception as exc:
         print(f"[warn] Naver HTML KPI200 failed: {exc}", file=sys.stderr)
     return out
 
 
 def fetch_daum_kospi200():
-    """Source 3: Daum Finance KOSPI 200 daily JSON."""
+    """Source 4: Daum Finance KOSPI 200 daily JSON."""
     out = {}
     try:
         txt = http_get_text(
@@ -279,14 +330,14 @@ def fetch_daum_kospi200():
                     if v and v > 50:
                         bar[dst_k] = round(v, 2)
                 out[d] = bar
-        print(f"[info] Daum KPI200 fetched {len(out)} daily bars")
+        print(f"[info] Daum KPI200 fetched {len(out)} daily bars (latest={max(out.keys()) if out else 'none'})")
     except Exception as exc:
         print(f"[warn] Daum KPI200 failed: {exc}", file=sys.stderr)
     return out
 
 
 def fetch_yahoo_kospi200():
-    """Source 4: Yahoo Finance query2 ^KS200 daily chart."""
+    """Source 5: Yahoo Finance query2 ^KS200 daily chart."""
     out = {}
     try:
         txt = http_get_text(
@@ -323,7 +374,7 @@ def fetch_yahoo_kospi200():
                     if v and v > 0:
                         bar["vol"] = round(v, 2)
                     out[d] = bar
-        print(f"[info] Yahoo query2 ^KS200 fetched {len(out)} daily bars")
+        print(f"[info] Yahoo query2 ^KS200 fetched {len(out)} daily bars (latest={max(out.keys()) if out else 'none'})")
     except Exception as exc:
         print(f"[warn] Yahoo query2 ^KS200 failed: {exc}", file=sys.stderr)
     return out
@@ -342,7 +393,6 @@ def fetch_naver_investor_flow(pages=3):
                 headers={"Referer": "https://finance.naver.com/sise/sise_trans_style.naver"},
                 encoding="euc-kr",
             )
-            # Table rows: <td>YY.MM.DD</td> <td class="rate_down/up">retail</td> <td>foreign</td> <td>inst</td>
             for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.S):
                 dm = re.search(r'<td[^>]*class="date2"[^>]*>(\d{2})\.(\d{2})\.(\d{2})</td>', tr)
                 if not dm:
@@ -366,20 +416,37 @@ def fetch_naver_investor_flow(pages=3):
     return out
 
 
+def merge_bar(dst, src):
+    """Fill missing fields in dst bar from src bar without clobbering richer primary values."""
+    if not dst:
+        return dict(src)
+    merged = dict(dst)
+    for k, v in src.items():
+        if v is not None and merged.get(k) is None:
+            merged[k] = v
+    return merged
+
+
 def main():
     require_live = "--require-live" in sys.argv
     records = load_existing_json()
     load_local_krx_csvs(records)
 
+    today_kst = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).strftime("%Y-%m-%d")
     live_bars = {}
     for fetcher in (
+        fetch_naver_mobile_kospi200,
         fetch_naver_fchart_kospi200,
         fetch_naver_html_kospi200,
         fetch_daum_kospi200,
         fetch_yahoo_kospi200,
     ):
-        live_bars = fetcher()
-        if live_bars:
+        bars = fetcher()
+        for d, bar in bars.items():
+            live_bars[d] = merge_bar(live_bars.get(d), bar)
+        # Only stop early once we actually have today's KST bar with OHLCV + val (or close)
+        today_bar = live_bars.get(today_kst)
+        if today_bar and today_bar.get("open") is not None and today_bar.get("val") is not None:
             break
 
     if require_live and not live_bars:
@@ -397,11 +464,14 @@ def main():
         bar = live_bars.get(d)
         live_pt = bar.get("close") if bar else None
         if rec and rec.get("cap"):
-            if live_pt and not rec.get("point"):
+            is_estimated = rec.get("capSource") == "index_ratio"
+            if live_pt and (not rec.get("point") or is_estimated):
                 rec["point"] = live_pt
+                if is_estimated and last_cap and last_pt:
+                    rec["cap"] = round(last_cap * (live_pt / last_pt), 2)
             if bar:
-                for k in ("open", "high", "low", "vol"):
-                    if bar.get(k) is not None and rec.get(k) is None:
+                for k in ("open", "high", "low", "vol", "val"):
+                    if bar.get(k) is not None and (rec.get(k) is None or is_estimated):
                         rec[k] = bar[k]
             last_cap = rec["cap"]
             if rec.get("point"):
@@ -415,7 +485,7 @@ def main():
                 "point": live_pt,
                 "capSource": "index_ratio",
             }
-            for k in ("open", "high", "low", "vol"):
+            for k in ("open", "high", "low", "vol", "val"):
                 if bar.get(k) is not None:
                     rec[k] = bar[k]
             records[d] = rec
@@ -448,7 +518,7 @@ def main():
         f.write("\n")
 
     latest = output[-1]
-    print(f"[ok] wrote {len(output)} records to data/kospi_history.json (latest: {latest['fullDate']} pt={latest.get('point')} cap={latest['cap']}T)")
+    print(f"[ok] wrote {len(output)} records to data/kospi_history.json (latest: {latest['fullDate']} pt={latest.get('point')} val={latest.get('val')}T cap={latest['cap']}T)")
 
 
 if __name__ == "__main__":

@@ -2,8 +2,9 @@ name: Auto Update KOSPI 200 History
 
 on:
   schedule:
-    # Mon-Fri 07:45 UTC = 15:45 Beijing Time (16:45 KST, 75m after Korea market close so final prints settle)
+    # Mon-Fri 07:45 UTC (15:45 BJT / 16:45 KST) + backup 09:30 UTC (17:30 BJT / 18:30 KST)
     - cron: '45 7 * * 1-5'
+    - cron: '30 9 * * 1-5'
   workflow_dispatch:
 
 permissions:
@@ -34,5 +35,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/kospi_history.json
           git commit -m "chore(data): auto-update KOSPI 200 history ($(date -u +'%Y-%m-%d'))"
-          git pull --rebase || true
-          git push
+          for i in 1 2 3; do
+            git pull --rebase --autostash origin main && git push && exit 0
+            echo "Push conflict, retrying ($i/3)..."
+            sleep 5
+          done
+          exit 1
