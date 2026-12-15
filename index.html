@@ -317,6 +317,7 @@
                         <button type="button" class="btn-sm active" id="btnTogglePyrLines" onclick="togglePyramidPositionLines()" title="独立开关：将 BTC / KORU 滚仓底仓、均价、新BEP、新止损与浮动R倍数投射到 K 线主图">📌 滚仓持仓线</button>
                         <button type="button" class="btn-sm" id="btnToggleRollingNav15m" onclick="toggleRollingNav15m()" title="独立开关：专属《15m 滚仓导航指标》，含三段式状态机、+1/5缩量回踩信号、假突破猎杀预警、15EMA±0.5ATR追踪防线与安全垫HUD">🧭 15m滚仓导航</button>
                         <button type="button" class="btn-sm" id="btnToggleThreeStagePullback" onclick="toggleThreeStagePullback()" title="独立开关：《三阶关键结构回踩战法 v2.1》，按①试盘 / ②确认 / ③顶底转换在主图标注多空关键回踩信号">🎯 三阶回踩</button>
+                        <button type="button" class="btn-sm" id="btnToggleReversal123" onclick="toggleReversal123Engine()" title="独立开关：1-2-3 底部反转四步状态机 + 自动颈线横线 + 防地板加空刹车（支持参数与关键水平线配置）">📐 1-2-3反转</button>
                         <button type="button" class="btn-sm" id="btnToggleAdaptiveTrail" onclick="toggleAdaptiveTrail()" title="独立开关：ATR 自适应趋势追踪丝带（绿多/橙空移动防守带）">🎗️ 追踪丝带</button>
                         <button type="button" class="btn-sm" id="btnToggleVolProfile" onclick="toggleVolumeProfileZones()" title="独立开关：历史筹码峰与流动性支撑/阻力带（显示成交量K与占比%）">📊 筹码阻力带</button>
                         <button type="button" class="btn-sm" id="btnToggleTrendPanel" onclick="toggleTrendSignalsPanel()" title="独立开关：右下角量化状态体检面板（信号得分/趋势强度/动量超买超卖）">📋 量化体检</button>
@@ -378,6 +379,24 @@
                         <button type="button" class="btn-sm" id="btnLrToggleLimitOrders" onclick="setLiveReadonlyStyle({toggleLimitOrders:true})" style="padding:1px 7px;">限价挂单:开</button>
                     </div>
                     <button type="button" class="btn-sm" onclick="setLiveReadonlyStyle({reset:true})" style="color:var(--neon-amber);">默认</button>
+                </div>
+                <div id="reversal123SettingsBar" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-top:6px; border-top:1px solid var(--border-color); font-size:11px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span style="color:var(--neon-cyan); font-weight:800;">📐 1-2-3反转配置:</span>
+                        <label style="display:inline-flex; align-items:center; gap:3px; color:var(--text-muted);">波段窗口
+                            <input type="number" id="rev123PivotLen" min="2" max="8" value="3" onchange="updateReversal123SettingsFromUI()" style="width:40px; padding:1px 4px; font-size:11px; border-radius:4px; border:1px solid var(--border-color); background:var(--card-bg); color:var(--text-main);">
+                        </label>
+                        <label style="display:inline-flex; align-items:center; gap:3px; color:var(--text-muted);">回踩%
+                            <input type="number" id="rev123RetracePct" min="10" max="70" step="5" value="25" onchange="updateReversal123SettingsFromUI()" style="width:44px; padding:1px 4px; font-size:11px; border-radius:4px; border:1px solid var(--border-color); background:var(--card-bg); color:var(--text-main);">
+                        </label>
+                        <label style="display:inline-flex; align-items:center; gap:3px; color:var(--text-muted); cursor:pointer;"><input type="checkbox" id="rev123ShowSwing" checked onchange="updateReversal123SettingsFromUI()">局部参考线</label>
+                        <label style="display:inline-flex; align-items:center; gap:3px; color:var(--text-muted); cursor:pointer;"><input type="checkbox" id="rev123ShowBrake" checked onchange="updateReversal123SettingsFromUI()">防地板加空</label>
+                        <label style="display:inline-flex; align-items:center; gap:3px; color:var(--text-muted); cursor:pointer;"><input type="checkbox" id="rev123AlertLink" checked onchange="updateReversal123SettingsFromUI()">警报联动</label>
+                        <label style="display:inline-flex; align-items:center; gap:4px; color:var(--text-muted);">关键水平线
+                            <input type="text" id="rev123FixedLevels" placeholder="例: 65000, 62000" onchange="updateReversal123SettingsFromUI()" style="width:128px; padding:1px 6px; font-size:11px; border-radius:4px; border:1px solid var(--border-color); background:var(--card-bg); color:var(--text-main);">
+                        </label>
+                    </div>
+                    <button type="button" class="btn-sm" onclick="copyReversal123PineScript()" title="复制同步版 TradingView Pine Script v5 源码（含 1-2-3 反转 + 自动颈线 + 防地板加空 + alertcondition）" style="color:var(--neon-emerald);">📋 复制 Pine v5</button>
                 </div>
                 <div id="chartHeightControlBar" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding-top:6px; border-top:1px solid var(--border-color); font-size:11px;">
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -2191,7 +2210,7 @@
     <script src="./js/oi-subchart.js?v=20261209-v95"></script>
     <script src="./js/capital-radar.js?v=20261213-v117"></script>
     <script src="./js/options-expiry.js?v=20261209-v95"></script>
-    <script src="./js/chart-verdict.js?v=20261215-v123"></script>
+    <script src="./js/chart-verdict.js?v=20261216-v125"></script>
     <script src="./js/kospi-flow.js?v=20261213-v118"></script>
     <script src="./js/btc-turn-radar.js?v=20261211-v99"></script>
     <script src="./js/crypto-data-hub.js?v=20261213-v117"></script>
@@ -2203,6 +2222,7 @@
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js?v=20261212-v105"></script>
     <script src="./js/rolling-nav-15m.js"></script>
+    <script src="./js/reversal-123.js?v=20261216-v125"></script>
     <script src="./js/discipline-journal.js?v=20261212-v113"></script>
     <script src="./js/whale-radar.js"></script>
     <script>
@@ -5071,6 +5091,7 @@ export default {
             if (threeStageBtn) {
                 threeStageBtn.classList.toggle("active", showThreeStagePullback);
             }
+            if (typeof syncReversal123SettingsUI === "function") syncReversal123SettingsUI();
             const trailBtn = document.getElementById("btnToggleAdaptiveTrail");
             if (trailBtn) {
                 trailBtn.classList.toggle("active", showAdaptiveTrail);
@@ -6475,6 +6496,9 @@ export default {
             }
             if (showThreeStagePullback) {
                 drawThreeStagePullbackOverlay(ctx, isDark, plotW, h);
+            }
+            if (typeof drawReversal123Overlay === "function") {
+                drawReversal123Overlay(ctx, isDark, plotW, h);
             }
 
             // 渲染未锁定水平线的可拖拽控制手柄指示条（方便鼠标与手指精准定位上下拖动）

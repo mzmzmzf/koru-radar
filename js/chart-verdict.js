@@ -345,6 +345,20 @@
         }
         syncVolatilityGuardTopBadge(extremeVolAlert, extremeVolRatio, symObj, tfLabel);
 
+        // 8. 1-2-3 底部反转 & 防地板加空刹车联动（仅在用户开启 1-2-3 模块时生效）
+        const rev123Snap = (typeof window.lwLastReversal123Snapshot !== "undefined" && window.lwLastReversal123Snapshot && window.lwLastReversal123Snapshot.enabled)
+            ? window.lwLastReversal123Snapshot
+            : null;
+        const floorBrakeActive = Boolean(rev123Snap && rev123Snap.floorShortBrake && rev123Snap.floorShortBrake.active);
+        const rev123BreakActive = Boolean(rev123Snap && rev123Snap.recentBreakoutActive);
+        if (rev123BreakActive) {
+            const brkNote = "▲ 1-2-3破前高反转已确认，空单优先移动止盈/锁利离场";
+            optHint = optHint ? `${brkNote} · ${optHint}` : brkNote;
+        } else if (floorBrakeActive) {
+            const flrNote = `${rev123Snap.floorShortBrake.text}：${rev123Snap.floorShortBrake.detail}`;
+            optHint = optHint ? `${flrNote} · ${optHint}` : flrNote;
+        }
+
         // ==================== 裁判合成（主图定调 + 盘外否决/油门 + 持续负资费护栏 + 高波动降频灯） ====================
         let tier = "WAIT";
         let badge = "🟡 分歧观望 · 轻仓或不动";
@@ -380,8 +394,8 @@
             bg = "rgba(16, 185, 129, 0.14)";
             sizing = "仓位建议：高确定性 · 可适度放大 / 推进滚仓";
         }
-        // 情形 2：💎 高确定性空头机会（持续负资费或事件窗口期间自动禁开「放大空仓」）
-        else if (structDir === -1 && obvDir === -1 && volExpanding && !optMagnet && !negFundActive && !eventFlagLock && (isUs || (oiDir === 1 && longCrowded))) {
+        // 情形 2：💎 高确定性空头机会（持续负资费、事件窗口或触发防地板加空刹车时自动禁开「放大空仓」）
+        else if (structDir === -1 && obvDir === -1 && volExpanding && !optMagnet && !negFundActive && !eventFlagLock && !floorBrakeActive && !rev123BreakActive && (isUs || (oiDir === 1 && longCrowded))) {
             tier = "HIGH_SHORT";
             badge = "💎 高确定性空头 · 可顺势放大空仓";
             advice = "均线空头压制 + 放量双空砸盘" + (isUs ? "，空头趋势加速" : " + 币本位空头主动增仓 + 散户>63%燃料充足") + "，严禁接飞刀，顺势空单可适度放大并移动止盈保护";
@@ -467,6 +481,19 @@
                 name: gateName,
                 color: gateColor,
                 desc: `${activeEventFlag.title} [${activeEventFlag.stanceLabel}] · ${activeEventFlag.riskNote}`
+            });
+        }
+        if (rev123BreakActive) {
+            gates.push({
+                name: "▲ 破前高反转",
+                color: "#10b981",
+                desc: `1-2-3 底部反转已收盘站上颈线 ${rev123Snap.latestBreakout?.h1Price?.toFixed(2) || "--"}，顺势空单及时移动止盈/锁利离场`
+            });
+        } else if (floorBrakeActive) {
+            gates.push({
+                name: "🛑 防地板加空",
+                color: rev123Snap.floorShortBrake.level === "HIGH" ? "#ef4444" : "#f59e0b",
+                desc: `${rev123Snap.floorShortBrake.text} · ${rev123Snap.floorShortBrake.detail}`
             });
         }
 
