@@ -351,11 +351,13 @@ def fetch_stablecoin_breakdown():
 
 
 def fetch_btc_onchain_network():
-    """Fetch free BTC on-chain activity & fee metrics (mempool.space + blockchain.info)."""
+    """Fetch free BTC on-chain activity & fee metrics (mempool.space + blockchain.info charts)."""
+    mempool_base = "https://mempool.space"
+    bc_base = "https://api.blockchain.info"
     out = {"source": "mempool.space + blockchain.info", "updatedAt": dt.datetime.utcnow().strftime("%Y-%m-%d")}
     got_any = False
     try:
-        fees = json.loads(http_get_text("https://mempool.space/api/v1/fees/recommended", timeout=12))
+        fees = json.loads(http_get_text(mempool_base + "/api/v1/fees/recommended", timeout=12))
         if isinstance(fees, dict) and fees.get("fastestFee") is not None:
             out["fastestFee"] = int(fees["fastestFee"])
             out["halfHourFee"] = int(fees.get("halfHourFee", fees["fastestFee"]))
@@ -363,26 +365,76 @@ def fetch_btc_onchain_network():
     except Exception as e:
         print(f"[warn] mempool fees fetch failed: {e}", file=sys.stderr)
     try:
-        mp = json.loads(http_get_text("https://mempool.space/api/mempool", timeout=12))
+        mp = json.loads(http_get_text(mempool_base + "/api/mempool", timeout=12))
         if isinstance(mp, dict) and mp.get("count") is not None:
             out["mempoolTxCount"] = int(mp["count"])
             got_any = True
     except Exception as e:
         print(f"[warn] mempool stats fetch failed: {e}", file=sys.stderr)
+    # 全网算力优先使用 mempool.space 实时 3D 算力接口 (单位 H/s -> EH/s)
     try:
-        st = json.loads(http_get_text("https://api.blockchain.info/stats", timeout=15))
-        if isinstance(st, dict):
-            if st.get("hash_rate"):
-                out["hashRateEhs"] = round(float(st["hash_rate"]) / 1e9, 1)
-                got_any = True
-            if st.get("estimated_btc_sent"):
-                out["estBtcSent24h"] = round(float(st["estimated_btc_sent"]) / 1e8, 0)
-                got_any = True
-            if st.get("miners_revenue_usd"):
-                out["minersRevUsdM"] = round(float(st["miners_revenue_usd"]) / 1e6, 2)
-                got_any = True
+        hr = json.loads(http_get_text(mempool_base + "/api/v1/mining/hashrate/3d", timeout=15))
+        if isinstance(hr, dict):
+            cur_hr = hr.get("currentHashrate")
+            if not cur_hr and isinstance(hr.get("hashrates"), list) and hr["hashrates"]:
+                cur_hr = hr["hashrates"][-1].get("avgHashrate")
+            if cur_hr:
+                ehs = round(float(cur_hr) / 1e18, 1)
+                if ehs >= 100.0:
+                    out["hashRateEhs"] = ehs
+                    got_any = True
     except Exception as e:
-        print(f"[warn] blockchain.info stats fetch failed: {e}", file=sys.stderr)
+        print(f"[warn] mempool hashrate fetch failed: {e}", file=sys.stderr)
+    # 24H 链上真实转移量 (剔除找零) 优先使用 blockchain.info charts API (单位直接为 BTC)
+    try:
+        tv_url = bc_base + "/charts/estimated-transaction-volume?timespan=5days&format=json"
+        tv = json.loads(http_get_text(tv_url, timeout=15))
+        vals = tv.get("values") if isinstance(tv, dict) else None
+        if isinstance(vals, list) and vals:
+            for item in reversed(vals):
+                y = float(item.get("y") or 0)
+                if y >= 5000.0:
+                    out["estBtcSent24h"] = round(y)
+                    got_any = True
+                    break
+    except Exception as e:
+        print(f"[warn] blockchain.info tx-volume chart fetch failed: {e}", file=sys.stderr)
+    # 矿工 24H 收入 (USD) 使用 blockchain.info charts API
+    try:
+        mr_url = bc_base + "/charts/miners-revenue?timespan=5days&format=json"
+        mr = json.loads(http_get_text(mr_url, timeout=15))
+        vals = mr.get("values") if isinstance(mr, dict) else None
+        if isinstance(vals, list) and vals:
+            for item in reversed(vals):
+                y = float(item.get("y") or 0)
+                if y >= 1e6:
+                    out["minersRevUsdM"] = round(y / 1e6, 2)
+                    got_any = True
+                    break
+    except Exception as e:
+        print(f"[warn] blockchain.info miners-revenue chart fetch failed: {e}", file=sys.stderr)
+    # 兜底：若上述任一字段缺失，尝试 blockchain.info/stats 并严格校验合理阈值防止半窗脏数据
+    if "hashRateEhs" not in out or "estBtcSent24h" not in out or "minersRevUsdM" not in out:
+        try:
+            st = json.loads(http_get_text(bc_base + "/stats", timeout=15))
+            if isinstance(st, dict):
+                if "hashRateEhs" not in out and st.get("hash_rate"):
+                    ehs = round(float(st["hash_rate"]) / 1e9, 1)
+                    if ehs >= 100.0:
+                        out["hashRateEhs"] = ehs
+                        got_any = True
+                if "estBtcSent24h" not in out and st.get("estimated_btc_sent"):
+                    btc_sent = round(float(st["estimated_btc_sent"]) / 1e8)
+                    if btc_sent >= 5000:
+                        out["estBtcSent24h"] = btc_sent
+                        got_any = True
+                if "minersRevUsdM" not in out and st.get("miners_revenue_usd"):
+                    rev_m = round(float(st["miners_revenue_usd"]) / 1e6, 2)
+                    if rev_m >= 1.0:
+                        out["minersRevUsdM"] = rev_m
+                        got_any = True
+        except Exception as e:
+            print(f"[warn] blockchain.info stats fallback failed: {e}", file=sys.stderr)
     return out if got_any else None
 
 

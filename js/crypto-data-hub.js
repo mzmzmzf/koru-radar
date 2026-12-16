@@ -350,17 +350,21 @@
             return null;
         }
         try {
-            const [cb, bn] = await Promise.all([
+            const [cb, bnVision, bnMain] = await Promise.all([
                 getJson("https://api.coinbase.com/v2/prices/BTC-USD/spot"),
+                getJson("https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT"),
                 getJson("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT")
             ]);
             const cbPx = Number(cb?.data?.amount);
-            const bnPx = Number(bn?.price);
+            const bnPx = Number(bnVision?.price) || Number(bnMain?.price);
             if (Number.isFinite(cbPx) && cbPx > 0 && Number.isFinite(bnPx) && bnPx > 0) {
                 const diffUsd = cbPx - bnPx;
                 const pct = (diffUsd / bnPx) * 100;
-                state.cbPremium = { cbPx, bnPx, diffUsd, pct, ts: Date.now() };
+                const snap = { cbPx, bnPx, diffUsd, pct, ts: Date.now() };
+                state.cbPremium = snap;
                 window.coinbasePremiumPct = pct;
+                window.coinbasePremiumSnap = snap;
+                window.dispatchEvent(new CustomEvent("cb-premium-updated", { detail: snap }));
             }
         } catch (_) {}
     }
@@ -369,7 +373,7 @@
         async function getJson(url) {
             if (typeof smartFetchJson === "function") {
                 try {
-                    const r = await smartFetchJson(url, { timeoutMs: 6000 });
+                    const r = await smartFetchJson(url, { timeoutMs: 6500 });
                     if (r && r.data !== undefined) return r.data;
                 } catch (_) {}
             }
@@ -379,10 +383,18 @@
             } catch (_) {}
             return null;
         }
-        const [fees, mp, bcStats] = await Promise.all([
-            getJson("https://mempool.space/api/v1/fees/recommended"),
-            getJson("https://mempool.space/api/mempool"),
-            getJson("https://api.blockchain.info/stats?cors=true")
+        const mempoolBase = "https://mempool.space";
+        const bcBase = "https://api.blockchain.info";
+        const hrUrl = new URL("/api/v1/mining/hashrate/3d", mempoolBase).toString();
+        const txVolUrl = new URL("/charts/estimated-transaction-volume?timespan=5days&format=json&cors=true", bcBase).toString();
+        const minersRevUrl = new URL("/charts/miners-revenue?timespan=5days&format=json&cors=true", bcBase).toString();
+        const [fees, mp, hrData, txVolChart, minersRevChart, bcStats] = await Promise.all([
+            getJson(mempoolBase + "/api/v1/fees/recommended"),
+            getJson(mempoolBase + "/api/mempool"),
+            getJson(hrUrl),
+            getJson(txVolUrl),
+            getJson(minersRevUrl),
+            getJson(bcBase + "/stats?cors=true")
         ]);
         const next = Object.assign({ source: "mempool.space + blockchain.info" }, state.onchain || {});
         let updated = false;
@@ -395,19 +407,67 @@
             next.mempoolTxCount = Math.round(Number(mp.count));
             updated = true;
         }
-        if (bcStats && typeof bcStats === "object") {
-            if (Number(bcStats.hash_rate) > 0) {
-                next.hashRateEhs = Math.round((Number(bcStats.hash_rate) / 1e9) * 10) / 10;
-                updated = true;
+        // 1. 全网算力优先取 mempool.space 3D 实时算力 (H/s -> EH/s)
+        let resolvedHashEhs = null;
+        if (hrData && typeof hrData === "object") {
+            let rawHr = Number(hrData.currentHashrate);
+            if (!(Number.isFinite(rawHr) && rawHr > 0) && Array.isArray(hrData.hashrates) && hrData.hashrates.length) {
+                rawHr = Number(hrData.hashrates[hrData.hashrates.length - 1]?.avgHashrate);
             }
-            if (Number(bcStats.estimated_btc_sent) > 0) {
-                next.estBtcSent24h = Math.round(Number(bcStats.estimated_btc_sent) / 1e8);
-                updated = true;
+            if (Number.isFinite(rawHr) && rawHr > 0) {
+                const ehs = Math.round((rawHr / 1e18) * 10) / 10;
+                if (ehs >= 100) resolvedHashEhs = ehs;
             }
-            if (Number(bcStats.miners_revenue_usd) > 0) {
-                next.minersRevUsdM = Math.round((Number(bcStats.miners_revenue_usd) / 1e6) * 100) / 100;
-                updated = true;
+        }
+        if (resolvedHashEhs === null && bcStats && Number(bcStats.hash_rate) > 0) {
+            const ehs = Math.round((Number(bcStats.hash_rate) / 1e9) * 10) / 10;
+            if (ehs >= 100) resolvedHashEhs = ehs;
+        }
+        if (resolvedHashEhs !== null) {
+            next.hashRateEhs = resolvedHashEhs;
+            updated = true;
+        } else if (Number(next.hashRateEhs) < 100) {
+            delete next.hashRateEhs;
+        }
+        // 2. 24H 链上真实转移量 (剔除找零) 优先取 blockchain.info charts API (单位直接为 BTC)
+        let resolvedBtcSent = null;
+        if (txVolChart && Array.isArray(txVolChart.values) && txVolChart.values.length) {
+            for (let i = txVolChart.values.length - 1; i >= 0; i--) {
+                const y = Number(txVolChart.values[i]?.y);
+                if (Number.isFinite(y) && y >= 5000) {
+                    resolvedBtcSent = Math.round(y);
+                    break;
+                }
             }
+        }
+        if (resolvedBtcSent === null && bcStats && Number(bcStats.estimated_btc_sent) > 0) {
+            const btcSent = Math.round(Number(bcStats.estimated_btc_sent) / 1e8);
+            if (btcSent >= 5000) resolvedBtcSent = btcSent;
+        }
+        if (resolvedBtcSent !== null) {
+            next.estBtcSent24h = resolvedBtcSent;
+            updated = true;
+        } else if (Number(next.estBtcSent24h) < 5000) {
+            delete next.estBtcSent24h;
+        }
+        // 3. 矿工 24H 收入 (USD)
+        let resolvedMinersM = null;
+        if (minersRevChart && Array.isArray(minersRevChart.values) && minersRevChart.values.length) {
+            for (let i = minersRevChart.values.length - 1; i >= 0; i--) {
+                const y = Number(minersRevChart.values[i]?.y);
+                if (Number.isFinite(y) && y >= 1e6) {
+                    resolvedMinersM = Math.round((y / 1e6) * 100) / 100;
+                    break;
+                }
+            }
+        }
+        if (resolvedMinersM === null && bcStats && Number(bcStats.miners_revenue_usd) > 0) {
+            const revM = Math.round((Number(bcStats.miners_revenue_usd) / 1e6) * 100) / 100;
+            if (revM >= 1) resolvedMinersM = revM;
+        }
+        if (resolvedMinersM !== null) {
+            next.minersRevUsdM = resolvedMinersM;
+            updated = true;
         }
         if (updated) {
             next.updatedAt = new Date().toISOString().slice(0, 10);
@@ -722,13 +782,17 @@
     }
 
     function renderOnchainTier1Card() {
-        const cb = state.cbPremium;
+        const globalCb = (window.coinbasePremiumSnap && Number.isFinite(Number(window.coinbasePremiumSnap.pct))) ? window.coinbasePremiumSnap : null;
+        const cb = (globalCb && (!state.cbPremium || (globalCb.ts || 0) >= (state.cbPremium.ts || 0))) ? globalCb : state.cbPremium;
         const oc = state.onchain || {};
         const fee = Number.isFinite(Number(oc.fastestFee)) ? Number(oc.fastestFee) : null;
         const mpCnt = Number.isFinite(Number(oc.mempoolTxCount)) ? Number(oc.mempoolTxCount) : null;
-        const hashEhs = Number.isFinite(Number(oc.hashRateEhs)) ? Number(oc.hashRateEhs) : null;
-        const btcSent = Number.isFinite(Number(oc.estBtcSent24h)) ? Number(oc.estBtcSent24h) : null;
-        const minersM = Number.isFinite(Number(oc.minersRevUsdM)) ? Number(oc.minersRevUsdM) : null;
+        const rawHash = Number(oc.hashRateEhs);
+        const hashEhs = (Number.isFinite(rawHash) && rawHash >= 100) ? rawHash : null;
+        const rawSent = Number(oc.estBtcSent24h);
+        const btcSent = (Number.isFinite(rawSent) && rawSent >= 5000) ? rawSent : null;
+        const rawMiners = Number(oc.minersRevUsdM);
+        const minersM = (Number.isFinite(rawMiners) && rawMiners >= 1) ? rawMiners : null;
 
         const cbBadge = cb
             ? (cb.pct >= 0.05
@@ -1128,7 +1192,7 @@
                     <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
                         <div style="font-size:10px; color:var(--text-muted);">全网多头拥挤度 / CB 溢价</div>
                         <div style="font-size:14px; font-weight:800; font-family:monospace; color:${longPct !== null && longPct >= 63 ? "#ef4444" : "#10b981"};">${longPct !== null ? longPct.toFixed(1) + "%" : "--"}</div>
-                        <div style="font-size:10px; color:var(--text-muted);">${longPct !== null ? (longPct >= 63 ? "≥63% 拥挤勿追多" : "<63% 筹码健康") : "同步中"}${cbPrem !== null ? ` · CB ${cbPrem >= 0 ? "+" : ""}${cbPrem.toFixed(2)}%` : ""}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">${longPct !== null ? (longPct >= 63 ? "≥63% 拥挤勿追多" : "<63% 筹码健康") : "同步中"}${cbPrem !== null ? ` · CB ${cbPrem >= 0 ? "+" : ""}${cbPrem.toFixed(3)}%` : ""}</div>
                     </div>
                 </div>
             </div>
@@ -1367,6 +1431,16 @@
     };
 
     // 首页作战总评与日报长图随时需要链上四象限快照，启动时静默预热本地静态历史库
+    if (typeof window !== "undefined") {
+        window.addEventListener("cb-premium-updated", (ev) => {
+            const snap = ev?.detail || window.coinbasePremiumSnap;
+            if (snap && Number.isFinite(Number(snap.pct))) {
+                state.cbPremium = snap;
+                renderDataHub();
+                renderDerivCompareCard();
+            }
+        });
+    }
     if (typeof document !== "undefined") {
         const preload = () => {
             if (!state.loadedStatic) {

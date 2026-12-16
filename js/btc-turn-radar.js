@@ -261,7 +261,8 @@
                 ok: spotTurningUp || (spotCvd24h !== null && spotCvd24h > 0),
                 warn: spotTurningDown || (spotCvd24h !== null && spotCvd24h < 0),
                 val: spotCvd24h !== null ? `${spotCvd24h >= 0 ? "+" : ""}${Math.round(spotCvd24h)} BTC` : "--",
-                sub: `${spotTurningUp ? "近12H转强" : (spotTurningDown ? "近12H转弱" : "24H平稳")}${cbPrem !== null ? ` · CB ${cbPrem >= 0 ? "+" : ""}${cbPrem.toFixed(2)}%` : ""}`
+                sub: `${spotTurningUp ? "近12H转强" : (spotTurningDown ? "近12H转弱" : "24H平稳")}${cbPrem !== null ? ` · CB ${cbPrem >= 0 ? "+" : ""}${cbPrem.toFixed(3)}%` : ""}`,
+                _spotFlowLabel: spotTurningUp ? "近12H转强" : (spotTurningDown ? "近12H转弱" : "24H平稳")
             },
             {
                 name: "资费 & OI",
@@ -505,4 +506,17 @@
         const snap = await getOrFetchSnap(force);
         renderCard(snap, targetId);
     };
+
+    if (typeof window !== "undefined") {
+        window.addEventListener("cb-premium-updated", (ev) => {
+            const pct = Number(ev?.detail?.pct ?? window.coinbasePremiumPct);
+            if (!cachedSnap || !Number.isFinite(pct)) return;
+            const spotPillar = Array.isArray(cachedSnap.pillars) ? cachedSnap.pillars.find(p => p.name === "现货主动流") : null;
+            if (spotPillar) {
+                const baseLbl = spotPillar._spotFlowLabel || String(spotPillar.sub || "").split(" · CB ")[0];
+                spotPillar.sub = `${baseLbl} · CB ${pct >= 0 ? "+" : ""}${pct.toFixed(3)}%`;
+                activeCardTargets.forEach(id => renderCard(cachedSnap, id));
+            }
+        });
+    }
 })();

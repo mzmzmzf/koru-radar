@@ -237,10 +237,15 @@
         const [cbData, bnSpotPx] = await Promise.all([fastGet(cbUrl), fetchBnSpot()]);
         const cbPx = parseFloat(cbData?.data?.amount) || 0;
         if (cbPx > 0 && bnSpotPx > 0) {
+            const diffUsd = cbPx - bnSpotPx;
+            const pct = (diffUsd / bnSpotPx) * 100;
             intelState.cbSpotPrice = cbPx;
             intelState.bnSpotPrice = bnSpotPx;
-            intelState.cbPremiumPct = ((cbPx - bnSpotPx) / bnSpotPx) * 100;
-            window.coinbasePremiumPct = intelState.cbPremiumPct;
+            intelState.cbPremiumPct = pct;
+            const snap = { cbPx, bnPx: bnSpotPx, diffUsd, pct, ts: Date.now() };
+            window.coinbasePremiumPct = pct;
+            window.coinbasePremiumSnap = snap;
+            window.dispatchEvent(new CustomEvent("cb-premium-updated", { detail: snap }));
         }
     }
 
@@ -921,6 +926,17 @@
         if (typeof _origRenderFlashCrash === "function") _origRenderFlashCrash();
         window.renderWeekendSniperSignal();
     };
+
+    window.addEventListener("cb-premium-updated", (ev) => {
+        const snap = ev?.detail || window.coinbasePremiumSnap;
+        if (snap && Number.isFinite(Number(snap.pct))) {
+            intelState.cbSpotPrice = snap.cbPx;
+            intelState.bnSpotPrice = snap.bnPx;
+            intelState.cbPremiumPct = snap.pct;
+            window.renderFlashCrashAndKnifeRadar();
+            if (typeof window.renderChartEtfSummaryAndDeriv === "function") window.renderChartEtfSummaryAndDeriv();
+        }
+    });
 
     document.addEventListener("DOMContentLoaded", () => {
         setTimeout(() => {
