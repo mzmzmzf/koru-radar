@@ -380,39 +380,115 @@ def fetch_yahoo_kospi200():
     return out
 
 
-def fetch_naver_investor_flow(pages=3):
-    """Best-effort KOSPI daily net buy by investor type (100M KRW / 亿韩元)."""
+def _normalize_flow_date(raw_date):
+    s = str(raw_date or "").strip()
+    m1 = re.match(r"^(\d{4})[-/\.](\d{1,2})[-/\.](\d{1,2})", s)
+    if m1:
+        return f"{m1.group(1)}-{int(m1.group(2)):02d}-{int(m1.group(3)):02d}"
+    m2 = re.match(r"^(\d{4})(\d{2})(\d{2})$", s)
+    if m2:
+        return f"{m2.group(1)}-{m2.group(2)}-{m2.group(3)}"
+    return None
+
+
+def _parse_mobile_flow_row(row, fallback_date=None):
+    if not isinstance(row, dict):
+        return None, None
+    full_d = (
+        _normalize_flow_date(row.get("bizdate"))
+        or _normalize_flow_date(row.get("localTradedAt"))
+        or _normalize_flow_date(row.get("tradeDate"))
+        or fallback_date
+    )
+    if not full_d:
+        return None, None
+    foreign = to_float(row.get("foreignValue"))
+    inst = to_float(row.get("institutionalValue"))
+    retail = to_float(row.get("personalValue"))
+    if foreign is None and inst is None:
+        return None, None
+    entry = {}
+    if retail is not None:
+        entry["retailNet"] = round(retail, 2)
+    if foreign is not None:
+        entry["foreignNet"] = round(foreign, 2)
+    if inst is not None:
+        entry["instNet"] = round(inst, 2)
+    return full_d, entry
+
+
+def fetch_naver_investor_flow(pages=2):
+    """Best-effort KOSPI daily net buy by investor type (100M KRW / 亿韩元).
+    Source 1: Naver Mobile Stock API (/api/index/KOSPI/trend)
+    Source 2: Naver Mobile Stock Integration API (/api/index/KOSPI/integration)
+    """
     out = {}
-    bizdate = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).strftime("%Y%m%d")
+    today_kst = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).strftime("%Y-%m-%d")
+
+    # 1. Primary: Naver Mobile Stock Trend JSON API (cloud-friendly, multi-day history)
     try:
         for page in range(1, pages + 1):
-            html = http_get_text(
-                "finance.naver.com",
-                "/sise/investorDealTrendDay.naver",
-                params={"bizdate": bizdate, "sosok": "", "page": str(page)},
-                headers={"Referer": "https://finance.naver.com/sise/sise_trans_style.naver"},
-                encoding="euc-kr",
+            txt = http_get_text(
+                "m.stock.naver.com",
+                "/api/index/KOSPI/trend",
+                params={"pageSize": "20", "page": str(page)},
+                headers={"Referer": "https://m.stock.naver.com/domestic/index/KOSPI/total"},
             )
-            for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.S):
-                dm = re.search(r'<td[^>]*class="date2"[^>]*>(\d{2})\.(\d{2})\.(\d{2})</td>', tr)
-                if not dm:
-                    continue
-                full_d = f"20{dm.group(1)}-{dm.group(2)}-{dm.group(3)}"
-                nums = re.findall(r'<td[^>]*class="rate_[^"]*"[^>]*>([+\-]?\d[\d,]*)</td>', tr)
-                if len(nums) >= 3:
-                    retail = to_float(nums[0])
-                    foreign = to_float(nums[1])
-                    inst = to_float(nums[2])
-                    if foreign is not None and inst is not None:
-                        out[full_d] = {
-                            "retailNet": round(retail, 2) if retail is not None else None,
-                            "foreignNet": round(foreign, 2),
-                            "instNet": round(inst, 2),
-                        }
+            payload = json.loads(txt)
+            rows = []
+            if isinstance(payload, list):
+                rows = payload
+            elif isinstance(payload, dict):
+                for key in ("dealTrendInfos", "trends", "data", "items"):
+                    if isinstance(payload.get(key), list):
+                        rows = payload[key]
+                        break
+                if not rows and ("foreignValue" in payload or "institutionalValue" in payload):
+                    rows = [payload]
+            if not rows:
+                break
+            for row in rows:
+                full_d, entry = _parse_mobile_flow_row(row, fallback_date=today_kst if len(rows) == 1 else None)
+                if full_d and entry:
+                    out[full_d] = entry
+            if isinstance(payload, dict) and len(rows) <= 1:
+                break
         if out:
-            print(f"[info] Naver KOSPI investor flow fetched {len(out)} trading days")
+            print(f"[info] Naver mobile KOSPI investor flow fetched {len(out)} trading days (latest={max(out.keys())})")
+            return out
     except Exception as exc:
-        print(f"[warn] Naver investor flow skipped: {exc}", file=sys.stderr)
+        print(f"[warn] Naver mobile KOSPI/trend failed: {exc}", file=sys.stderr)
+
+    # 2. Secondary: Naver Mobile Stock Integration JSON API (today + recent dealTrendInfos)
+    try:
+        txt = http_get_text(
+            "m.stock.naver.com",
+            "/api/index/KOSPI/integration",
+            headers={"Referer": "https://m.stock.naver.com/domestic/index/KOSPI/total"},
+        )
+        payload = json.loads(txt)
+        if isinstance(payload, dict):
+            list_candidates = []
+            for key in ("dealTrendInfos", "trend", "investorTrend"):
+                val = payload.get(key)
+                if isinstance(val, list):
+                    list_candidates.extend(val)
+                elif isinstance(val, dict):
+                    list_candidates.append(val)
+            for row in list_candidates:
+                full_d, entry = _parse_mobile_flow_row(row, fallback_date=today_kst)
+                if full_d and entry:
+                    out[full_d] = entry
+            if not out and ("foreignValue" in payload or "institutionalValue" in payload):
+                full_d, entry = _parse_mobile_flow_row(payload, fallback_date=today_kst)
+                if full_d and entry:
+                    out[full_d] = entry
+        if out:
+            print(f"[info] Naver mobile KOSPI integration investor flow fetched {len(out)} trading days (latest={max(out.keys())})")
+            return out
+    except Exception as exc:
+        print(f"[warn] Naver mobile KOSPI/integration failed: {exc}", file=sys.stderr)
+
     return out
 
 
