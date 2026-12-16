@@ -25,9 +25,9 @@
         <nav class="terminal-tabs" aria-label="主功能模块切换">
             <button class="tab-btn active" id="btnTabChart" onclick="switchMainTab('chart')">📈 极简看盘</button>
             <button class="tab-btn" id="btnTabMacro" onclick="switchMainTab('macro')">🧭 盘前宏观</button>
-            <button class="tab-btn" id="btnTabPyramid" onclick="switchMainTab('pyramid')">🚀 滚仓沙盒</button>
-            <button class="tab-btn" id="btnTabKoru" onclick="switchMainTab('koru')">🛰️ 韩指 / 美股</button>
             <button class="tab-btn" id="btnTabBtc" onclick="switchMainTab('btc')">⚡ 加密战区</button>
+            <button class="tab-btn" id="btnTabKoru" onclick="switchMainTab('koru')">🛰️ 韩指 / 美股</button>
+            <button class="tab-btn" id="btnTabPyramid" onclick="switchMainTab('pyramid')">🚀 滚仓沙盒</button>
         </nav>
         <div class="header-status">
             <button type="button" class="cb-beacon-btn" id="btnCbCryptoBeacon" onclick="openCircuitBreakerMarket('CRYPTO')" title="🪙 加密货币市场（OKX 永续）独立四红线状态灯：监控①日元套息抽血 ②BTC 1D/3D大周期 ③OKX Long% 63%/费率/CVD ④防FOMO/美联储事件锁">
@@ -11746,7 +11746,7 @@ export default {
                 <div class="kpi-mini-box" style="border-top:2px solid var(--neon-amber);">
                     <div class="kpi-mini-label">🧭 加密恐慌贪婪指数</div>
                     <div class="kpi-mini-val" style="color:${latestFngData?.color || fngInfo?.color || 'var(--text-main)'};">${fngVal !== null ? `${fngVal} (${fngLabel})` : '--'}</div>
-                    <div class="kpi-mini-sub">极度恐慌防接飞刀 · 极度贪婪防清算</div>
+                    <div class="kpi-mini-sub">极度恐慌防接飞刀 · 极度贪婪防清算 · Alternative.me</div>
                 </div>
                 <div class="kpi-mini-box" style="border-top:2px solid ${sentSafe ? 'var(--neon-emerald)' : 'var(--neon-red)'};">
                     <div class="kpi-mini-label">⚖️ BTC 人数多空比 / 资金费率</div>
