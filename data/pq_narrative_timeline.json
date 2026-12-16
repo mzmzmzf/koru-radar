@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-13T18:54:52.127Z",
+  "updatedAt": "2026-12-16T03:28:41.095Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,34 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-16-ex0sci",
+      "publishedAt": "2026-12-16T01:55:33.000Z",
+      "date": "2026-12-16",
+      "stage": "立项推进",
+      "sentiment": "NEUTRAL",
+      "title": "Rushing to quantum-safe wallets isn’t worth the risk, Ethereum dev says",
+      "titleZh": "",
+      "summary": "Migrating to specialized post-quantum wallets carries risks, including the possibility of users locking themselves out of their accounts.",
+      "summaryZh": "迁移到专门的后量子钱包会带来风险，包括用户可能将自己锁定在账户之外。",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/rushing-to-quantum-safe-wallets-isnt-worth-the-risk-ethereum-dev-says?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
+    {
+      "id": "auto-2026-12-15-nmj02q",
+      "publishedAt": "2026-12-15T15:58:30.000Z",
+      "date": "2026-12-15",
+      "stage": "立项推进",
+      "sentiment": "NEUTRAL",
+      "title": "IBM’s transformation is creating a compelling opportunity for investors. Why I’m buying",
+      "titleZh": "IBM 的转型为投资者创造了绝佳的机会。我为什么要买",
+      "summary": "IBM offers a mix of defensive appeal and growth potential as its software business gains momentum and quantum computing presents a long-term opportunity.",
+      "summaryZh": "IBM 提供了防御性吸引力和增长潜力的结合，因为其软件业务势头强劲，而量子计算提供了长期机遇。",
+      "source": "CNBC Investing",
+      "url": "https://www.cnbc.com/2026/12/15/ibms-transformation-is-creating-a-compelling-opportunity-for-investors-stephanie-link-is-buying.html",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-12-lhxje2",
       "publishedAt": "2026-12-12T09:13:00.000Z",
