@@ -528,7 +528,7 @@
                             <div id="lwSmcLine" style="color:var(--text-muted); font-size:11px; margin-top:1px;">SMC结构: 扫描中</div>
                         </div>
                         <div id="flashCrashChartBanner" class="fc-chart-banner" style="display:none;">
-                            <span id="flashCrashChartText" onclick="switchMainTab('macro')" title="点击前往盘前宏观查看闪崩脆弱度与接飞刀雷达 4 维明细" style="cursor:pointer;"></span>
+                            <span id="flashCrashChartText" onclick="switchMainTab('btc'); if(typeof switchCryptoSubTab==='function') switchCryptoSubTab('radar');" title="点击前往加密战区 → 掉头与合约雷达查看闪崩脆弱度与接飞刀雷达 4 维明细" style="cursor:pointer;"></span>
                             <button type="button" class="fc-chart-close" onclick="if(typeof dismissFlashCrashChartBanner==='function') dismissFlashCrashChartBanner();" title="暂时收起此警示条">✕</button>
                         </div>
                         <div id="lwChartContainer" style="width:100%; height:100%;"></div>
@@ -872,29 +872,6 @@
                 </div>
             </div>
             <div id="macroKpiGrid" class="macro-kpi-grid"></div>
-        </div>
-
-        <div class="card" id="flashCrashRadarCard" style="border-top: 3px solid var(--neon-amber);">
-            <div class="card-title" style="flex-wrap:wrap; gap:8px;">
-                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <span>⚡ 闪崩脆弱度 &amp; 接飞刀识别雷达</span>
-                    <span class="badge" id="flashCrashVerdictBadge" style="color:var(--neon-emerald); border-color:var(--neon-emerald);">正在扫描四维微观结构...</span>
-                </div>
-                <span style="font-size:11px; color:var(--text-muted);">薄盘期权窗 · 干柴拥挤度 · 现货承接 · 价跌仓增/EQL</span>
-            </div>
-            <div id="flashCrashGrid" class="fc-radar-grid"></div>
-            <div id="flashCrashAdviceBar" class="fc-advice-bar">正在汇总多维微观风险信号...</div>
-            <div id="weekendSniperBox" class="ws-sniper-box">
-                <div class="ws-sniper-head">
-                    <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-                        <b style="font-size:12px;">🎯 周末流动性猎杀 · 4 齿轮狙击参考</b>
-                        <span class="badge" id="wsStatusBadge" style="font-size:10.5px;">扫描中...</span>
-                    </div>
-                    <button type="button" class="btn-sm" id="btnWsPreviewToggle" onclick="if(typeof toggleWeekendSniperPreview==='function') toggleWeekendSniperPreview();" style="font-size:10.5px; padding:2px 8px;" title="平日或非窗口期可一键预演 4 齿轮与盈亏比测算效果">🧪 预演模式</button>
-                </div>
-                <div id="wsGearsRow" class="ws-gears-row"></div>
-                <div id="wsPlanStrip" class="ws-plan-strip">正在根据当前供给块、未扫 EQL 与 ATR 测算伏击区间与盈亏比...</div>
-            </div>
         </div>
 
         <div class="card" id="crossMarketNewsRadarCard" style="border-top: 3px solid var(--neon-cyan);"></div>
@@ -1801,6 +1778,28 @@
 
         <div class="crypto-subview" data-crypto-subview="radar" style="display:none;">
             <div id="btcTabTurnRadarWrap"></div>
+            <div class="card" id="flashCrashRadarCard" style="border-top: 3px solid var(--neon-amber);">
+                <div class="card-title" style="flex-wrap:wrap; gap:8px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span>⚡ 闪崩脆弱度 &amp; 接飞刀识别雷达</span>
+                        <span class="badge" id="flashCrashVerdictBadge" style="color:var(--neon-emerald); border-color:var(--neon-emerald);">正在扫描四维微观结构...</span>
+                    </div>
+                    <span style="font-size:11px; color:var(--text-muted);">薄盘期权窗 · 干柴拥挤度 · 现货承接 · 价跌仓增/EQL</span>
+                </div>
+                <div id="flashCrashGrid" class="fc-radar-grid"></div>
+                <div id="flashCrashAdviceBar" class="fc-advice-bar">正在汇总多维微观风险信号...</div>
+                <div id="weekendSniperBox" class="ws-sniper-box">
+                    <div class="ws-sniper-head">
+                        <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                            <b style="font-size:12px;">🎯 周末流动性猎杀 · 4 齿轮狙击参考</b>
+                            <span class="badge" id="wsStatusBadge" style="font-size:10.5px;">扫描中...</span>
+                        </div>
+                        <button type="button" class="btn-sm" id="btnWsPreviewToggle" onclick="if(typeof toggleWeekendSniperPreview==='function') toggleWeekendSniperPreview();" style="font-size:10.5px; padding:2px 8px;" title="平日或非窗口期可一键预演 4 齿轮与盈亏比测算效果">🧪 预演模式</button>
+                    </div>
+                    <div id="wsGearsRow" class="ws-gears-row"></div>
+                    <div id="wsPlanStrip" class="ws-plan-strip">正在根据当前供给块、未扫 EQL 与 ATR 测算伏击区间与盈亏比...</div>
+                </div>
+            </div>
             <div id="cryptoDerivCompareWrap"></div>
         </div>
 
