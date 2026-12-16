@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T03:28:41.095Z",
+  "updatedAt": "2026-12-16T15:05:08.617Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,34 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-16-8sj73x",
+      "publishedAt": "2026-12-16T08:07:29.000Z",
+      "date": "2026-12-16",
+      "stage": "立项推进",
+      "sentiment": "BULL",
+      "title": "Zcash updates Zebra, clears key hurdle for quantum-resistant payments",
+      "titleZh": "",
+      "summary": "The foundation urged node operators to install Zebra 8.0.0 before Thursday’s NU8 upgrade, which will also halt new deposits into Sapling.",
+      "summaryZh": "该基金会敦促节点运营商在周四的 NU8 升级之前安装 Zebra 8.0.0，这也将停止向 Sapling 存入新资金。",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/zcash-zebra-hurdle-quantum-resistant-upgrade?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
+    {
+      "id": "auto-2026-12-16-ygwn0p",
+      "publishedAt": "2026-12-16T04:32:00.000Z",
+      "date": "2026-12-16",
+      "stage": "立项推进",
+      "sentiment": "NEUTRAL",
+      "title": "Crypto insurers could scrutinize post-quantum plans at next renewals",
+      "titleZh": "加密保险公司可以在下次续约时仔细审查后量子计划",
+      "summary": "The crypto industry’s push toward quantum resistance could also be shaped by what Relm’s CEO calls the “invisible hand of progress” — the availability of insura",
+      "summaryZh": "加密行业对量子抵抗的推动也可能受到 Relm 首席执行官所说的“进步的看不见的手”的影响——保险的可用性",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/crypto-insurers-could-scrutinize-post-quantum-plans-at-next-renewals?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-16-ex0sci",
       "publishedAt": "2026-12-16T01:55:33.000Z",
