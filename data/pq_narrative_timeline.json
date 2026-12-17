@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-16T15:05:08.617Z",
+  "updatedAt": "2026-12-17T12:23:55.970Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,34 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-17-7rdn7l",
+      "publishedAt": "2026-12-17T11:39:11.000Z",
+      "date": "2026-12-17",
+      "stage": "正式方案",
+      "sentiment": "NEUTRAL",
+      "title": "Solana co-founder eyes quantum-resistant block finality in Q1 2027",
+      "titleZh": "Solana 联合创始人预计 2027 年第一季度实现抗量子区块终结",
+      "summary": "The proposal would let validators use quantum-resistant signatures to prove block finality without changing how users sign transactions.",
+      "summaryZh": "该提案将允许验证者使用抗量子签名来证明区块的最终性，而无需改变用户签署交易的方式。",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/solana-founder-q1-2027-quantum-resistant-consensus-finality?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
+    {
+      "id": "auto-2026-12-17-xyun7c",
+      "publishedAt": "2026-12-17T09:26:02.000Z",
+      "date": "2026-12-17",
+      "stage": "激活落地",
+      "sentiment": "BULL",
+      "title": "Zcash activates quantum-resistant payments in latest network upgrade",
+      "titleZh": "Zcash 在最新的网络升级中激活抗量子支付",
+      "summary": "Zcash holders can now move their funds to addresses secured by hash-based signatures as the network begins phasing out its older privacy pool.",
+      "summaryZh": "随着网络开始逐步淘汰旧的隐私池，Zcash 持有者现在可以将资金转移到由基于哈希的签名保护的地址。",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/zcash-introduces-quantum-resistant-payments-nu8-mainnet-upgrade?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-16-8sj73x",
       "publishedAt": "2026-12-16T08:07:29.000Z",
