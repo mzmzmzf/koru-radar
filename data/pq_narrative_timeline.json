@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T12:23:55.970Z",
+  "updatedAt": "2026-12-17T23:21:23.600Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,20 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-17-9jx4io",
+      "publishedAt": "2026-12-17T21:44:08.000Z",
+      "date": "2026-12-17",
+      "stage": "立项推进",
+      "sentiment": "BULL",
+      "title": "Base forms quantum security group with Coinbase, Ledger and Uniswap",
+      "titleZh": "",
+      "summary": "The Ethereum layer-2 network is targeting a first-quarter 2027 rollout of quantum-resistant accounts, with 33 founding members coordinating technical upgrades.",
+      "summaryZh": "",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/base-forms-quantum-security-group-with-coinbase-ledger-and-uniswap?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-17-7rdn7l",
       "publishedAt": "2026-12-17T11:39:11.000Z",
