@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-18T10:25:47.795Z",
+  "updatedAt": "2026-12-18T21:37:13.480Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,20 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-18-902qkl",
+      "publishedAt": "2026-12-18T19:58:58.000Z",
+      "date": "2026-12-18",
+      "stage": "共识博弈",
+      "sentiment": "NEUTRAL",
+      "title": "Microsoft accelerates post-quantum cryptography readiness to 2027 after NSA warning",
+      "titleZh": "",
+      "summary": "The National Security Agency flagged AI discoveries as it urged vendors to speed up adoption of quantum-hardened encryption systems.",
+      "summaryZh": "",
+      "source": "CNBC Tech",
+      "url": "https://www.cnbc.com/2026/12/18/microsoft-post-quantum-cryptography.html",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-18-lh597q",
       "publishedAt": "2026-12-18T09:54:19.000Z",
