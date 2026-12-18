@@ -318,6 +318,7 @@
                         <button type="button" class="btn-sm" id="btnToggleRollingNav15m" onclick="toggleRollingNav15m()" title="独立开关：专属《15m 滚仓导航指标》，含三段式状态机、+1/5缩量回踩信号、假突破猎杀预警、15EMA±0.5ATR追踪防线与安全垫HUD">🧭 15m滚仓导航</button>
                         <button type="button" class="btn-sm" id="btnToggleThreeStagePullback" onclick="toggleThreeStagePullback()" title="独立开关：《三阶关键结构回踩战法 v2.1》，按①试盘 / ②确认 / ③顶底转换在主图标注多空关键回踩信号">🎯 三阶回踩</button>
                         <button type="button" class="btn-sm" id="btnToggleReversal123" onclick="toggleReversal123Engine()" title="独立开关：1-2-3 底部反转四步状态机 + 自动颈线横线 + 防地板加空刹车（支持参数与关键水平线配置）">📐 1-2-3反转</button>
+                        <button type="button" class="btn-sm" id="btnToggleWyckoffStages" onclick="toggleWyckoffStagesEngine()" title="独立开关：威科夫四阶段 × 三均线状态机（①吸筹蓝带 / ②拉升突破放量 / ③派发红带+滞涨 / ④砸盘破位远离飞刀，支持一键复制 Pine v5）">🏛️ 威科夫四阶段</button>
                         <button type="button" class="btn-sm" id="btnToggleAdaptiveTrail" onclick="toggleAdaptiveTrail()" title="独立开关：ATR 自适应趋势追踪丝带（绿多/橙空移动防守带）">🎗️ 追踪丝带</button>
                         <button type="button" class="btn-sm" id="btnToggleVolProfile" onclick="toggleVolumeProfileZones()" title="独立开关：历史筹码峰与流动性支撑/阻力带（显示成交量K与占比%）">📊 筹码阻力带</button>
                         <button type="button" class="btn-sm" id="btnToggleTrendPanel" onclick="toggleTrendSignalsPanel()" title="独立开关：右下角量化状态体检面板（信号得分/趋势强度/动量超买超卖）">📋 量化体检</button>
@@ -397,6 +398,24 @@
                         </label>
                     </div>
                     <button type="button" class="btn-sm" onclick="copyReversal123PineScript()" title="复制同步版 TradingView Pine Script v5 源码（含 1-2-3 反转 + 自动颈线 + 防地板加空 + alertcondition）" style="color:var(--neon-emerald);">📋 复制 Pine v5</button>
+                </div>
+                <div id="wyckoffSettingsBar" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-top:6px; border-top:1px solid var(--border-color); font-size:11px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span style="color:var(--neon-amber); font-weight:800;">🏛️ 威科夫四阶段配置:</span>
+                        <label style="display:inline-flex; align-items:center; gap:3px; color:var(--text-muted);">粘合(×ATR)
+                            <input type="number" id="wyckoffRibbonAtr" min="0.6" max="4.0" step="0.1" value="1.6" onchange="updateWyckoffStagesSettingsFromUI()" style="width:44px; padding:1px 4px; font-size:11px; border-radius:4px; border:1px solid var(--border-color); background:var(--card-bg); color:var(--text-main);">
+                        </label>
+                        <label style="display:inline-flex; align-items:center; gap:3px; color:var(--text-muted);">位阶窗口
+                            <input type="number" id="wyckoffLookback" min="30" max="180" step="10" value="60" onchange="updateWyckoffStagesSettingsFromUI()" style="width:46px; padding:1px 4px; font-size:11px; border-radius:4px; border:1px solid var(--border-color); background:var(--card-bg); color:var(--text-main);">
+                        </label>
+                        <label style="display:inline-flex; align-items:center; gap:3px; color:var(--text-muted);">放量倍数
+                            <input type="number" id="wyckoffVolMult" min="1.05" max="3.5" step="0.05" value="1.45" onchange="updateWyckoffStagesSettingsFromUI()" style="width:48px; padding:1px 4px; font-size:11px; border-radius:4px; border:1px solid var(--border-color); background:var(--card-bg); color:var(--text-main);">
+                        </label>
+                        <label style="display:inline-flex; align-items:center; gap:3px; color:var(--text-muted); cursor:pointer;"><input type="checkbox" id="wyckoffShowZones" checked onchange="updateWyckoffStagesSettingsFromUI()">蓝红箱体</label>
+                        <label style="display:inline-flex; align-items:center; gap:3px; color:var(--text-muted); cursor:pointer;"><input type="checkbox" id="wyckoffShowMarkers" checked onchange="updateWyckoffStagesSettingsFromUI()">量价标记</label>
+                        <label style="display:inline-flex; align-items:center; gap:3px; color:var(--text-muted); cursor:pointer;"><input type="checkbox" id="wyckoffShowPullbacks" checked onchange="updateWyckoffStagesSettingsFromUI()">缩量回踩</label>
+                    </div>
+                    <button type="button" class="btn-sm" onclick="copyWyckoffPineScript()" title="复制同步版 TradingView Pine Script v5 源码（威科夫四阶段 × 三均线系统 + alertcondition）" style="color:var(--neon-emerald);">📋 复制 Pine v5</button>
                 </div>
                 <div id="chartHeightControlBar" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding-top:6px; border-top:1px solid var(--border-color); font-size:11px;">
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -2222,6 +2241,7 @@
     <script src="./js/pyramid-hub.js?v=20261212-v105"></script>
     <script src="./js/rolling-nav-15m.js"></script>
     <script src="./js/reversal-123.js?v=20261216-v126"></script>
+    <script src="./js/wyckoff-stages.js?v=20261218-v132"></script>
     <script src="./js/discipline-journal.js?v=20261212-v113"></script>
     <script src="./js/whale-radar.js"></script>
     <script>
@@ -6498,6 +6518,9 @@ export default {
             }
             if (typeof drawReversal123Overlay === "function") {
                 drawReversal123Overlay(ctx, isDark, plotW, h);
+            }
+            if (typeof drawWyckoffStagesOverlay === "function") {
+                drawWyckoffStagesOverlay(ctx, isDark, plotW, h);
             }
 
             // 渲染未锁定水平线的可拖拽控制手柄指示条（方便鼠标与手指精准定位上下拖动）
