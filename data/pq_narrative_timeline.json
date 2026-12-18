@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-17T23:21:23.600Z",
+  "updatedAt": "2026-12-18T10:25:47.795Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,34 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-18-lh597q",
+      "publishedAt": "2026-12-18T09:54:19.000Z",
+      "date": "2026-12-18",
+      "stage": "正式方案",
+      "sentiment": "NEUTRAL",
+      "title": "Bitcoin developers unveil ‘Waystone’ to protect BTC from quantum theft",
+      "titleZh": "",
+      "summary": "The revised proposal would give Bitcoin users more control over how they protect their funds against future quantum computing attacks.",
+      "summaryZh": "修订后的提案将使比特币用户能够更好地控制如何保护自己的资金免受未来量子计算攻击。",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/bitcoin-developers-controversial-quantum-security-plan-waystone?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
+    {
+      "id": "auto-2026-12-18-v02zgh",
+      "publishedAt": "2026-12-18T04:43:46.000Z",
+      "date": "2026-12-18",
+      "stage": "立项推进",
+      "sentiment": "BULL",
+      "title": "Crypto firms make case for flexibility in Ethereum’s quantum upgrade",
+      "titleZh": "加密货币公司为以太坊量子升级提供了灵活性",
+      "summary": "Crypto firms have warned that Ethereum developers’ choices for supported quantum-resistant signature schemes could have regulatory compliance and cost implicati",
+      "summaryZh": "加密货币公司警告说，以太坊开发人员选择支持的抗量子签名方案可能会影响监管合规性和成本。",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/crypto-firms-make-case-for-flexibility-in-ethereums-quantum-upgrade?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-17-9jx4io",
       "publishedAt": "2026-12-17T21:44:08.000Z",
