@@ -2,9 +2,11 @@ name: Auto Update KOSPI 200 History
 
 on:
   schedule:
-    # Mon-Fri 07:45 UTC (15:45 BJT / 16:45 KST) + backup 09:30 UTC (17:30 BJT / 18:30 KST)
-    - cron: '45 7 * * 1-5'
-    - cron: '30 9 * * 1-5'
+    # Mon-Fri off-peak minutes to avoid GitHub Actions free-tier cron drops:
+    # 07:17 UTC (15:17 BJT / 16:17 KST), 09:23 UTC (17:23 BJT), 11:13 UTC (19:13 BJT)
+    - cron: '17 7 * * 1-5'
+    - cron: '23 9 * * 1-5'
+    - cron: '13 11 * * 1-5'
   workflow_dispatch:
 
 permissions:
