@@ -1,14 +1,14 @@
-// 🏛️ 威科夫四阶段 × 三均线状态机插件 (v132 · 低耦合独立模块)
+// 🏛️ 威科夫四阶段 × 三均线状态机插件 (v133 · 清爽实战版 · 低耦合独立模块)
 // 与 pinescript/wyckoff_3ema_stages.pine 1:1 对齐：
-// 1. 基于 10 EMA / 15 EMA / 50 MA + ATR 归一带宽/斜率 + 相对位置分位，严格使用已收盘 K 线判定四阶段（零重绘）
-//    ① 吸筹 (Accumulation) -> 蓝色支撑箱体
-//    ② 拉升 (Markup)       -> 突破放量 + 可选缩量回踩均线提示
-//    ③ 派发 (Distribution) -> 红色阻力箱体 + 高位放量滞涨警告
+// 1. 严格基于已收盘 K 线判定四阶段（零重绘）：
+//    ① 吸筹 (Accumulation) -> 蓝色支撑箱体（过滤下跌中继假吸筹）
+//    ② 拉升 (Markup)       -> 突破放量（默认关闭碎回踩标，减少与三阶回踩重影）
+//    ③ 派发 (Distribution) -> 红色阻力箱体 + 高位放量滞涨警告（含下跌中继再派发）
 //    ④ 砸盘 (Markdown)     -> 破位放量 + 远离飞刀纪律提示
-// 2. 自动错开 1-2-3 反转 HUD 高度，互不遮挡；支持一键复制 TradingView Pine Script v5 源码
+// 2. 至少横盘 6 根才成箱，图上最多保留最近 2 个大箱体，彻底消灭碎方块
 
 (function () {
-    const STORAGE_KEY = "quant_wyckoff_stages_cfg_v1";
+    const STORAGE_KEY = "quant_wyckoff_stages_cfg_v2";
 
     const DEFAULT_CFG = {
         enabled: false,
@@ -16,11 +16,12 @@
         slopeAtrMax: 0.18,      // 50 MA 走平斜率上限（每根变化 × ATR14）
         rangeLookback: 60,      // 判断相对高低位区间的回看窗口
         volMult: 1.45,          // 放量倍数门槛（× Vol_MA20）
-        confirmBars: 2,         // 阶段切换最小连续确认根数（防震荡频繁闪烁）
+        confirmBars: 2,         // 阶段切换最小连续确认根数
+        minZoneBars: 6,         // 最小成箱根数（过滤 3-4 根短暂毛刺）
         showZones: true,        // 显示蓝色吸筹带 / 红色派发带
         showVolMarkers: true,   // 显示 突破放量 / 放量滞涨 / 破位放量
-        showPullbacks: true,    // 拉升期显示 缩量回踩均线 提示
-        maxZones: 2             // 最多保留最近 N 个吸筹带与 N 个派发带
+        showPullbacks: false,   // 默认关闭缩量回踩标（避免与三阶回踩重影）
+        maxZones: 2             // 图上最多保留最近 2 个大箱体
     };
 
     const STAGE_META = {
@@ -28,7 +29,7 @@
             code: 1,
             name: "① 吸筹 (Accumulation)",
             short: "① 吸筹",
-            tip: "三均线粘合走平 · 横盘磨盘，耐心等放量突破",
+            tip: "50MA走平+三均线粘合 · 底部磨盘，耐心等放量突破",
             bgDark: "rgba(30, 58, 138, 0.92)",
             bgLight: "rgba(37, 99, 235, 0.92)",
             border: "#93c5fd"
@@ -44,9 +45,9 @@
         },
         DISTRIB: {
             code: 3,
-            name: "③ 派发 (Distribution)",
+            name: "③ 派发 / 再派发 (Distribution)",
             short: "③ 派发",
-            tip: "高位滞涨/50MA走平 · 筹码派发区，防范虚假突破",
+            tip: "高位滞涨或下跌中继横盘 · 防范假突破与向下破位",
             bgDark: "rgba(146, 64, 14, 0.92)",
             bgLight: "rgba(217, 119, 6, 0.92)",
             border: "#fcd34d"
@@ -137,19 +138,19 @@
             ribbonAtr: null,
             slopeAtr: null,
             posPct: null,
+            zones: [],
             accumZones: [],
             distribZones: [],
             markers: [],
             activeZone: null
         };
-        if (!Array.isArray(candles) || candles.length < 60) return empty;
+        if (!Array.isArray(candles) || candles.length < 72) return empty;
 
         const n = candles.length;
         const closedEnd = n - 2;
         const closes = candles.map(c => Number(c.close) || 0);
         const vols = candles.map(c => Number(c.vol) || 0);
 
-        // 优先使用缓存里已算好的均线，若缺失则本地精确补算
         const ema10Arr = calcEma(closes, 10);
         const ema15Arr = calcEma(closes, 15);
         const ma50Arr = calcSma(closes, 50);
@@ -161,14 +162,14 @@
         const lookback = Math.max(30, Math.min(180, Math.round(Number(cCfg.rangeLookback) || 60)));
         const volMult = Math.max(1.05, Math.min(3.5, Number(cCfg.volMult) || 1.45));
         const confirmBars = Math.max(1, Math.min(5, Math.round(Number(cCfg.confirmBars) || 2)));
+        const minZoneBars = Math.max(4, Math.min(20, Math.round(Number(cCfg.minZoneBars) || 6)));
         const maxZones = Math.max(1, Math.min(4, Math.round(Number(cCfg.maxZones) || 2)));
 
         let stage = "ACCUM";
         let pendingStage = null;
         let pendingCount = 0;
 
-        const accumZones = [];
-        const distribZones = [];
+        const allZones = [];
         let activeZone = null;
         const markers = [];
         let lastMarkerIdx = { BREAKOUT: -99, STALL: -99, BREAKDOWN: -99, PULLBACK: -99 };
@@ -177,24 +178,27 @@
         let lastSlopeAtr = null;
         let lastPosPct = null;
 
-        const startIdx = Math.max(55, 20);
+        const startIdx = 70;
         for (let i = startIdx; i <= closedEnd; i++) {
             const c = candles[i];
             const ema10 = Number.isFinite(c.ema10) ? c.ema10 : ema10Arr[i];
             const ema15 = Number.isFinite(c.ema15) ? c.ema15 : ema15Arr[i];
             const ma50 = Number.isFinite(c.ma50) ? c.ma50 : ma50Arr[i];
-            const ma50Prev = Number.isFinite(candles[i - 5].ma50) ? candles[i - 5].ma50 : ma50Arr[i - 5];
+            const ma50Prev5 = Number.isFinite(candles[i - 5].ma50) ? candles[i - 5].ma50 : ma50Arr[i - 5];
+            const ma50Prev20 = Number.isFinite(candles[i - 20].ma50) ? candles[i - 20].ma50 : ma50Arr[i - 20];
             const atr = atrArr[i];
             const volMa = volMa20Arr[i];
-            if (!Number.isFinite(ema10) || !Number.isFinite(ema15) || !Number.isFinite(ma50) || !Number.isFinite(ma50Prev) || !Number.isFinite(atr) || atr <= 0) {
+            if (!Number.isFinite(ema10) || !Number.isFinite(ema15) || !Number.isFinite(ma50) || !Number.isFinite(ma50Prev5) || !Number.isFinite(ma50Prev20) || !Number.isFinite(atr) || atr <= 0) {
                 continue;
             }
 
             const ribbon = Math.max(ema10, ema15, ma50) - Math.min(ema10, ema15, ma50);
             const ribbonAtr = ribbon / atr;
-            const slopeAtr = (ma50 - ma50Prev) / (5 * atr);
+            const slopeAtr = (ma50 - ma50Prev5) / (5 * atr);
+            const macroSlopeAtr = (ma50 - ma50Prev20) / (20 * atr);
+            // 大趋势下行过滤：MA50 20根趋势仍向下且价格未有效站上 MA50，不允许把半山腰横盘误标成「蓝色吸筹」
+            const macroDowntrend = macroSlopeAtr < -0.025 && c.close < ma50 + 0.3 * atr;
 
-            // 计算过去 lookback 根内相对价格分位 (0 = 区间底部, 1 = 区间顶部)
             const lbStart = Math.max(0, i - lookback + 1);
             let hh = -Infinity;
             let ll = Infinity;
@@ -222,43 +226,47 @@
             const isBullBar = c.close > c.open;
             const isBearBar = c.close < c.open;
 
-            // 检测高位放量滞涨特征（放量但实体短/长上影/高位收阴）
-            const isStallBar = highVol && posPct >= 0.58 && (
-                (body / barRange <= 0.48) ||
+            const isStallBar = highVol && posPct >= 0.62 && (
+                (body / barRange <= 0.46) ||
                 (upperWick / barRange >= 0.38) ||
                 (isBearBar && c.close >= ma50)
             );
 
-            // 最近活跃吸筹/派发箱体参考边界
-            const latestAccum = accumZones.length ? accumZones[accumZones.length - 1] : null;
-            const latestDistrib = distribZones.length ? distribZones[distribZones.length - 1] : null;
+            // 查找最近已成箱的吸筹/派发参考边界
+            let latestAccum = null;
+            let latestDistrib = null;
+            for (let z = allZones.length - 1; z >= 0; z--) {
+                const zn = allZones[z];
+                if (!latestAccum && zn.type === "ACCUM" && zn.bars >= minZoneBars) latestAccum = zn;
+                if (!latestDistrib && zn.type === "DISTRIB" && zn.bars >= minZoneBars) latestDistrib = zn;
+                if (latestAccum && latestDistrib) break;
+            }
 
-            // 推断候选阶段（结合当前阶段记忆，保证 ①->②->③->④ 循环逻辑合理）
             const brokeAccumHighVol = Boolean(latestAccum && c.close > latestAccum.high && c.close > ma50 && highVol && isBullBar);
             const brokeDistribLowVol = Boolean(latestDistrib && c.close < latestDistrib.low && c.close < ma50 && highVol && isBearBar);
+
             let rawStage = stage;
             if ((bullAlign && slopeAtr > 0.035 && (!isCompressed || (latestAccum && c.close > latestAccum.high))) || brokeAccumHighVol) {
                 rawStage = "MARKUP";
             } else if ((bearAlign && slopeAtr < -0.035 && (!isCompressed || (latestDistrib && c.close < latestDistrib.low))) || brokeDistribLowVol) {
                 rawStage = "MARKDOWN";
-            } else if ((isCompressed && isFlat) || (isFlat && Math.abs(c.close - ma50) <= 1.6 * atr)) {
-                if (stage === "MARKUP" || stage === "DISTRIB") {
+            } else if ((isCompressed && isFlat) || (isFlat && Math.abs(c.close - ma50) <= 1.5 * atr)) {
+                if (macroDowntrend) {
+                    // 下跌通道半山腰横盘 -> 归为再派发警戒，不误标蓝色吸筹
+                    rawStage = "DISTRIB";
+                } else if (stage === "MARKUP" || stage === "DISTRIB") {
                     rawStage = posPct >= 0.45 ? "DISTRIB" : "ACCUM";
                 } else {
                     rawStage = posPct <= 0.55 ? "ACCUM" : "DISTRIB";
                 }
-            } else if (stage === "MARKUP" && (ema10 <= ema15 || isStallBar) && posPct >= 0.55) {
+            } else if (stage === "MARKUP" && (ema10 <= ema15 || isStallBar) && posPct >= 0.58) {
                 rawStage = "DISTRIB";
-            } else if (stage === "MARKDOWN" && (ema10 >= ema15) && posPct <= 0.45) {
+            } else if (stage === "MARKDOWN" && !macroDowntrend && ema10 >= ema15 && posPct <= 0.45) {
                 rawStage = "ACCUM";
             }
 
-            // 连续 confirmBars 根确认后正式切换阶段（突破/破位放量允许 1 根快切）
             const prevStage = stage;
-            const fastSwitch = (
-                (rawStage === "MARKUP" && highVol && isBullBar && latestAccum && c.close > latestAccum.high) ||
-                (rawStage === "MARKDOWN" && highVol && isBearBar && latestDistrib && c.close < latestDistrib.low)
-            );
+            const fastSwitch = brokeAccumHighVol || brokeDistribLowVol;
 
             if (rawStage !== stage) {
                 if (fastSwitch) {
@@ -282,30 +290,22 @@
                 pendingCount = 0;
             }
 
-            // 维护吸筹/派发箱体区间
+            // 维护吸筹/派发候选箱体（只有达到 minZoneBars 才会被渲染，防碎框）
             if (stage === "ACCUM" || stage === "DISTRIB") {
                 const zoneType = stage;
-                if (!activeZone || activeZone.type !== zoneType || (i - activeZone.endIdx) > 12) {
-                    // 取前 3 根起算初始区间，防止单根毛刺过窄
-                    let zHigh = c.high;
-                    let zLow = c.low;
-                    for (let k = Math.max(startIdx, i - 2); k <= i; k++) {
-                        if (candles[k].high > zHigh) zHigh = candles[k].high;
-                        if (candles[k].low < zLow) zLow = candles[k].low;
-                    }
+                if (!activeZone || activeZone.type !== zoneType || (i - activeZone.endIdx) > 10) {
                     activeZone = {
                         type: zoneType,
-                        startIdx: Math.max(startIdx, i - 2),
-                        startTime: candles[Math.max(startIdx, i - 2)].time,
+                        startIdx: i,
+                        startTime: c.time,
                         endIdx: i,
                         endTime: c.time,
-                        high: zHigh,
-                        low: zLow,
-                        bars: 3,
+                        high: c.high,
+                        low: c.low,
+                        bars: 1,
                         active: true
                     };
-                    if (zoneType === "ACCUM") accumZones.push(activeZone);
-                    else distribZones.push(activeZone);
+                    allZones.push(activeZone);
                 } else {
                     activeZone.endIdx = i;
                     activeZone.endTime = c.time;
@@ -318,8 +318,8 @@
                 activeZone = null;
             }
 
-            // 生成核心量价标记（间距去重，防画面拥挤）
-            if (stage === "MARKUP" && isBullBar && highVol && (i - lastMarkerIdx.BREAKOUT >= 8)) {
+            // 生成核心量价标记（加大间距去重 >=10 根，只留高价值信号）
+            if (stage === "MARKUP" && isBullBar && highVol && (i - lastMarkerIdx.BREAKOUT >= 10)) {
                 const justEntered = prevStage !== "MARKUP";
                 const brokeAccum = latestAccum && c.close > latestAccum.high && candles[i - 1].close <= latestAccum.high * 1.005;
                 if (justEntered || brokeAccum) {
@@ -335,7 +335,7 @@
                 }
             }
 
-            if ((stage === "DISTRIB" || (stage === "MARKUP" && posPct >= 0.72)) && isStallBar && (i - lastMarkerIdx.STALL >= 7)) {
+            if ((stage === "DISTRIB" || (stage === "MARKUP" && posPct >= 0.72)) && isStallBar && (i - lastMarkerIdx.STALL >= 10)) {
                 lastMarkerIdx.STALL = i;
                 markers.push({
                     kind: "STALL",
@@ -347,7 +347,7 @@
                 });
             }
 
-            if (stage === "MARKDOWN" && isBearBar && highVol && (i - lastMarkerIdx.BREAKDOWN >= 8)) {
+            if (stage === "MARKDOWN" && isBearBar && highVol && (i - lastMarkerIdx.BREAKDOWN >= 10)) {
                 const justEntered = prevStage !== "MARKDOWN";
                 const brokeDistrib = latestDistrib && c.close < latestDistrib.low && candles[i - 1].close >= latestDistrib.low * 0.995;
                 if (justEntered || brokeDistrib) {
@@ -363,8 +363,7 @@
                 }
             }
 
-            // 拉升期缩量回踩 EMA10/15 提示（排除单根巨阳追高）
-            if (cCfg.showPullbacks && stage === "MARKUP" && bullAlign && (i - lastMarkerIdx.PULLBACK >= 6)) {
+            if (cCfg.showPullbacks && stage === "MARKUP" && bullAlign && (i - lastMarkerIdx.PULLBACK >= 8)) {
                 const touchedRibbon = c.low <= ema10 * 1.002 && c.close >= ema15 * 0.998;
                 const lowVol = volRatio <= 1.05;
                 const notGiantCandle = body <= 1.6 * atr;
@@ -382,16 +381,16 @@
             }
         }
 
-        // 若当前仍处于吸筹/派发，将箱体右沿延伸到最新 K 线方便实时观察
         const lastBar = candles[n - 1];
-        if (activeZone && lastBar) {
+        if (activeZone && activeZone.bars >= minZoneBars && lastBar) {
             activeZone.endIdx = n - 1;
             activeZone.endTime = lastBar.time;
         }
 
-        // 过滤过短的噪点箱体（至少 4 根 K 线，或当前正在进行中）
-        const cleanAccum = accumZones.filter(z => z.active || z.bars >= 4).slice(-maxZones);
-        const cleanDistrib = distribZones.filter(z => z.active || z.bars >= 4).slice(-maxZones);
+        // 只保留满足 minZoneBars 的最近 maxZones 个大箱体，画面极致清爽
+        const validZones = allZones.filter(z => z.bars >= minZoneBars).slice(-maxZones);
+        const accumZones = validZones.filter(z => z.type === "ACCUM");
+        const distribZones = validZones.filter(z => z.type === "DISTRIB");
 
         return {
             enabled: Boolean(cCfg.enabled),
@@ -400,16 +399,17 @@
             ribbonAtr: lastRibbonAtr,
             slopeAtr: lastSlopeAtr,
             posPct: lastPosPct,
-            accumZones: cleanAccum,
-            distribZones: cleanDistrib,
-            markers: markers.slice(-16),
-            activeZone
+            zones: validZones,
+            accumZones,
+            distribZones,
+            markers: markers.slice(-12),
+            activeZone: (activeZone && activeZone.bars >= minZoneBars) ? activeZone : null
         };
     };
 
-    // 主图 Canvas 叠加渲染（低耦合接入 renderDrawOverlayImmediate）
+    // 主图 Canvas 叠加渲染
     window.drawWyckoffStagesOverlay = function (ctx, isDark, plotW, canvasH) {
-        if (!cfg.enabled || !Array.isArray(lwLastDataCache) || lwLastDataCache.length < 60) {
+        if (!cfg.enabled || !Array.isArray(lwLastDataCache) || lwLastDataCache.length < 72) {
             window.lwLastWyckoffSnapshot = null;
             return;
         }
@@ -422,9 +422,9 @@
 
         ctx.save();
 
-        // 1. 绘制蓝色吸筹带 / 红色派发带（紧贴原图视觉语义）
-        if (cfg.showZones) {
-            const drawZone = (z) => {
+        // 1. 绘制最近 2 个大箱体（蓝=吸筹支撑，红=派发/再派发阻力）
+        if (cfg.showZones && snap.zones.length) {
+            snap.zones.forEach((z) => {
                 const x1 = timeToOverlayX(z.startTime);
                 const x2 = timeToOverlayX(z.endTime);
                 const yTop = priceToOverlayY(z.high);
@@ -434,15 +434,15 @@
                 const right = z.active
                     ? plotW
                     : (x2 !== null ? Math.min(plotW, x2) : plotW);
-                if (right <= left + 6) return;
+                if (right <= left + 8) return;
                 const boxTop = Math.max(4, Math.min(yTop, yBot));
-                const boxH = Math.max(10, Math.abs(yBot - yTop));
+                const boxH = Math.max(12, Math.abs(yBot - yTop));
                 if (boxTop > canvasH - 4 || boxTop + boxH < 4) return;
 
                 const isAccum = z.type === "ACCUM";
                 const fillCol = isAccum
-                    ? (isDark ? "rgba(59, 130, 246, 0.14)" : "rgba(59, 130, 246, 0.13)")
-                    : (isDark ? "rgba(239, 68, 68, 0.14)" : "rgba(239, 68, 68, 0.13)");
+                    ? (isDark ? "rgba(59, 130, 246, 0.13)" : "rgba(59, 130, 246, 0.12)")
+                    : (isDark ? "rgba(239, 68, 68, 0.13)" : "rgba(239, 68, 68, 0.12)");
                 const borderCol = isAccum
                     ? (isDark ? "rgba(96, 165, 250, 0.72)" : "rgba(37, 99, 235, 0.72)")
                     : (isDark ? "rgba(248, 113, 113, 0.72)" : "rgba(220, 38, 38, 0.72)");
@@ -462,7 +462,6 @@
                 ctx.lineTo(right, boxTop + boxH);
                 ctx.stroke();
 
-                // 箱体标签胶囊（放在右上或左上不遮挡价格轴）
                 ctx.setLineDash([]);
                 ctx.font = "800 10px -apple-system, BlinkMacSystemFont, monospace";
                 ctx.textBaseline = "middle";
@@ -484,13 +483,10 @@
                 ctx.fillStyle = "#ffffff";
                 ctx.fillText(lbl, lx + 6, ly + pillH / 2 + 0.5);
                 ctx.restore();
-            };
-
-            snap.accumZones.forEach(drawZone);
-            snap.distribZones.forEach(drawZone);
+            });
         }
 
-        // 2. 绘制量价关键标记（突破放量 / 放量滞涨 / 破位放量 / 缩量回踩）
+        // 2. 绘制核心量价标记
         if (cfg.showVolMarkers && snap.markers.length) {
             const placedBoxes = [];
             ctx.save();
@@ -524,7 +520,6 @@
                 by = Math.max(8, Math.min(canvasH - pillH - 8, by));
                 placedBoxes.push({ x: bx, y: by, w: pillW, h: pillH });
 
-                // 短引线
                 ctx.strokeStyle = bgCol;
                 ctx.lineWidth = 1.2;
                 ctx.setLineDash([2, 2]);
@@ -533,7 +528,6 @@
                 ctx.lineTo(x, isBelow ? by : by + pillH);
                 ctx.stroke();
 
-                // 胶囊
                 ctx.setLineDash([]);
                 ctx.fillStyle = bgCol;
                 ctx.beginPath();
@@ -550,7 +544,7 @@
             ctx.restore();
         }
 
-        // 3. 左上角威科夫阶段 HUD 浮条（若同时开启 1-2-3 反转，自动下移避免重叠）
+        // 3. 左上角威科夫阶段 HUD 浮条（自动避开 1-2-3 反转浮条）
         const rev123On = typeof window.isReversal123Enabled === "function" && window.isReversal123Enabled();
         const hudY = rev123On ? 76 : 44;
         const meta = snap.meta;
@@ -619,7 +613,7 @@
         if (typeof renderDrawOverlay === "function") renderDrawOverlay();
         if (typeof showToast === "function") {
             showToast(cfg.enabled
-                ? "🏛️ 已开启【威科夫四阶段 × 三均线状态机】（吸筹/拉升/派发/砸盘）"
+                ? "🏛️ 已开启【威科夫四阶段 × 三均线状态机】（清爽版：过滤假吸筹+最多2箱体）"
                 : "已关闭威科夫四阶段指标");
         }
     };
@@ -650,7 +644,7 @@
             if (!res.ok) throw new Error("fetch failed");
             const code = await res.text();
             await navigator.clipboard.writeText(code);
-            if (typeof showToast === "function") showToast("📋 已复制 TradingView Pine Script v5（威科夫四阶段 × 三均线系统）");
+            if (typeof showToast === "function") showToast("📋 已复制清爽实战版 Pine Script v5（右下角面板 + 防假吸筹 + 最多2大箱体）");
         } catch (e) {
             if (typeof showToast === "function") showToast("⚠️ 请直接打开仓库 pinescript/wyckoff_3ema_stages.pine 复制");
         }

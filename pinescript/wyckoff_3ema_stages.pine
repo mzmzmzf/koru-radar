@@ -1,14 +1,15 @@
 //@version=5
-indicator("🏛️ 威科夫四阶段 × 三均线系统 (Wyckoff 4-Stage 3-EMA)", shorttitle="威科夫四阶段", overlay=true, max_boxes_count=30, max_labels_count=80)
+indicator("🏛️ 威科夫四阶段 × 三均线系统 (清爽实战版)", shorttitle="威科夫四阶段", overlay=true, max_boxes_count=10, max_labels_count=60)
 
 // =========================================================================
-// 1. 参数设置（与网页终端 js/wyckoff-stages.js 1:1 对齐，零重绘）
+// 1. 参数设置（与网页终端 js/wyckoff-stages.js v133 1:1 对齐，零重绘）
+//    针对多指标同屏优化：默认不重复画三均线与碎回踩标，HUD 固定右下角防遮挡
 // =========================================================================
 grpMa   = "三均线配置 (10EMA / 15EMA / 50MA)"
 lenE10  = input.int(10, "快速 EMA", minval=3, group=grpMa)
 lenE15  = input.int(15, "中速 EMA", minval=5, group=grpMa)
 lenM50  = input.int(50, "趋势 MA",  minval=20, group=grpMa)
-showMas = input.bool(true, "绘制三均线", group=grpMa)
+showMas = input.bool(false, "额外绘制三均线（图上已有均线时建议关）", group=grpMa)
 
 grpWyk        = "威科夫四阶段状态机"
 ribbonAtrMax  = input.float(1.6,  "粘合带宽上限 (×ATR14)", minval=0.6, maxval=4.0, step=0.1, group=grpWyk)
@@ -16,13 +17,16 @@ slopeAtrMax   = input.float(0.18, "50MA 走平斜率上限",     minval=0.05, ma
 rangeLookback = input.int(60,     "高低位分位回看窗口",     minval=30, maxval=180, group=grpWyk)
 volMult       = input.float(1.45, "放量倍数门槛 (×20均量)", minval=1.05, maxval=3.5, step=0.05, group=grpWyk)
 confirmBars   = input.int(2,      "阶段切换确认根数",       minval=1, maxval=5, group=grpWyk)
+minZoneBars   = input.int(6,      "最小成箱根数（过滤碎框）", minval=4, maxval=20, group=grpWyk)
+maxZones      = input.int(2,      "最多保留最近大箱体数",    minval=1, maxval=4, group=grpWyk)
 
-grpVis        = "视觉与提示"
+grpVis        = "视觉与防遮挡"
 showZones     = input.bool(true,  "显示蓝色吸筹带 / 红色派发带", group=grpVis)
 showVolLabels = input.bool(true,  "显示 突破放量 / 放量滞涨 / 破位放量", group=grpVis)
-showPullbacks = input.bool(true,  "拉升期显示 缩量回踩均线", group=grpVis)
+showPullbacks = input.bool(false, "拉升期显示 缩量回踩均线（避免与三阶回踩重影）", group=grpVis)
 showBgTint    = input.bool(false, "叠加极淡背景阶段色", group=grpVis)
-showHudTable  = input.bool(true,  "显示右上角阶段与纪律面板", group=grpVis)
+showHudTable  = input.bool(true,  "显示阶段与纪律 HUD 面板", group=grpVis)
+hudPosStr     = input.string("右下角", "HUD 面板位置", options=["右下角", "左下角", "左上角", "右上角"], group=grpVis)
 
 // =========================================================================
 // 2. 基础指标计算
@@ -37,9 +41,12 @@ plot(showMas ? ema10 : na, "10 EMA", color=color.new(#06b6d4, 0), linewidth=2)
 plot(showMas ? ema15 : na, "15 EMA", color=color.new(#d946ef, 0), linewidth=2)
 plot(showMas ? ma50  : na, "50 MA",  color=color.new(#f59e0b, 0), linewidth=2)
 
-ribbon    = math.max(ema10, math.max(ema15, ma50)) - math.min(ema10, math.min(ema15, ma50))
-ribbonAtr = atr14 > 0 ? ribbon / atr14 : 0.0
-slopeAtr  = atr14 > 0 ? (ma50 - ma50[5]) / (5.0 * atr14) : 0.0
+ribbon        = math.max(ema10, math.max(ema15, ma50)) - math.min(ema10, math.min(ema15, ma50))
+ribbonAtr     = atr14 > 0 ? ribbon / atr14 : 0.0
+slopeAtr      = atr14 > 0 ? (ma50 - ma50[5]) / (5.0 * atr14) : 0.0
+macroSlopeAtr = atr14 > 0 ? (ma50 - ma50[20]) / (20.0 * atr14) : 0.0
+// 大趋势下行过滤：防止下降通道半山腰横盘被误标成“蓝色吸筹”
+macroDowntrend = macroSlopeAtr < -0.025 and close < ma50 + 0.3 * atr14
 
 hh     = ta.highest(high, rangeLookback)
 ll     = ta.lowest(low, rangeLookback)
@@ -58,22 +65,27 @@ upperWick = high - math.max(open, close)
 isBullBar = close > open
 isBearBar = close < open
 
-isStallBar = highVol and posPct >= 0.58 and ((body / barRange <= 0.48) or (upperWick / barRange >= 0.38) or (isBearBar and close >= ma50))
+isStallBar = highVol and posPct >= 0.62 and ((body / barRange <= 0.46) or (upperWick / barRange >= 0.38) or (isBearBar and close >= ma50))
 
 // =========================================================================
-// 3. 四阶段状态机 (1=吸筹, 2=拉升, 3=派发, 4=砸盘) — 仅在收盘确认
+// 3. 四阶段状态机 (1=吸筹, 2=拉升, 3=派发/再派发, 4=砸盘) — 零重绘
 // =========================================================================
 var int   stage        = 1
 var int   pendingStage = 0
 var int   pendingCount = 0
 
-var float lastAccumHigh   = na
-var float lastDistribLow  = na
-var box   activeBox       = na
-var int   activeBoxStage  = 0
-var float activeBoxHigh   = na
-var float activeBoxLow    = na
-var int   activeBoxEndBar = 0
+var float lastAccumHigh  = na
+var float lastDistribLow = na
+
+// 候选箱体追踪：只有持续 >= minZoneBars 根才真正画上图表
+var int   candStage    = 0
+var int   candStartBar = 0
+var int   candEndBar   = 0
+var int   candBars     = 0
+var float candHigh     = na
+var float candLow      = na
+var box   activeBox    = na
+var box[] boxQueue     = array.new_box()
 
 var int lastBreakoutBar  = -100
 var int lastStallBar     = -100
@@ -90,17 +102,19 @@ if (bullAlign and slopeAtr > 0.035 and (not isCompressed or (not na(lastAccumHig
     rawStage := 2
 else if (bearAlign and slopeAtr < -0.035 and (not isCompressed or (not na(lastDistribLow) and close < lastDistribLow))) or brokeDistribLowVol
     rawStage := 4
-else if (isCompressed and isFlat) or (isFlat and math.abs(close - ma50) <= 1.6 * atr14)
-    if stage == 2 or stage == 3
+else if (isCompressed and isFlat) or (isFlat and math.abs(close - ma50) <= 1.5 * atr14)
+    if macroDowntrend
+        rawStage := 3
+    else if stage == 2 or stage == 3
         rawStage := posPct >= 0.45 ? 3 : 1
     else
         rawStage := posPct <= 0.55 ? 1 : 3
-else if stage == 2 and (ema10 <= ema15 or isStallBar) and posPct >= 0.55
+else if stage == 2 and (ema10 <= ema15 or isStallBar) and posPct >= 0.58
     rawStage := 3
-else if stage == 4 and (ema10 >= ema15) and posPct <= 0.45
+else if stage == 4 and not macroDowntrend and ema10 >= ema15 and posPct <= 0.45
     rawStage := 1
 
-fastSwitch = (rawStage == 2 and highVol and isBullBar and not na(lastAccumHigh) and close > lastAccumHigh) or (rawStage == 4 and highVol and isBearBar and not na(lastDistribLow) and close < lastDistribLow)
+fastSwitch = brokeAccumHighVol or brokeDistribLowVol
 
 if barstate.isconfirmed
     if rawStage != stage
@@ -123,44 +137,56 @@ if barstate.isconfirmed
         pendingCount := 0
 
 // =========================================================================
-// 4. 蓝色吸筹带 / 红色派发带动态绘制
+// 4. 蓝/红大箱体绘制（达到 minZoneBars 才落图，最多只保留最近 maxZones 个）
 // =========================================================================
-if barstate.isconfirmed and showZones
+if barstate.isconfirmed
     if stage == 1 or stage == 3
-        if na(activeBox) or activeBoxStage != stage or (bar_index - activeBoxEndBar) > 12
-            zH = math.max(high, math.max(nz(high[1], high), nz(high[2], high)))
-            zL = math.min(low,  math.min(nz(low[1], low),  nz(low[2], low)))
-            bgC = stage == 1 ? color.new(#3b82f6, 86) : color.new(#ef4444, 86)
-            bdC = stage == 1 ? color.new(#3b82f6, 25) : color.new(#ef4444, 25)
-            txt = stage == 1 ? "① 吸筹支撑区" : "③ 派发阻力区"
-            activeBox       := box.new(math.max(0, bar_index - 2), zH, bar_index, zL, bgcolor=bgC, border_color=bdC, border_width=1, text=txt, text_color=bdC, text_size=size.small, text_halign=text.align_right, text_valign=stage == 1 ? text.align_bottom : text.align_top)
-            activeBoxStage  := stage
-            activeBoxHigh   := zH
-            activeBoxLow    := zL
-            activeBoxEndBar := bar_index
+        if candStage != stage or (bar_index - candEndBar) > 10
+            candStage    := stage
+            candStartBar := bar_index
+            candEndBar   := bar_index
+            candBars     := 1
+            candHigh     := high
+            candLow      := low
+            activeBox    := na
         else
-            activeBoxHigh   := math.max(activeBoxHigh, high)
-            activeBoxLow    := math.min(activeBoxLow, low)
-            activeBoxEndBar := bar_index
-            box.set_right(activeBox, bar_index)
-            box.set_top(activeBox, activeBoxHigh)
-            box.set_bottom(activeBox, activeBoxLow)
+            candEndBar := bar_index
+            candBars   += 1
+            candHigh   := math.max(candHigh, high)
+            candLow    := math.min(candLow, low)
 
-        if stage == 1
-            lastAccumHigh := activeBoxHigh
-        else
-            lastDistribLow := activeBoxLow
+        if candBars >= minZoneBars
+            if stage == 1
+                lastAccumHigh := candHigh
+            else
+                lastDistribLow := candLow
+
+            if showZones
+                if na(activeBox)
+                    bgC = stage == 1 ? color.new(#3b82f6, 87) : color.new(#ef4444, 87)
+                    bdC = stage == 1 ? color.new(#2563eb, 25) : color.new(#dc2626, 25)
+                    txt = stage == 1 ? "① 吸筹支撑区" : "③ 派发阻力区"
+                    activeBox := box.new(candStartBar, candHigh, bar_index, candLow, bgcolor=bgC, border_color=bdC, border_width=1, text=txt, text_color=bdC, text_size=size.small, text_halign=text.align_right, text_valign=stage == 1 ? text.align_bottom : text.align_top)
+                    array.push(boxQueue, activeBox)
+                    while array.size(boxQueue) > maxZones
+                        oldBox = array.shift(boxQueue)
+                        box.delete(oldBox)
+                else
+                    box.set_right(activeBox, bar_index)
+                    box.set_top(activeBox, candHigh)
+                    box.set_bottom(activeBox, candLow)
     else
-        activeBox      := na
-        activeBoxStage := 0
+        candStage := 0
+        candBars  := 0
+        activeBox := na
 
 // =========================================================================
-// 5. 量价关键事件标注
+// 5. 核心量价大信号标注（间距 >=10 根，保持清爽）
 // =========================================================================
-evBreakout  = barstate.isconfirmed and stage == 2 and isBullBar and highVol and (bar_index - lastBreakoutBar >= 8) and (prevStage != 2 or (not na(lastAccumHigh) and close > lastAccumHigh and close[1] <= lastAccumHigh * 1.005))
-evStall     = barstate.isconfirmed and (stage == 3 or (stage == 2 and posPct >= 0.72)) and isStallBar and (bar_index - lastStallBar >= 7)
-evBreakdown = barstate.isconfirmed and stage == 4 and isBearBar and highVol and (bar_index - lastBreakdownBar >= 8) and (prevStage != 4 or (not na(lastDistribLow) and close < lastDistribLow and close[1] >= lastDistribLow * 0.995))
-evPullback  = barstate.isconfirmed and showPullbacks and stage == 2 and bullAlign and (bar_index - lastPullbackBar >= 6) and low <= ema10 * 1.002 and close >= ema15 * 0.998 and volRatio <= 1.05 and isBullBar and body <= 1.6 * atr14
+evBreakout  = barstate.isconfirmed and stage == 2 and isBullBar and highVol and (bar_index - lastBreakoutBar >= 10) and (prevStage != 2 or (not na(lastAccumHigh) and close > lastAccumHigh and close[1] <= lastAccumHigh * 1.005))
+evStall     = barstate.isconfirmed and (stage == 3 or (stage == 2 and posPct >= 0.72)) and isStallBar and (bar_index - lastStallBar >= 10)
+evBreakdown = barstate.isconfirmed and stage == 4 and isBearBar and highVol and (bar_index - lastBreakdownBar >= 10) and (prevStage != 4 or (not na(lastDistribLow) and close < lastDistribLow and close[1] >= lastDistribLow * 0.995))
+evPullback  = barstate.isconfirmed and showPullbacks and stage == 2 and bullAlign and (bar_index - lastPullbackBar >= 8) and low <= ema10 * 1.002 and close >= ema15 * 0.998 and volRatio <= 1.05 and isBullBar and body <= 1.6 * atr14
 
 if evBreakout
     lastBreakoutBar := bar_index
@@ -186,18 +212,19 @@ bgCol = showBgTint ? (stage == 1 ? color.new(#3b82f6, 94) : stage == 2 ? color.n
 bgcolor(bgCol)
 
 // =========================================================================
-// 6. 右上角阶段与纪律 HUD 面板
+// 6. 阶段与纪律 HUD 面板（默认右下角，避开右上角 15m 滚仓导航 v2）
 // =========================================================================
-var table hud = table.new(position.top_right, 2, 3, bgcolor=color.new(#0f172a, 12), border_width=1, border_color=color.new(#334155, 20))
+hudPos = hudPosStr == "右下角" ? position.bottom_right : hudPosStr == "左下角" ? position.bottom_left : hudPosStr == "左上角" ? position.top_left : position.top_right
+var table hud = table.new(hudPos, 2, 3, bgcolor=color.new(#0f172a, 10), border_width=1, border_color=color.new(#475569, 20))
 if showHudTable and barstate.islast
-    stName = stage == 1 ? "① 吸筹 (Accumulation)" : stage == 2 ? "② 拉升 (Markup)" : stage == 3 ? "③ 派发 (Distribution)" : "④ 砸盘 (Markdown)"
-    stCol  = stage == 1 ? #3b82f6 : stage == 2 ? #10b981 : stage == 3 ? #f59e0b : #ef4444
-    stTip  = stage == 1 ? "三均线粘合走平 · 等放量突破" : stage == 2 ? "多头排列 · 顺势回踩，不追巨阳" : stage == 3 ? "高位滞涨 · 防范虚假突破" : "死叉破位 · 远离飞刀，空仓观望"
-    table.cell(hud, 0, 0, "🏛️ 威科夫四阶段", text_color=color.new(#94a3b8, 0), text_size=size.small, text_halign=text.align_left)
-    table.cell(hud, 1, 0, stName, text_color=color.white, bgcolor=color.new(stCol, 15), text_size=size.small, text_halign=text.align_right)
-    table.cell(hud, 0, 1, "核心纪律", text_color=color.new(#94a3b8, 0), text_size=size.small, text_halign=text.align_left)
+    stName = stage == 1 ? "① 吸筹 (Accumulation)" : stage == 2 ? "② 拉升 (Markup)" : stage == 3 ? "③ 派发 / 再派发" : "④ 砸盘 (Markdown)"
+    stCol  = stage == 1 ? #2563eb : stage == 2 ? #059669 : stage == 3 ? #d97706 : #dc2626
+    stTip  = stage == 1 ? "50MA走平粘合 · 等放量突破" : stage == 2 ? "多头排列 · 顺势回踩，不追巨阳" : stage == 3 ? "高位滞涨/中继横盘 · 防破位" : "死叉破位 · 远离飞刀，空仓观望"
+    table.cell(hud, 0, 0, "🏛️ 威科夫阶段", text_color=color.new(#cbd5e1, 0), text_size=size.small, text_halign=text.align_left)
+    table.cell(hud, 1, 0, stName, text_color=color.white, bgcolor=color.new(stCol, 10), text_size=size.small, text_halign=text.align_right)
+    table.cell(hud, 0, 1, "核心纪律", text_color=color.new(#cbd5e1, 0), text_size=size.small, text_halign=text.align_left)
     table.cell(hud, 1, 1, stTip, text_color=color.white, text_size=size.small, text_halign=text.align_right)
-    table.cell(hud, 0, 2, "带宽 / 位阶", text_color=color.new(#94a3b8, 0), text_size=size.small, text_halign=text.align_left)
+    table.cell(hud, 0, 2, "带宽 / 位阶", text_color=color.new(#cbd5e1, 0), text_size=size.small, text_halign=text.align_left)
     table.cell(hud, 1, 2, str.tostring(ribbonAtr, "#.1") + "×ATR  |  " + str.tostring(math.round(posPct * 100)) + "%", text_color=color.new(#38bdf8, 0), text_size=size.small, text_halign=text.align_right)
 
 // =========================================================================
