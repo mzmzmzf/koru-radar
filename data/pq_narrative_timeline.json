@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-18T21:37:13.480Z",
+  "updatedAt": "2026-12-19T01:00:58.348Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,20 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-18-fu19bv",
+      "publishedAt": "2026-12-18T21:31:21.000Z",
+      "date": "2026-12-18",
+      "stage": "共识博弈",
+      "sentiment": "BULL",
+      "title": "Bittensor upgrades to quantum-resistant signatures with emergency ‘kill switch’",
+      "titleZh": "",
+      "summary": "The decentralized AI network says it has secured its core infrastructure against quantum threats without requiring TAO holders to migrate their wallets.",
+      "summaryZh": "",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/bittensor-upgrades-to-quantum-resistant-signatures-with-emergency-kill-switch?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-18-902qkl",
       "publishedAt": "2026-12-18T19:58:58.000Z",
