@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T01:00:58.348Z",
+  "updatedAt": "2026-12-20T15:34:00.447Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,20 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-20-mf7697",
+      "publishedAt": "2026-12-20T11:53:00.000Z",
+      "date": "2026-12-20",
+      "stage": "立项推进",
+      "sentiment": "NEUTRAL",
+      "title": "Microsoft accelerates post-quantum encryption development: Reuters",
+      "titleZh": "",
+      "summary": "Microsoft ​will advance its transition ​to hybrid cryptography to end-2027 from 2029.",
+      "summaryZh": "Microsoft ​将从 2029 年向混合加密技术过渡，提前到 2027 年底。",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/microsoft-speeds-up-post-quantum-encryption-overhaul-reuters?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-18-fu19bv",
       "publishedAt": "2026-12-18T21:31:21.000Z",
