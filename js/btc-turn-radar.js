@@ -417,7 +417,7 @@
         if (!box || !snap) return;
         activeCardTargets.add(targetId);
         box.innerHTML = `
-            <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-left:3px solid ${snap.color}; border-radius:8px; padding:10px 12px; margin-bottom:10px;">
+            <div style="background:var(--bg-card); border:1px solid var(--border-color); border-left:3px solid ${snap.color}; border-radius:10px; padding:11px 13px; margin-bottom:12px; box-shadow:var(--glass-shadow);">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
                     <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
                         <span style="font-size:12.5px; font-weight:800; color:var(--text-main);">🧭 BTC 方向掉头/拐点雷达（4H 5维共振）</span>
@@ -425,7 +425,7 @@
                     </div>
                     <div style="display:flex; align-items:center; gap:6px;">
                         <span style="font-size:10px; color:var(--text-muted);">${esc(snap.source)} + 合约资金流</span>
-                        <button type="button" class="btn-sm" onclick="toggleBtcTurnChartZoom()" style="padding:1px 7px; font-size:10px; border-color:${btcChartZoomed ? "var(--neon-amber)" : "var(--neon-cyan)"}; color:${btcChartZoomed ? "#fbbf24" : "#67e8f9"};">${btcChartZoomed ? "🔍 还原视图" : "🔍 放大"}</button>
+                        <button type="button" class="btn-sm" onclick="toggleBtcTurnChartZoom()" style="padding:1px 7px; font-size:10px; border-color:${btcChartZoomed ? "var(--neon-amber)" : "var(--neon-cyan)"}; color:${btcChartZoomed ? "var(--neon-amber)" : "var(--neon-cyan)"};">${btcChartZoomed ? "🔍 还原视图" : "🔍 放大"}</button>
                     </div>
                 </div>
                 <div style="margin-top:6px; font-size:11.5px; color:var(--text-main); line-height:1.45;">${esc(snap.action)}</div>
