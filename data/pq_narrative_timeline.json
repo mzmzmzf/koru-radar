@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-20T15:34:00.447Z",
+  "updatedAt": "2026-12-21T20:49:20.589Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,20 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-21-00shyr",
+      "publishedAt": "2026-12-21T13:51:00.000Z",
+      "date": "2026-12-21",
+      "stage": "立项推进",
+      "sentiment": "BULL",
+      "title": "Aptos community approves post-quantum signatures with 100% support",
+      "titleZh": "Aptos社区以100%支持批准后量子签名",
+      "summary": "AIP-137 proposes a hash-based signature scheme allowing users to opt into quantum-safe account authentication while retaining their existing wallet addresses.",
+      "summaryZh": "AIP-137 提出了一种基于哈希的签名方案，允许用户选择量子安全帐户身份验证，同时保留其现有的钱包地址。",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/aptos-approves-post-quantum-signatures-100-support?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-20-mf7697",
       "publishedAt": "2026-12-20T11:53:00.000Z",
