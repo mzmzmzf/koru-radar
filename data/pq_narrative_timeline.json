@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-21T20:49:20.589Z",
+  "updatedAt": "2026-12-22T18:46:27.661Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,20 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-22-2dgm5r",
+      "publishedAt": "2026-12-22T13:32:19.000Z",
+      "date": "2026-12-22",
+      "stage": "立项推进",
+      "sentiment": "BULL",
+      "title": "Stacks moves up post-quantum upgrade target to Q1 2027",
+      "titleZh": "Stacks 将后量子升级目标上调至 2027 年第一季度",
+      "summary": "Stacks Labs is targeting a February mainnet launch for a vault that requires a second, quantum-resistant signature for withdrawals.",
+      "summaryZh": "Stacks Labs 的目标是在 2 月份推出一个金库主网，该金库需要第二个抗量子签名才能提款。",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/stacks-quantum-resistant-bitcoin-transactions-q1-2027?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-21-00shyr",
       "publishedAt": "2026-12-21T13:51:00.000Z",
