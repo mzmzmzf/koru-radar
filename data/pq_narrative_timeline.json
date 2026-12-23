@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-23T08:21:07.111Z",
+  "updatedAt": "2026-12-23T17:01:13.619Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,34 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-23-sfkkwj",
+      "publishedAt": "2026-12-23T12:30:44.000Z",
+      "date": "2026-12-23",
+      "stage": "共识博弈",
+      "sentiment": "BULL",
+      "title": "Ethereum devs back PQ Orbit for post-quantum consensus upgrade",
+      "titleZh": "",
+      "summary": "PQ Orbit would introduce quantum-resistant validator signatures on Ethereum, but smaller validators could face greater fluctuations in staking rewards.",
+      "summaryZh": "",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/ethereum-devs-pq-orbit-post-quantum-consensus-upgrade?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
+    {
+      "id": "auto-2026-12-23-kq3nq7",
+      "publishedAt": "2026-12-23T09:38:14.000Z",
+      "date": "2026-12-23",
+      "stage": "正式方案",
+      "sentiment": "BULL",
+      "title": "Bitcoin pares gains after rallying to $49K on Anthropic quantum review",
+      "titleZh": "",
+      "summary": "Bitcoin topped $49,000 after Anthropic published an AI-assisted review of a proposal by Bitcoin developers to add quantum-resistant backup signatures to wallets",
+      "summaryZh": "",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/markets/bitcoin-pares-rallying-49k-anthropic-quantum-review?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-23-eikkqb",
       "publishedAt": "2026-12-23T00:55:18.000Z",
