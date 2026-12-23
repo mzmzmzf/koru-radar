@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-22T18:46:27.661Z",
+  "updatedAt": "2026-12-23T08:21:07.111Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,20 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-23-eikkqb",
+      "publishedAt": "2026-12-23T00:55:18.000Z",
+      "date": "2026-12-23",
+      "stage": "正式方案",
+      "sentiment": "BEAR",
+      "title": "US lawmakers urge crypto, banks to go post-quantum in ‘no-fail mission’",
+      "titleZh": "",
+      "summary": "The bipartisan letter was sent to 48 financial industry organizations, including four crypto groups, amid growing concerns over advances in AI-powered cryptanal",
+      "summaryZh": "由于人们对人工智能驱动的加密技术的进步日益担忧，这封两党信函已发送给 48 个金融行业组织，其中包括四个加密货币组织",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/us-lawmakers-urge-crypto-banks-to-go-post-quantum-in-no-fail-mission?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-22-2dgm5r",
       "publishedAt": "2026-12-22T13:32:19.000Z",
