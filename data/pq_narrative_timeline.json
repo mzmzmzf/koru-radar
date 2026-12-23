@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-23T17:01:13.619Z",
+  "updatedAt": "2026-12-23T22:35:35.957Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,20 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-23-mlkjm4",
+      "publishedAt": "2026-12-23T21:02:02.000Z",
+      "date": "2026-12-23",
+      "stage": "立项推进",
+      "sentiment": "BULL",
+      "title": "Bitcoin's four-year cycle faces a major test in 2027 as rate hikes, quantum concerns challenge institutional demand",
+      "titleZh": "",
+      "summary": "Bitcoin’s four-year cycle faces a test in 2027 as investors weigh a possible rebound, bets on Fed rate hikes and concerns about quantum computing.",
+      "summaryZh": "",
+      "source": "CNBC Tech",
+      "url": "https://www.cnbc.com/2026/12/23/bitcoin-four-year-cycle-2027-outlook.html",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-23-sfkkwj",
       "publishedAt": "2026-12-23T12:30:44.000Z",
