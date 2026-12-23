@@ -2,10 +2,13 @@ name: Auto Update KOSPI 200 History
 
 on:
   schedule:
-    # Mon-Fri off-peak minutes to avoid GitHub Actions free-tier cron drops:
-    # 07:17 UTC (15:17 BJT / 16:17 KST), 09:23 UTC (17:23 BJT), 11:13 UTC (19:13 BJT)
-    - cron: '17 7 * * 1-5'
-    - cron: '23 9 * * 1-5'
+    # Mon-Fri off-peak minutes (UTC) to hedge against GitHub Actions free-tier cron delays:
+    # KRX closes 15:30 KST (14:30 BJT / 06:30 UTC).
+    # 06:43 (14:43 BJT), 07:19 (15:19 BJT), 08:11 (16:11 BJT), 09:27 (17:27 BJT), 11:13 (19:13 BJT)
+    - cron: '43 6 * * 1-5'
+    - cron: '19 7 * * 1-5'
+    - cron: '11 8 * * 1-5'
+    - cron: '27 9 * * 1-5'
     - cron: '13 11 * * 1-5'
   workflow_dispatch:
 
