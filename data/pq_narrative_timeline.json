@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-23T22:35:35.957Z",
+  "updatedAt": "2026-12-28T15:37:32.677Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,20 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-28-zpk9q7",
+      "publishedAt": "2026-12-28T13:02:24.000Z",
+      "date": "2026-12-28",
+      "stage": "立项推进",
+      "sentiment": "NEUTRAL",
+      "title": "South Korea plans quantum-risk checks for crypto listings in H2 2027",
+      "titleZh": "",
+      "summary": "Crypto exchanges could assess how projects protect private keys and whether they are implementing plans to adopt post-quantum cryptography.",
+      "summaryZh": "",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/south-korea-quantum-risk-checks-crypto-listings-2027?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-23-mlkjm4",
       "publishedAt": "2026-12-23T21:02:02.000Z",
