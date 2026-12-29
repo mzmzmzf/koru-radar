@@ -1543,5 +1543,18 @@
     "foreignNet": 5294.0,
     "instNet": 17233.0,
     "retailNet": -21935.0
+  },
+  {
+    "date": "12/29",
+    "fullDate": "2026-12-29",
+    "cap": 3962.18,
+    "point": 800.17,
+    "open": 792.01,
+    "high": 800.85,
+    "low": 790.88,
+    "vol": 96914.0,
+    "foreignNet": -4162.0,
+    "instNet": -898.0,
+    "retailNet": 5238.0
   }
 ]
