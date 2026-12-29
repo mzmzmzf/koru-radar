@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-28T15:37:32.677Z",
+  "updatedAt": "2026-12-29T17:43:25.138Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,20 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-29-3opst4",
+      "publishedAt": "2026-12-29T09:42:18.000Z",
+      "date": "2026-12-29",
+      "stage": "立项推进",
+      "sentiment": "NEUTRAL",
+      "title": "Lido plans January governance vote for post-quantum staking transition",
+      "titleZh": "Lido 计划在一月份对后量子质押过渡进行治理投票",
+      "summary": "Lido’s proposed migration would require node operators to register quantum-resistant keys or risk losing about 73 days of staking rewards.",
+      "summaryZh": "Lido 提议的迁移将要求节点运营商注册抗量子密钥，否则可能会失去约 73 天的质押奖励。",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/lido-january-vote-post-quantum-staking-transition?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-28-zpk9q7",
       "publishedAt": "2026-12-28T13:02:24.000Z",
