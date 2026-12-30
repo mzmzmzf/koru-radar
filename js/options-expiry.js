@@ -276,6 +276,7 @@
 
     function syncOptionsChartLines() {
         clearChartOptionLines();
+        if (window.isCleanChartView) return;
         if (!drawLinesOnChart || !cachedData) return;
         if (typeof lwCandleSeries === "undefined" || !lwCandleSeries) return;
         if (!detectIsBtcChart()) return;
@@ -456,6 +457,8 @@
         if (box && cachedData) box.innerHTML = renderHtml(cachedData);
         syncOptionsChartLines();
     };
+
+    window.syncOptionsChartLines = syncOptionsChartLines;
 
     window.toggleOptionsExpiryChartLines = function () {
         drawLinesOnChart = !drawLinesOnChart;

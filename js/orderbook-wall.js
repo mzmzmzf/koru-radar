@@ -105,6 +105,7 @@
 
     function syncChartWallLines() {
         clearChartWallLines();
+        if (window.isCleanChartView) return;
         if (!state.drawLines) return;
         if (typeof lwCandleSeries === "undefined" || !lwCandleSeries) return;
 
@@ -505,6 +506,8 @@
         state.precision = ["low", "mid", "high"].includes(prec) ? prec : "mid";
         fetchOrderbookWalls();
     };
+
+    window.syncChartWallLines = syncChartWallLines;
 
     window.toggleOrderbookWallLines = function (checked) {
         state.drawLines = Boolean(checked);

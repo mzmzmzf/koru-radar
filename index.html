@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261220-v134">
+    <link rel="stylesheet" href="./styles/main.css?v=20261230-v135">
 </head>
 <body>
 
@@ -236,6 +236,10 @@
                     </button>
                     <button type="button" class="om-circle-btn" id="btnOmCircleIndicators" onclick="toggleOmDrawer('indicators')" title="切换看盘引擎、CVD资金流/净多空副图、主题与坐标">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="8.5" cy="8.5" r="2.3"/><circle cx="15.5" cy="8.5" r="2.3"/><circle cx="8.5" cy="15.5" r="2.3"/><circle cx="15.5" cy="15.5" r="2.3"/></svg>
+                    </button>
+                    <button type="button" class="om-circle-btn" id="btnTvCleanView" onclick="toggleCleanChartView()" title="一键纯净看盘：隐藏全部参考线、指标、信号标签与副图，再按一下 100% 复原（快捷键 Alt+C）">
+                        <svg id="iconCleanViewHide" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                        <svg id="iconCleanViewShow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.52 13.52 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>
                     </button>
                     <button type="button" class="om-circle-btn" id="btnChartWatchlistSidebar" onclick="toggleWatchlistSidebar()" title="展开/收起右侧常驻自选报价栏">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>
@@ -3645,8 +3649,82 @@ export default {
                 : "已关闭 15m 滚仓导航指标");
         }
 
+        let isCleanChartView = false;
+        let lwLastBaseMarkersCache = [];
+        window.isCleanChartView = false;
+
+        function applyCleanChartViewState() {
+            const vc = document.getElementById("view-chart");
+            if (vc) vc.classList.toggle("clean-chart-view", isCleanChartView);
+            const btn = document.getElementById("btnTvCleanView");
+            if (btn) {
+                btn.classList.toggle("active", isCleanChartView);
+                btn.title = isCleanChartView
+                    ? "纯净看盘中（已隐藏全部参考线与指标）— 点击或按 Alt+C 一键复原"
+                    : "一键纯净看盘：隐藏全部参考线、指标、信号标签与副图，再按一下 100% 复原（快捷键 Alt+C）";
+            }
+            const icHide = document.getElementById("iconCleanViewHide");
+            const icShow = document.getElementById("iconCleanViewShow");
+            if (icHide) icHide.style.display = isCleanChartView ? "none" : "";
+            if (icShow) icShow.style.display = isCleanChartView ? "" : "none";
+
+            const showSeries = !isCleanChartView;
+            try { if (typeof lwEma10Series !== "undefined" && lwEma10Series) lwEma10Series.applyOptions({ visible: showSeries }); } catch (_) {}
+            try { if (typeof lwEma15Series !== "undefined" && lwEma15Series) lwEma15Series.applyOptions({ visible: showSeries }); } catch (_) {}
+            try { if (typeof lwMa50Series !== "undefined" && lwMa50Series) lwMa50Series.applyOptions({ visible: showSeries }); } catch (_) {}
+
+            if (typeof window.setMainChartCvdOiSuppressed === "function") {
+                window.setMainChartCvdOiSuppressed(isCleanChartView);
+            }
+            if (typeof lwCandleSeries !== "undefined" && lwCandleSeries) {
+                try {
+                    lwCandleSeries.setMarkers(isCleanChartView ? [] : buildMergedChartMarkers(lwLastBaseMarkersCache, lwLastDataCache));
+                } catch (_) {}
+            }
+            if (typeof renderAllLwPriceLines === "function") renderAllLwPriceLines();
+            if (typeof window.syncOptionsChartLines === "function") window.syncOptionsChartLines();
+            if (typeof window.syncChartWallLines === "function") window.syncChartWallLines();
+            if (typeof renderDrawOverlayImmediate === "function") renderDrawOverlayImmediate();
+            if (typeof updateChartUiState === "function") {
+                updateChartUiState();
+            } else if (typeof applyCustomChartHeights === "function") {
+                applyCustomChartHeights();
+            }
+            if (typeof lwChart !== "undefined" && lwChart) {
+                const container = document.getElementById("lwChartContainer");
+                requestAnimationFrame(() => {
+                    if (container && container.clientWidth > 0 && container.clientHeight > 0) {
+                        try { lwChart.applyOptions({ width: container.clientWidth, height: container.clientHeight }); } catch (_) {}
+                    }
+                    if (typeof resizeAndRenderDrawOverlay === "function") resizeAndRenderDrawOverlay();
+                });
+            }
+        }
+
+        window.toggleCleanChartView = function (forceState) {
+            isCleanChartView = typeof forceState === "boolean" ? forceState : !isCleanChartView;
+            window.isCleanChartView = isCleanChartView;
+            applyCleanChartViewState();
+            if (typeof showToast === "function") {
+                showToast(isCleanChartView
+                    ? "👁️ 已隐藏全部参考线与指标（再点眼睛或 Alt+C 复原）"
+                    : "✅ 已复原全部参考线与指标");
+            }
+        };
+
+        document.addEventListener("keydown", (e) => {
+            if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "c" || e.key === "C")) {
+                const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+                if (tag === "input" || tag === "textarea" || tag === "select") return;
+                e.preventDefault();
+                window.toggleCleanChartView();
+            }
+        });
+
         function buildMergedChartMarkers(baseMarkers, enriched) {
-            const list = Array.isArray(baseMarkers) ? baseMarkers.slice() : [];
+            lwLastBaseMarkersCache = Array.isArray(baseMarkers) ? baseMarkers.slice() : [];
+            if (isCleanChartView) return [];
+            const list = lwLastBaseMarkersCache.slice();
             if (!showRollingNav15m || typeof compute15mRollingNavigator !== "function" || !Array.isArray(enriched) || enriched.length < 25) {
                 lwLastRollingNavSnapshot = null;
                 return list;
@@ -5130,7 +5208,7 @@ export default {
             }
             const tsHudCard = document.getElementById("trendSignalsHudCard");
             if (tsHudCard) {
-                tsHudCard.classList.toggle("visible", showTrendSignalsPanel && chartEngineMode === "STRAT");
+                tsHudCard.classList.toggle("visible", !isCleanChartView && showTrendSignalsPanel && chartEngineMode === "STRAT");
             }
             if (drawBtn) {
                 drawBtn.classList.toggle("active", isDrawingToolbarOpen || activeDrawTool !== "none");
@@ -5151,7 +5229,7 @@ export default {
             const obvCvdHud = document.getElementById("lwObvCvdHud");
             const oiHistHud = document.getElementById("lwOiHistHud");
 
-            const isStrat = chartEngineMode === "STRAT";
+            const isStrat = chartEngineMode === "STRAT" && !isCleanChartView;
             const activeCvd = showCvdSubchart && isStrat;
             const activeNetpos = showNetposSubchart && isStrat;
             const activeMacd = showMacdSubchart && isStrat;
@@ -5991,13 +6069,13 @@ export default {
 
         function renderAllLwPriceLines() {
             if (!lwCandleSeries) return;
+            clearLwPriceLines();
+            lwPriceLineSpecs = [];
+            if (isCleanChartView) return;
             const p = getChartPalette();
             const isKoru = getActiveSymbolObj().id === "OKX:KORU";
             const symKey = getCurrentSymKey();
             const { lastSH, lastSL } = lwLastSmcSnapshot;
-
-            clearLwPriceLines();
-            lwPriceLineSpecs = [];
             if (lastSH) {
                 pushLwPriceLineSpec(lastSH.price, p.smcSupply, 1, LightweightCharts.LineStyle.Dashed, "SMC 供给顶");
             }
@@ -6484,6 +6562,10 @@ export default {
             ctx.save();
             ctx.scale(dpr, dpr);
             ctx.clearRect(0, 0, w, h);
+            if (isCleanChartView) {
+                ctx.restore();
+                return;
+            }
 
             // 裁剪掉右侧价格轴区域，避免画线盖住价格刻度
             const plotW = Math.max(50, w - 58);
@@ -9511,7 +9593,7 @@ export default {
             const hBar = document.getElementById("chartHeightControlBar");
             const btnHBar = document.getElementById("btnToggleHeightBar");
 
-            const isStrat = chartEngineMode === "STRAT";
+            const isStrat = chartEngineMode === "STRAT" && !isCleanChartView;
             const activeCvd = showCvdSubchart && isStrat;
             const activeNetpos = showNetposSubchart && isStrat;
             const activeMacd = showMacdSubchart && isStrat;

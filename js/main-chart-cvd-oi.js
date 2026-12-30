@@ -7,6 +7,7 @@
 (function () {
     const STORAGE_KEY = "quant_main_cvd_oi_overlay_v1";
     let enabled = true;
+    let suppressed = false;
     try {
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved === "0") enabled = false;
@@ -247,10 +248,19 @@
         syncButtonUI();
     };
 
+    window.setMainChartCvdOiSuppressed = function (flag) {
+        suppressed = !!flag;
+        if (suppressed) {
+            clearOverlay();
+        } else if (enabled && lastArgs) {
+            window.updateMainChartCvdOiOverlay(lastArgs.candles, lastArgs.symObj, lastArgs.interval);
+        }
+    };
+
     window.updateMainChartCvdOiOverlay = async function (candles, symObj, interval) {
         lastArgs = { candles, symObj, interval };
         syncButtonUI();
-        if (!enabled || !boundChart || !cvdSeries || !oiSeries) {
+        if (!enabled || suppressed || !boundChart || !cvdSeries || !oiSeries) {
             clearOverlay();
             return;
         }

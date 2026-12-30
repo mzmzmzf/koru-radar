@@ -3880,3 +3880,25 @@ body.light-theme .us-rank-badge {
         max-height: 68vh;
     }
 }
+
+/* 一键纯净看盘模式（v135）：隐藏全部悬浮指标条、警示栏与体检面板，仅保留清爽裸 K */
+#view-chart.clean-chart-view #omChartTopbar .om-ma-strip,
+#view-chart.clean-chart-view #stratLatestSignalBadge,
+#view-chart.clean-chart-view #lwSmcLine,
+#view-chart.clean-chart-view #chartVerdictBar,
+#view-chart.clean-chart-view #flashCrashChartBanner,
+#view-chart.clean-chart-view #trendSignalsHudCard,
+#view-chart.clean-chart-view #lwMainCvdOiLegend {
+    display: none !important;
+}
+#btnTvCleanView.active {
+    background: rgba(16, 185, 129, 0.22) !important;
+    border-color: rgba(16, 185, 129, 0.72) !important;
+    color: #10b981 !important;
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.35), 0 0 12px rgba(16, 185, 129, 0.22);
+}
+body.light-theme #btnTvCleanView.active {
+    background: #ecfdf5 !important;
+    border-color: #059669 !important;
+    color: #047857 !important;
+}
