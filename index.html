@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261231-v141">
+    <link rel="stylesheet" href="./styles/main.css?v=20261231-v142">
 </head>
 <body>
 
@@ -348,48 +348,48 @@
                     </div>
                 </div>
 
-                <!-- 主图（图1）统一分类矩阵 -->
+                <!-- 主图（图1）统一分类矩阵：严格区分「主图叠加」vs「底部独立副图」vs「画布工具」 -->
                 <div class="ind-cat-grid" id="mainTargetIndicatorPanel">
-                    <div class="ind-cat-row">
-                        <span class="ind-cat-label">📐 基础与结构</span>
+                    <div class="ind-cat-row ind-cat-row-main">
+                        <span class="ind-cat-label"><em class="ind-scope-tag scope-main">主图</em> 结构与均线</span>
                         <div class="ind-cat-items">
-                            <button type="button" class="btn-sm active" id="btnToggleSmcBlocks" onclick="toggleSmcBlocks()" title="SMC 量能订单块 + BOS/CHoCH 结构线">🧱 SMC量能块</button>
-                            <button type="button" class="btn-sm" id="btnToggleFvgZones" onclick="toggleFvgZones()" title="FVG 公允价值失衡缺口">⚡ FVG缺口</button>
-                            <button type="button" class="btn-sm" id="btnToggleLiquidityLines" onclick="toggleLiquidityLines()" title="未扫流动性磁铁线 EQH/EQL/BSL/SSL">💧 流动性</button>
-                            <button type="button" class="btn-sm" id="btnToggleVolProfile" onclick="toggleVolumeProfileZones()" title="历史筹码峰与流动性支撑/阻力带">📊 筹码阻力带</button>
-                            <button type="button" class="btn-sm" id="btnToggleVwap" onclick="if(typeof toggleVwapIndicator==='function') toggleVwapIndicator();" title="主图锚定 VWAP（UTC+0 每日重置）">📊 VWAP</button>
-                            <button type="button" class="btn-sm" id="btnToggleBoll" onclick="if(typeof toggleBollIndicator==='function') toggleBollIndicator();" title="主图布林带 BOLL(20, 2)">〰️ 布林带</button>
+                            <button type="button" class="btn-sm active" id="btnToggleSmcBlocks" onclick="toggleSmcBlocks()" title="主图叠加：SMC 量能订单块 + BOS/CHoCH 结构线">🧱 SMC量能块</button>
+                            <button type="button" class="btn-sm" id="btnToggleFvgZones" onclick="toggleFvgZones()" title="主图叠加：FVG 公允价值失衡缺口">⚡ FVG缺口</button>
+                            <button type="button" class="btn-sm" id="btnToggleLiquidityLines" onclick="toggleLiquidityLines()" title="主图叠加：未扫流动性磁铁线 EQH/EQL/BSL/SSL">💧 流动性</button>
+                            <button type="button" class="btn-sm" id="btnToggleVolProfile" onclick="toggleVolumeProfileZones()" title="主图叠加：历史筹码峰与流动性支撑/阻力带">📊 筹码阻力带</button>
+                            <button type="button" class="btn-sm" id="btnToggleVwap" onclick="if(typeof toggleVwapIndicator==='function') toggleVwapIndicator();" title="主图叠加：锚定 VWAP（UTC+0 每日重置）">📊 VWAP</button>
+                            <button type="button" class="btn-sm" id="btnToggleBoll" onclick="if(typeof toggleBollIndicator==='function') toggleBollIndicator();" title="主图叠加：布林带 BOLL(20, 2)">〰️ 布林带</button>
+                            <button type="button" class="btn-sm active" id="btnToggleMainCvdOi" onclick="toggleMainChartCvdOi()" title="主图叠加：币安现货 CVD + 合约 OI 曲线（不新开副图）">🌊 主图CVD+OI</button>
                             <button type="button" class="btn-sm" id="btnConfigMaPeriods" onclick="if(typeof openCustomMaConfigPrompt==='function') openCustomMaConfigPrompt();" title="自定义三均线参数（默认 EMA10 / EMA15 / MA50）">⚙️ 均线(E10/E15/M50)</button>
                         </div>
                     </div>
-                    <div class="ind-cat-row">
-                        <span class="ind-cat-label">🎯 战法与信号</span>
+                    <div class="ind-cat-row ind-cat-row-main">
+                        <span class="ind-cat-label"><em class="ind-scope-tag scope-main">主图</em> 战法与信号</span>
                         <div class="ind-cat-items">
-                            <button type="button" class="btn-sm active" id="btnTogglePyrLines" onclick="togglePyramidPositionLines()" title="滚仓底仓/均价/BEP/止损投射">📌 滚仓持仓线</button>
-                            <button type="button" class="btn-sm" id="btnToggleRollingNav15m" onclick="toggleRollingNav15m()" title="15m 滚仓导航状态机与防线">🧭 15m滚仓导航</button>
-                            <button type="button" class="btn-sm" id="btnToggleThreeStagePullback" onclick="toggleThreeStagePullback()" title="三阶关键结构回踩战法 v2.1">🎯 三阶回踩</button>
-                            <button type="button" class="btn-sm" id="btnToggleReversal123" onclick="toggleReversal123Engine()" title="1-2-3 底部反转状态机 + 自动颈线">📐 1-2-3反转</button>
-                            <button type="button" class="btn-sm" id="btnToggleWyckoffStages" onclick="toggleWyckoffStagesEngine()" title="威科夫四阶段 × 三均线状态机">🏛️ 威科夫四阶段</button>
-                            <button type="button" class="btn-sm" id="btnToggleAdaptiveTrail" onclick="toggleAdaptiveTrail()" title="ATR 自适应趋势追踪丝带">🎗️ 追踪丝带</button>
-                            <button type="button" class="btn-sm" id="btnToggleBreakoutFilter" onclick="toggleBreakoutSmcCvdFilter()" title="共振过滤：过滤逆 SMC 与 CVD 背离信号">🛡️ 共振过滤</button>
-                            <button type="button" class="btn-sm" id="btnToggleTrendPanel" onclick="toggleTrendSignalsPanel()" title="右下角量化状态体检面板">📋 量化体检</button>
-                            <button type="button" class="btn-sm active" id="btnToggleVerdictBar" onclick="toggleChartVerdictBarVisible()" title="K线顶部五维裁判条与掉头雷达">🧠 裁判条</button>
+                            <button type="button" class="btn-sm active" id="btnTogglePyrLines" onclick="togglePyramidPositionLines()" title="主图叠加：滚仓底仓/均价/BEP/止损投射">📌 滚仓持仓线</button>
+                            <button type="button" class="btn-sm" id="btnToggleRollingNav15m" onclick="toggleRollingNav15m()" title="主图叠加：15m 滚仓导航状态机与防线">🧭 15m滚仓导航</button>
+                            <button type="button" class="btn-sm" id="btnToggleThreeStagePullback" onclick="toggleThreeStagePullback()" title="主图叠加：三阶关键结构回踩战法 v2.1">🎯 三阶回踩</button>
+                            <button type="button" class="btn-sm" id="btnToggleReversal123" onclick="toggleReversal123Engine()" title="主图叠加：1-2-3 底部反转状态机 + 自动颈线">📐 1-2-3反转</button>
+                            <button type="button" class="btn-sm" id="btnToggleWyckoffStages" onclick="toggleWyckoffStagesEngine()" title="主图叠加：威科夫四阶段 × 三均线状态机">🏛️ 威科夫四阶段</button>
+                            <button type="button" class="btn-sm" id="btnToggleAdaptiveTrail" onclick="toggleAdaptiveTrail()" title="主图叠加：ATR 自适应趋势追踪丝带">🎗️ 追踪丝带</button>
+                            <button type="button" class="btn-sm" id="btnToggleBreakoutFilter" onclick="toggleBreakoutSmcCvdFilter()" title="主图信号过滤：过滤逆 SMC 与 CVD 背离信号">🛡️ 共振过滤</button>
+                            <button type="button" class="btn-sm" id="btnToggleTrendPanel" onclick="toggleTrendSignalsPanel()" title="主图浮窗：右下角量化状态体检面板">📋 量化体检</button>
+                            <button type="button" class="btn-sm active" id="btnToggleVerdictBar" onclick="toggleChartVerdictBarVisible()" title="主图顶部：五维裁判条与掉头雷达">🧠 裁判条</button>
                         </div>
                     </div>
-                    <div class="ind-cat-row">
-                        <span class="ind-cat-label">📊 资金与副图</span>
+                    <div class="ind-cat-row ind-cat-row-subchart">
+                        <span class="ind-cat-label"><em class="ind-scope-tag scope-sub">副图</em> 独立窗格</span>
                         <div class="ind-cat-items">
-                            <button type="button" class="btn-sm active" id="btnToggleMainCvdOi" onclick="toggleMainChartCvdOi()" title="主图叠加币安现货 CVD + 合约 OI">🌊 主图CVD+OI</button>
-                            <button type="button" class="btn-sm" id="btnSubchartCvd" onclick="toggleCvdSubchart()">📊 CVD资金流</button>
-                            <button type="button" class="btn-sm" id="btnSubchartNetPos" onclick="toggleNetposSubchart()">⚖️ 净多空持仓</button>
-                            <button type="button" class="btn-sm" id="btnSubchartObvCvd" onclick="toggleObvCvdSubchart()" title="OBV + CVD 量能双核资金共振">⚡ OBV+CVD共振</button>
-                            <button type="button" class="btn-sm" id="btnSubchartOiHist" onclick="toggleOiHistSubchart()" title="币本位持仓量 OI + 四色 ΔOI">📊 OI持仓</button>
-                            <button type="button" class="btn-sm" id="btnSubchartMacd" onclick="toggleMacdSubchart()">📉 MACD</button>
-                            <button type="button" class="btn-sm" id="btnSubchartRsi" onclick="if(typeof toggleRsiSubchart==='function') toggleRsiSubchart();" title="经典 RSI(14) 相对强弱副图">📐 RSI(14)</button>
+                            <button type="button" class="btn-sm" id="btnSubchartCvd" onclick="toggleCvdSubchart()" title="底部新开副图：CVD 现货/合约资金流">📊 CVD资金流</button>
+                            <button type="button" class="btn-sm" id="btnSubchartNetPos" onclick="toggleNetposSubchart()" title="底部新开副图：合约净多空持仓与仓位 RSI">⚖️ 净多空持仓</button>
+                            <button type="button" class="btn-sm" id="btnSubchartObvCvd" onclick="toggleObvCvdSubchart()" title="底部新开副图：OBV + CVD 双核资金共振柱">⚡ OBV+CVD共振</button>
+                            <button type="button" class="btn-sm" id="btnSubchartOiHist" onclick="toggleOiHistSubchart()" title="底部新开副图：币本位持仓量 OI + 四色 ΔOI">📊 OI持仓</button>
+                            <button type="button" class="btn-sm" id="btnSubchartMacd" onclick="toggleMacdSubchart()" title="底部新开副图：经典 MACD 动量柱">📉 MACD</button>
+                            <button type="button" class="btn-sm" id="btnSubchartRsi" onclick="if(typeof toggleRsiSubchart==='function') toggleRsiSubchart();" title="底部新开副图：经典 RSI(14) 相对强弱">📐 RSI(14)</button>
                         </div>
                     </div>
-                    <div class="ind-cat-row">
-                        <span class="ind-cat-label">🎨 画布与实盘</span>
+                    <div class="ind-cat-row ind-cat-row-util">
+                        <span class="ind-cat-label"><em class="ind-scope-tag scope-util">画布</em> 显示与工具</span>
                         <div class="ind-cat-items">
                             <button type="button" class="btn-sm" id="btnTvTheme" onclick="toggleTvTheme()">☀️ 浅色玻璃</button>
                             <button type="button" class="btn-sm" id="btnTvCandleStyle" onclick="toggleTvCandleStyle()">🕯️ K线:红绿</button>

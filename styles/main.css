@@ -4364,3 +4364,63 @@ body.light-theme .bar-replay-dock {
     border-color: rgba(245, 158, 11, 0.78) !important;
     color: #f59e0b !important;
 }
+
+/* ==================== 主图叠加 vs 底部副图视觉分区徽章 (v142) ==================== */
+.ind-cat-row {
+    grid-template-columns: 118px 1fr;
+    padding: 5px 8px;
+    border-radius: 8px;
+}
+.ind-cat-row-main {
+    border-left: 2.5px solid rgba(56, 189, 248, 0.65);
+    background: rgba(56, 189, 248, 0.04);
+}
+.ind-cat-row-subchart {
+    border-left: 2.5px solid rgba(192, 132, 252, 0.78);
+    background: rgba(168, 85, 247, 0.065);
+}
+.ind-cat-row-util {
+    border-left: 2.5px solid rgba(148, 163, 184, 0.38);
+    background: rgba(148, 163, 184, 0.03);
+}
+body.light-theme .ind-cat-row-main {
+    background: rgba(2, 132, 199, 0.045);
+}
+body.light-theme .ind-cat-row-subchart {
+    background: rgba(147, 51, 234, 0.055);
+}
+.ind-scope-tag {
+    display: inline-block;
+    font-style: normal;
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 4px;
+    margin-right: 4px;
+    vertical-align: middle;
+}
+.ind-scope-tag.scope-main {
+    background: rgba(56, 189, 248, 0.18);
+    color: #38bdf8;
+    border: 1px solid rgba(56, 189, 248, 0.42);
+}
+.ind-scope-tag.scope-sub {
+    background: rgba(168, 85, 247, 0.2);
+    color: #c084fc;
+    border: 1px solid rgba(168, 85, 247, 0.48);
+}
+.ind-scope-tag.scope-util {
+    background: rgba(148, 163, 184, 0.16);
+    color: var(--text-muted);
+    border: 1px solid rgba(148, 163, 184, 0.32);
+}
+body.light-theme .ind-scope-tag.scope-main {
+    background: #e0f2fe;
+    color: #0369a1;
+    border-color: #7dd3fc;
+}
+body.light-theme .ind-scope-tag.scope-sub {
+    background: #f3e8ff;
+    color: #7e22ce;
+    border-color: #d8b4fe;
+}
