@@ -546,7 +546,7 @@
 
         // 3. 左上角威科夫阶段 HUD 浮条（自动避开 1-2-3 反转浮条）
         const rev123On = typeof window.isReversal123Enabled === "function" && window.isReversal123Enabled();
-        const hudY = rev123On ? 76 : 44;
+        const hudY = rev123On ? 42 : 10;
         const meta = snap.meta;
         const metricTxt = Number.isFinite(snap.ribbonAtr) && Number.isFinite(snap.posPct)
             ? `带宽 ${snap.ribbonAtr.toFixed(1)}×ATR · 位阶 ${Math.round(snap.posPct * 100)}%`

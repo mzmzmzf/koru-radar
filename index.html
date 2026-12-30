@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261230-v137">
+    <link rel="stylesheet" href="./styles/main.css?v=20261230-v138">
 </head>
 <body>
 
@@ -196,6 +196,10 @@
                     <div class="om-ticker-row2">
                         <span id="omHeader24hRange">24h 高:-- 低:--</span>
                         <span id="omHeader24hVol">Vol --</span>
+                    </div>
+                    <div class="om-ohlc-inline" id="lwHudOverlay">
+                        <span id="lwOhlcLine">KORUUSDT.P · 1H · 正在同步 K 线...</span>
+                        <span id="lwSmcLine">SMC结构: 扫描中</span>
                     </div>
                     <div class="om-ticker-row3">
                         <span style="font-weight:700; color:var(--text-main);">破阵 3.3 + SMC</span>
@@ -556,10 +560,6 @@
 
                 <div id="lwChartWrapper" style="width:100%; height:100%; display:flex; flex-direction:column; position:relative;">
                     <div id="lwMainPane" style="width:100%; flex:1; min-height:0; position:relative;">
-                        <div class="lw-hud-overlay" id="lwHudOverlay">
-                            <div id="lwOhlcLine" style="font-weight:700; font-size:13.5px; line-height:1.4; font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; font-variant-numeric:tabular-nums; letter-spacing:0.01em;">KORUUSDT.P · 1H · 正在同步 K 线...</div>
-                            <div id="lwSmcLine" style="color:var(--text-muted); font-size:11px; margin-top:1px;">SMC结构: 扫描中</div>
-                        </div>
                         <div id="flashCrashChartBanner" class="fc-chart-banner" style="display:none;">
                             <span id="flashCrashChartText" onclick="switchMainTab('btc'); if(typeof switchCryptoSubTab==='function') switchCryptoSubTab('radar');" title="点击前往加密战区 → 掉头与合约雷达查看闪崩脆弱度与接飞刀雷达 4 维明细" style="cursor:pointer;"></span>
                             <button type="button" class="fc-chart-close" onclick="if(typeof dismissFlashCrashChartBanner==='function') dismissFlashCrashChartBanner();" title="暂时收起此警示条">✕</button>

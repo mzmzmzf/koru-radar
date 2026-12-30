@@ -929,7 +929,7 @@
         const hudW = Math.min(plotW - 24, Math.ceil(ctx.measureText(hudText).width + 22));
         const hudH = 26;
         const hudX = 10;
-        const hudY = 44;
+        const hudY = 10;
 
         ctx.shadowColor = isBrakeActive
             ? "rgba(220, 38, 38, 0.30)"

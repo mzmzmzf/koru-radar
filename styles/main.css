@@ -2321,12 +2321,35 @@ body.light-theme .fc-chart-banner {
     }
 }
 
-/* 顶部周期选择条（与行情标题、右上圆按钮齐平；窄屏自动换行滚动） */
+/* 顶部周期选择条（靠右紧贴功能图标组；窄屏自动换行滚动） */
 .om-chart-topbar {
     flex-wrap: wrap;
     align-items: center;
 }
+.om-ohlc-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    line-height: 1.3;
+    padding-left: 10px;
+    border-left: 1px solid var(--border-color);
+}
+.om-ohlc-inline #lwOhlcLine {
+    font-weight: 700;
+    color: var(--text-main);
+    white-space: nowrap;
+}
+.om-ohlc-inline #lwSmcLine {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
 .om-top-tf-strip {
+    margin-left: auto;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -2346,15 +2369,24 @@ body.light-theme .fc-chart-banner {
     padding: 3px 9px;
 }
 .om-circle-actions {
-    margin-left: auto;
+    margin-left: 0;
 }
 @media (max-width: 900px) {
+    .om-ohlc-inline {
+        padding-left: 0;
+        border-left: none;
+        font-size: 11px;
+    }
     .om-top-tf-strip {
+        margin-left: 0;
         order: 3;
         width: 100%;
         justify-content: space-between;
         border-radius: 10px;
         padding: 4px 6px;
+    }
+    .om-circle-actions {
+        margin-left: auto;
     }
     .om-top-tf-strip .om-tf-pill {
         font-size: 11.5px;
@@ -2588,8 +2620,18 @@ body.swiss-minimal-mode .lw-hud-overlay {
     padding: 4px 6px !important;
 }
 
-/* 3. 分段周期条 + 极简无边框方形图标按钮 */
+/* 3. 分段周期条（右对齐紧贴右侧图标组）+ 极简无边框方形图标按钮 */
+body.swiss-minimal-mode .om-ohlc-inline {
+    gap: 8px !important;
+    font-size: 11.5px !important;
+    padding-left: 10px !important;
+    border-left: 1px solid var(--border-color) !important;
+}
+body.swiss-minimal-mode .om-ohlc-inline #lwSmcLine {
+    display: none !important;
+}
 body.swiss-minimal-mode .om-top-tf-strip {
+    margin-left: auto !important;
     background: var(--bg-subtle) !important;
     border: 1px solid var(--border-color) !important;
     border-radius: 5px !important;
