@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-29T23:06:49.466Z",
+  "updatedAt": "2026-12-30T20:33:26.008Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,20 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-30-5moyzu",
+      "publishedAt": "2026-12-30T13:48:57.000Z",
+      "date": "2026-12-30",
+      "stage": "立项推进",
+      "sentiment": "BULL",
+      "title": "Zcash co-founder aims to make privacy proofs quantum-resistant within weeks",
+      "titleZh": "",
+      "summary": "The proposed Hinoki upgrade would replace the cryptographic proofs underpinning Zcash’s Ironwood shielded pool with quantum-resistant alternatives.",
+      "summaryZh": "拟议的 Hinoki 升级将用抗量子替代方案取代支撑 Zcash Ironwood 屏蔽池的加密证明。",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/zcash-co-founder-quantum-proof-private-transactions-weeks?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-29-r5lqv0",
       "publishedAt": "2026-12-29T20:35:54.000Z",
