@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261231-v139">
+    <link rel="stylesheet" href="./styles/main.css?v=20261231-v140">
 </head>
 <body>
 
@@ -318,69 +318,110 @@
                 </div>
             </div>
 
-            <!-- 2B. 指标与图面设置抽屉 -->
+            <!-- 2B. 指标与图面设置抽屉（统一分类网格 + 双图焦点独立配置） -->
             <div class="om-popover-bar" id="omDrawerIndicators">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                    <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                <div class="ind-drawer-head">
+                    <div class="ind-head-left">
                         <div class="btn-group">
-                            <button type="button" class="btn-sm active" id="btnEngineStrat" onclick="switchChartEngine('STRAT', this)">⚔️ 破阵3.3 + SMC</button>
+                            <button type="button" class="btn-sm active" id="btnEngineStrat" onclick="switchChartEngine('STRAT', this)">⚔️ 破阵3.3</button>
                             <button type="button" class="btn-sm" id="btnEngineTv" onclick="switchChartEngine('TV', this)">📺 TV原版</button>
                         </div>
-                        <button type="button" class="btn-sm active" id="btnToggleSmcBlocks" onclick="toggleSmcBlocks()" title="独立开关：SMC 量能订单块（内嵌红绿多空量能条 + 占比%）与 BOS/CHoCH 结构线">🧱 SMC量能块</button>
-                        <button type="button" class="btn-sm" id="btnToggleFvgZones" onclick="toggleFvgZones()" title="独立开关：FVG 公允价值失衡缺口（未完全回补的急拉/急砸真空带）">⚡ FVG缺口</button>
-                        <button type="button" class="btn-sm" id="btnToggleLiquidityLines" onclick="toggleLiquidityLines()" title="独立开关：未扫流动性磁铁线（EQH/EQL 等高顶底 + BSL/SSL 关键波段高低点）">💧 流动性</button>
-                        <button type="button" class="btn-sm active" id="btnTogglePyrLines" onclick="togglePyramidPositionLines()" title="独立开关：将 BTC / KORU 滚仓底仓、均价、新BEP、新止损与浮动R倍数投射到 K 线主图">📌 滚仓持仓线</button>
-                        <button type="button" class="btn-sm" id="btnToggleRollingNav15m" onclick="toggleRollingNav15m()" title="独立开关：专属《15m 滚仓导航指标》，含三段式状态机、+1/5缩量回踩信号、假突破猎杀预警、15EMA±0.5ATR追踪防线与安全垫HUD">🧭 15m滚仓导航</button>
-                        <button type="button" class="btn-sm" id="btnToggleThreeStagePullback" onclick="toggleThreeStagePullback()" title="独立开关：《三阶关键结构回踩战法 v2.1》，按①试盘 / ②确认 / ③顶底转换在主图标注多空关键回踩信号">🎯 三阶回踩</button>
-                        <button type="button" class="btn-sm" id="btnToggleReversal123" onclick="toggleReversal123Engine()" title="独立开关：1-2-3 底部反转四步状态机 + 自动颈线横线 + 防地板加空刹车（支持参数与关键水平线配置）">📐 1-2-3反转</button>
-                        <button type="button" class="btn-sm" id="btnToggleWyckoffStages" onclick="toggleWyckoffStagesEngine()" title="独立开关：威科夫四阶段 × 三均线状态机（①吸筹蓝带 / ②拉升突破放量 / ③派发红带+滞涨 / ④砸盘破位远离飞刀，支持一键复制 Pine v5）">🏛️ 威科夫四阶段</button>
-                        <button type="button" class="btn-sm" id="btnToggleAdaptiveTrail" onclick="toggleAdaptiveTrail()" title="独立开关：ATR 自适应趋势追踪丝带（绿多/橙空移动防守带）">🎗️ 追踪丝带</button>
-                        <button type="button" class="btn-sm" id="btnToggleVolProfile" onclick="toggleVolumeProfileZones()" title="独立开关：历史筹码峰与流动性支撑/阻力带（显示成交量K与占比%）">📊 筹码阻力带</button>
-                        <button type="button" class="btn-sm" id="btnToggleTrendPanel" onclick="toggleTrendSignalsPanel()" title="独立开关：右下角量化状态体检面板（信号得分/趋势强度/动量超买超卖）">📋 量化体检</button>
-                        <button type="button" class="btn-sm" id="btnToggleBreakoutFilter" onclick="toggleBreakoutSmcCvdFilter()" title="共振过滤开关：开启后自动过滤逆 SMC 市场偏向以及出现 CVD 资金流背离的 Breakout 3.3 信号">🛡️ 共振过滤</button>
-                        <button type="button" class="btn-sm" id="btnSubchartCvd" onclick="toggleCvdSubchart()">📊 CVD资金流</button>
-                        <button type="button" class="btn-sm" id="btnSubchartNetPos" onclick="toggleNetposSubchart()">⚖️ 净多空持仓</button>
-                        <button type="button" class="btn-sm" id="btnSubchartMacd" onclick="toggleMacdSubchart()">📉 MACD</button>
-                        <button type="button" class="btn-sm" id="btnSubchartRsi" onclick="if(typeof toggleRsiSubchart==='function') toggleRsiSubchart();" title="独立开关：经典 RSI(14) 相对强弱副图（含 70/50/30 超买超卖参考线）">📐 RSI(14)</button>
-                        <button type="button" class="btn-sm" id="btnToggleVwap" onclick="if(typeof toggleVwapIndicator==='function') toggleVwapIndicator();" title="独立开关：主图锚定 VWAP 日内成交量加权均价线（UTC+0 每日重置）">📊 VWAP</button>
-                        <button type="button" class="btn-sm" id="btnToggleBoll" onclick="if(typeof toggleBollIndicator==='function') toggleBollIndicator();" title="独立开关：主图经典布林带 BOLL(20, 2) 上中下轨">〰️ 布林带</button>
-                        <button type="button" class="btn-sm" id="btnConfigMaPeriods" onclick="if(typeof openCustomMaConfigPrompt==='function') openCustomMaConfigPrompt();" title="自定义三均线参数（默认 EMA10 / EMA15 / MA50，可改为 EMA20,EMA50,MA200 等）">⚙️ 均线(E10/E15/M50)</button>
-                        <button type="button" class="btn-sm" id="btnSubchartObvCvd" onclick="toggleObvCvdSubchart()" title="独立开关：OBV + CVD 量能双核资金共振能量柱（绿=双多一致，红=双空一致，灰=打架静默，第5门确认过滤器）">⚡ OBV+CVD共振</button>
-                        <button type="button" class="btn-sm" id="btnSubchartOiHist" onclick="toggleOiHistSubchart()" title="独立开关：币本位持仓量 OI 曲线 + 四色 ΔOI 柱状图（🟠价涨OI减=空头平仓虚火 / 🟢价涨OI增=真多头 / 🔴价跌OI增=空头加仓）">📊 OI持仓</button>
-                    <button type="button" class="btn-sm active" id="btnToggleVerdictBar" onclick="toggleChartVerdictBarVisible()" title="独立开关：显示/隐藏 K 线顶部五维裁判条与 BTC 掉头雷达（沉浸看盘时可点右侧 ✕ 一键隐藏）">🧠 裁判条</button>
-                    <button type="button" class="btn-sm active" id="btnToggleMainCvdOi" onclick="toggleMainChartCvdOi()" title="独立开关：在主图 K 线上直接叠加币安现货 CVD（绿/红实线）与合约持仓 OI（琥珀黄虚线），独立坐标轴不挤压 K 线">🌊 主图CVD+OI</button>
+                        <div class="btn-group" id="dualFocusSwitchWrap" style="display:none;">
+                            <button type="button" class="btn-sm active" id="btnFocusChartMain" onclick="if(typeof setFocusedChartPane==='function') setFocusedChartPane('main');" title="配置左侧主图指标">◧ 图1 主图</button>
+                            <button type="button" class="btn-sm" id="btnFocusChartSec" onclick="if(typeof setFocusedChartPane==='function') setFocusedChartPane('secondary');" title="配置右侧分屏图指标">◨ 图2 右图</button>
+                        </div>
+                        <span class="ind-head-divider"></span>
+                        <button type="button" class="btn-sm" onclick="if(typeof applyChartLayoutPreset==='function') applyChartLayoutPreset('roll15m');" title="模板：15m + SMC + 15m滚仓导航 + VWAP + OBV/CVD">⚡ 15m滚仓</button>
+                        <button type="button" class="btn-sm" onclick="if(typeof applyChartLayoutPreset==='function') applyChartLayoutPreset('struct4h');" title="模板：4H + SMC + FVG + 流动性 + 威科夫 + 1-2-3 + RSI">🏛️ 4H结构</button>
+                        <button type="button" class="btn-sm" onclick="if(typeof applyChartLayoutPreset==='function') applyChartLayoutPreset('cleanReview');" title="模板：1H 极简三均线复盘">👁️ 极简复盘</button>
+                        <button type="button" class="btn-sm" onclick="if(typeof applyChartLayoutPreset==='function') applyChartLayoutPreset('custom');" title="载入我的自定义模板">⭐ 我的</button>
+                        <button type="button" class="btn-sm" onclick="if(typeof saveCurrentAsCustomPreset==='function') saveCurrentAsCustomPreset();" title="保存当前配置为我的模板">💾 存</button>
                     </div>
-                    <button type="button" class="btn-sm" onclick="closeAllOmDrawers()" style="color:var(--text-muted);">✕</button>
-                </div>
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-                    <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                        <button type="button" class="btn-sm" id="btnTvTheme" onclick="toggleTvTheme()">☀️ 浅色玻璃</button>
-                        <button type="button" class="btn-sm" id="btnTvCandleStyle" onclick="toggleTvCandleStyle()">🕯️ K线:红绿</button>
-                        <button type="button" class="btn-sm" id="btnTvGrid" onclick="toggleTvGrid()">⊞ 网格:关</button>
-                        <button type="button" class="btn-sm active" id="btnTvLog" onclick="toggleTvLog()">LOG</button>
-                        <button type="button" class="btn-sm active" id="btnTogglePriceAlert" onclick="togglePriceAlertSystem()">🔔 触价提醒:开</button>
-                        <button type="button" class="btn-sm" id="btnToggleHeightBar" onclick="toggleHeightControlBar()">📐 调高度</button>
-                        <button type="button" class="btn-sm" onclick="captureChartSnapshot('copy')">📷 复制快照</button>
-                        <button type="button" class="btn-sm" onclick="captureChartSnapshot('download')">⬇️ 下载PNG</button>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-left:auto;">
-                        <button type="button" class="btn-sm" id="btnToggleLiveStyleBar" onclick="if(typeof toggleLiveReadonlyStyleBar==='function') toggleLiveReadonlyStyleBar();">🎨 实盘线样式</button>
-                        <button type="button" class="btn-sm" id="btnToggleLiveReadonly" onclick="if(typeof toggleLiveReadonlyPositions==='function') toggleLiveReadonlyPositions();" title="独立开关：连接本机只读桥 (127.0.0.1:8787)，同步币安与 OKX 实盘持仓均价、强平价及止盈止损挂单（严禁交易，仅只读）">🔌 实盘仓位</button>
+                    <div class="ind-head-right">
+                        <button type="button" class="btn-sm" onclick="if(typeof exportTerminalDrawingsBackup==='function') exportTerminalDrawingsBackup();" title="导出全部画线与配置 JSON 备份">📤 导出</button>
+                        <button type="button" class="btn-sm" onclick="if(typeof triggerImportTerminalDrawingsBackup==='function') triggerImportTerminalDrawingsBackup();" title="从 JSON 备份恢复画线与配置">📥 导入</button>
+                        <button type="button" class="btn-sm" onclick="if(typeof toggleShortcutCheatsheetModal==='function') toggleShortcutCheatsheetModal(true);" title="键盘快捷键速查 (?)">⌨️ ?</button>
+                        <button type="button" class="btn-sm" onclick="closeAllOmDrawers()" style="color:var(--text-muted);" title="收起抽屉">✕</button>
                     </div>
                 </div>
-                <div class="p1-workspace-bar">
-                    <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
-                        <span class="p1-bar-label">🧩 视图模板:</span>
-                        <button type="button" class="btn-sm" onclick="if(typeof applyChartLayoutPreset==='function') applyChartLayoutPreset('roll15m');" title="一键切换：15m 周期 + SMC量能块 + 15m滚仓导航 + VWAP + OBV/CVD共振">⚡ 15m滚仓</button>
-                        <button type="button" class="btn-sm" onclick="if(typeof applyChartLayoutPreset==='function') applyChartLayoutPreset('struct4h');" title="一键切换：4H 周期 + SMC + FVG + 流动性 + 威科夫四阶段 + 1-2-3反转 + RSI(14)">🏛️ 4H结构</button>
-                        <button type="button" class="btn-sm" onclick="if(typeof applyChartLayoutPreset==='function') applyChartLayoutPreset('cleanReview');" title="一键切换：极简复盘布局（仅留 1H K线 + 三均线，隐藏全部杂乱副图与信号）">👁️ 极简复盘</button>
-                        <button type="button" class="btn-sm" onclick="if(typeof applyChartLayoutPreset==='function') applyChartLayoutPreset('custom');" title="载入你保存的自定义视图模板">⭐ 我的模版</button>
-                        <button type="button" class="btn-sm" onclick="if(typeof saveCurrentAsCustomPreset==='function') saveCurrentAsCustomPreset();" title="将当前周期与所有指标开关状态保存为我的模版">💾 存为模版</button>
+
+                <!-- 主图（图1）统一分类矩阵 -->
+                <div class="ind-cat-grid" id="mainTargetIndicatorPanel">
+                    <div class="ind-cat-row">
+                        <span class="ind-cat-label">📐 基础与结构</span>
+                        <div class="ind-cat-items">
+                            <button type="button" class="btn-sm active" id="btnToggleSmcBlocks" onclick="toggleSmcBlocks()" title="SMC 量能订单块 + BOS/CHoCH 结构线">🧱 SMC量能块</button>
+                            <button type="button" class="btn-sm" id="btnToggleFvgZones" onclick="toggleFvgZones()" title="FVG 公允价值失衡缺口">⚡ FVG缺口</button>
+                            <button type="button" class="btn-sm" id="btnToggleLiquidityLines" onclick="toggleLiquidityLines()" title="未扫流动性磁铁线 EQH/EQL/BSL/SSL">💧 流动性</button>
+                            <button type="button" class="btn-sm" id="btnToggleVolProfile" onclick="toggleVolumeProfileZones()" title="历史筹码峰与流动性支撑/阻力带">📊 筹码阻力带</button>
+                            <button type="button" class="btn-sm" id="btnToggleVwap" onclick="if(typeof toggleVwapIndicator==='function') toggleVwapIndicator();" title="主图锚定 VWAP（UTC+0 每日重置）">📊 VWAP</button>
+                            <button type="button" class="btn-sm" id="btnToggleBoll" onclick="if(typeof toggleBollIndicator==='function') toggleBollIndicator();" title="主图布林带 BOLL(20, 2)">〰️ 布林带</button>
+                            <button type="button" class="btn-sm" id="btnConfigMaPeriods" onclick="if(typeof openCustomMaConfigPrompt==='function') openCustomMaConfigPrompt();" title="自定义三均线参数（默认 EMA10 / EMA15 / MA50）">⚙️ 均线(E10/E15/M50)</button>
+                        </div>
                     </div>
-                    <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-left:auto;">
-                        <button type="button" class="btn-sm" onclick="if(typeof exportTerminalDrawingsBackup==='function') exportTerminalDrawingsBackup();" title="将所有品种的画线、文本标注、自选列表、均线配置和个人模板导出为 JSON 文件备份">📤 导出备份</button>
-                        <button type="button" class="btn-sm" onclick="if(typeof triggerImportTerminalDrawingsBackup==='function') triggerImportTerminalDrawingsBackup();" title="从本地 JSON 备份文件一键还原所有画线与终端配置">📥 导入备份</button>
-                        <button type="button" class="btn-sm" onclick="if(typeof toggleShortcutCheatsheetModal==='function') toggleShortcutCheatsheetModal(true);" title="查看全部看盘键盘快捷键 (? 键)">⌨️ 快捷键 (?)</button>
+                    <div class="ind-cat-row">
+                        <span class="ind-cat-label">🎯 战法与信号</span>
+                        <div class="ind-cat-items">
+                            <button type="button" class="btn-sm active" id="btnTogglePyrLines" onclick="togglePyramidPositionLines()" title="滚仓底仓/均价/BEP/止损投射">📌 滚仓持仓线</button>
+                            <button type="button" class="btn-sm" id="btnToggleRollingNav15m" onclick="toggleRollingNav15m()" title="15m 滚仓导航状态机与防线">🧭 15m滚仓导航</button>
+                            <button type="button" class="btn-sm" id="btnToggleThreeStagePullback" onclick="toggleThreeStagePullback()" title="三阶关键结构回踩战法 v2.1">🎯 三阶回踩</button>
+                            <button type="button" class="btn-sm" id="btnToggleReversal123" onclick="toggleReversal123Engine()" title="1-2-3 底部反转状态机 + 自动颈线">📐 1-2-3反转</button>
+                            <button type="button" class="btn-sm" id="btnToggleWyckoffStages" onclick="toggleWyckoffStagesEngine()" title="威科夫四阶段 × 三均线状态机">🏛️ 威科夫四阶段</button>
+                            <button type="button" class="btn-sm" id="btnToggleAdaptiveTrail" onclick="toggleAdaptiveTrail()" title="ATR 自适应趋势追踪丝带">🎗️ 追踪丝带</button>
+                            <button type="button" class="btn-sm" id="btnToggleBreakoutFilter" onclick="toggleBreakoutSmcCvdFilter()" title="共振过滤：过滤逆 SMC 与 CVD 背离信号">🛡️ 共振过滤</button>
+                            <button type="button" class="btn-sm" id="btnToggleTrendPanel" onclick="toggleTrendSignalsPanel()" title="右下角量化状态体检面板">📋 量化体检</button>
+                            <button type="button" class="btn-sm active" id="btnToggleVerdictBar" onclick="toggleChartVerdictBarVisible()" title="K线顶部五维裁判条与掉头雷达">🧠 裁判条</button>
+                        </div>
+                    </div>
+                    <div class="ind-cat-row">
+                        <span class="ind-cat-label">📊 资金与副图</span>
+                        <div class="ind-cat-items">
+                            <button type="button" class="btn-sm active" id="btnToggleMainCvdOi" onclick="toggleMainChartCvdOi()" title="主图叠加币安现货 CVD + 合约 OI">🌊 主图CVD+OI</button>
+                            <button type="button" class="btn-sm" id="btnSubchartCvd" onclick="toggleCvdSubchart()">📊 CVD资金流</button>
+                            <button type="button" class="btn-sm" id="btnSubchartNetPos" onclick="toggleNetposSubchart()">⚖️ 净多空持仓</button>
+                            <button type="button" class="btn-sm" id="btnSubchartObvCvd" onclick="toggleObvCvdSubchart()" title="OBV + CVD 量能双核资金共振">⚡ OBV+CVD共振</button>
+                            <button type="button" class="btn-sm" id="btnSubchartOiHist" onclick="toggleOiHistSubchart()" title="币本位持仓量 OI + 四色 ΔOI">📊 OI持仓</button>
+                            <button type="button" class="btn-sm" id="btnSubchartMacd" onclick="toggleMacdSubchart()">📉 MACD</button>
+                            <button type="button" class="btn-sm" id="btnSubchartRsi" onclick="if(typeof toggleRsiSubchart==='function') toggleRsiSubchart();" title="经典 RSI(14) 相对强弱副图">📐 RSI(14)</button>
+                        </div>
+                    </div>
+                    <div class="ind-cat-row">
+                        <span class="ind-cat-label">🎨 画布与实盘</span>
+                        <div class="ind-cat-items">
+                            <button type="button" class="btn-sm" id="btnTvTheme" onclick="toggleTvTheme()">☀️ 浅色玻璃</button>
+                            <button type="button" class="btn-sm" id="btnTvCandleStyle" onclick="toggleTvCandleStyle()">🕯️ K线:红绿</button>
+                            <button type="button" class="btn-sm" id="btnTvGrid" onclick="toggleTvGrid()">⊞ 网格:关</button>
+                            <button type="button" class="btn-sm active" id="btnTvLog" onclick="toggleTvLog()">LOG</button>
+                            <button type="button" class="btn-sm active" id="btnTogglePriceAlert" onclick="togglePriceAlertSystem()">🔔 触价提醒:开</button>
+                            <button type="button" class="btn-sm" id="btnToggleHeightBar" onclick="toggleHeightControlBar()">📐 调高度</button>
+                            <button type="button" class="btn-sm" onclick="captureChartSnapshot('copy')">📷 复制快照</button>
+                            <button type="button" class="btn-sm" onclick="captureChartSnapshot('download')">⬇️ 下载PNG</button>
+                            <button type="button" class="btn-sm" id="btnToggleLiveStyleBar" onclick="if(typeof toggleLiveReadonlyStyleBar==='function') toggleLiveReadonlyStyleBar();">🎨 实盘线样式</button>
+                            <button type="button" class="btn-sm" id="btnToggleLiveReadonly" onclick="if(typeof toggleLiveReadonlyPositions==='function') toggleLiveReadonlyPositions();" title="连接本机只读桥同步实盘仓位与挂单">🔌 实盘仓位</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 副屏（图2 右图）独立指标配置面板 -->
+                <div class="ind-cat-grid" id="dualTargetIndicatorPanel" style="display:none;">
+                    <div class="ind-cat-row">
+                        <span class="ind-cat-label" style="color:var(--neon-cyan);">◨ 图2 主图指标</span>
+                        <div class="ind-cat-items">
+                            <button type="button" class="btn-sm active" id="btnDualIndMa" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('ma');" title="右图三均线（自动同步自定义均线参数）">〰️ 三均线</button>
+                            <button type="button" class="btn-sm active" id="btnDualIndVol" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('vol');" title="右图底部成交量柱">📊 成交量</button>
+                            <button type="button" class="btn-sm" id="btnDualIndVwap" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('vwap');" title="右图日内锚定 VWAP">📊 VWAP</button>
+                            <button type="button" class="btn-sm" id="btnDualIndBoll" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('boll');" title="右图经典布林带 BOLL(20, 2)">〰️ 布林带</button>
+                            <button type="button" class="btn-sm" id="btnDualIndLevels" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('levels');" title="右图当前周期波段关键阻力/支撑线 (SH/SL)">🧱 波段阻支线</button>
+                            <button type="button" class="btn-sm" id="btnDualIndSignals" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('signals');" title="右图当前周期破阵3.3买卖信号标注">⚔️ 破阵信号</button>
+                        </div>
+                    </div>
+                    <div class="ind-cat-row">
+                        <span class="ind-cat-label" style="color:#c084fc;">◨ 图2 独立副图</span>
+                        <div class="ind-cat-items">
+                            <button type="button" class="btn-sm" id="btnDualIndRsi" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('rsi');" title="右图底部独立 RSI(14) 相对强弱副图">📐 RSI(14)</button>
+                            <button type="button" class="btn-sm" onclick="if(typeof openCustomMaConfigPrompt==='function') openCustomMaConfigPrompt();" title="修改三均线周期（左右双图同步生效）">⚙️ 改均线参数</button>
+                            <button type="button" class="btn-sm" onclick="if(typeof setFocusedChartPane==='function') setFocusedChartPane('main');" style="margin-left:auto; color:var(--text-muted);">← 返回配置图1主图</button>
+                        </div>
                     </div>
                 </div>
                 <div id="liveReadonlyStyleBar" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-top:6px; border-top:1px solid var(--border-color); font-size:11px;">
@@ -2292,9 +2333,9 @@
     <script src="./js/discipline-journal.js?v=20261212-v113"></script>
     <script src="./js/whale-radar.js"></script>
     <script src="./js/chart-pro-tools.js?v=20261230-v137"></script>
-    <script src="./js/dual-chart-split.js?v=20261230-v137"></script>
-    <script src="./js/classic-indicators.js?v=20261231-v139"></script>
-    <script src="./js/pro-workspace-p1.js?v=20261231-v139"></script>
+    <script src="./js/dual-chart-split.js?v=20261231-v140"></script>
+    <script src="./js/classic-indicators.js?v=20261231-v140"></script>
+    <script src="./js/pro-workspace-p1.js?v=20261231-v140"></script>
     <script>
         const LEGACY_WORKERS_DEV_URL = "https://quant-relay.zhefeng0513.workers.dev";
         const LW_CDN_SOURCES = [
