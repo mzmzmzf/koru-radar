@@ -1027,54 +1027,48 @@ body.light-theme .lw-crosshair-time-pill {
 
 .lw-subchart-hud {
     position: absolute;
-    top: 3px;
-    left: 6px;
+    top: 2px;
+    left: 5px;
     z-index: 10;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     flex-wrap: wrap;
     font-family: monospace;
-    font-size: 9.5px;
-    line-height: 1.25;
+    font-size: 9px;
+    line-height: 1.2;
     background: var(--glass-bg-elevated);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    padding: 2px 6px;
-    border-radius: 6px;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    padding: 1.5px 5px;
+    border-radius: 5px;
     border: 1px solid var(--glass-border);
     color: var(--text-main);
-    max-width: calc(100% - 72px);
+    transform: scale(0.8);
+    transform-origin: top left;
+    max-width: calc((100% - 72px) / 0.8);
 }
 .lw-subchart-hud span {
-    font-size: 9.5px !important;
-    line-height: 1.25 !important;
+    font-size: 9px !important;
+    line-height: 1.2 !important;
 }
 .lw-subchart-hud button,
 .lw-subchart-hud .btn-sm {
-    font-size: 9px !important;
-    padding: 1px 5px !important;
-    min-height: 16px !important;
-    line-height: 1.2 !important;
+    font-size: 8.5px !important;
+    padding: 0.5px 4px !important;
+    min-height: 14px !important;
+    line-height: 1.15 !important;
     border-radius: 4px !important;
 }
 @media (max-width: 900px) {
     .lw-subchart-hud {
         top: 2px;
         left: 4px;
-        gap: 4px;
-        padding: 1.5px 5px;
-        font-size: 9px;
-        max-width: calc(100% - 62px);
-    }
-    .lw-subchart-hud span {
-        font-size: 9px !important;
-    }
-    .lw-subchart-hud button,
-    .lw-subchart-hud .btn-sm {
-        font-size: 8.5px !important;
-        padding: 1px 4px !important;
-        min-height: 15px !important;
+        gap: 3px;
+        padding: 1px 4px;
+        transform: scale(0.75);
+        transform-origin: top left;
+        max-width: calc((100% - 58px) / 0.75);
     }
 }
 
@@ -4333,18 +4327,20 @@ body.light-theme .sc-row kbd {
 }
 .lw-dual-rsi-hud {
     position: absolute;
-    top: 3px;
-    left: 6px;
+    top: 2px;
+    left: 5px;
     z-index: 5;
     display: flex;
     align-items: center;
-    gap: 5px;
-    font-size: 9.5px;
-    line-height: 1.25;
+    gap: 4px;
+    font-size: 9px;
+    line-height: 1.2;
     pointer-events: none;
+    transform: scale(0.8);
+    transform-origin: top left;
 }
 .lw-dual-rsi-hud span {
-    font-size: 9.5px !important;
+    font-size: 9px !important;
 }
 
 /* ==================== P2 K线历史回放底部悬浮控制栏 (v141) ==================== */
