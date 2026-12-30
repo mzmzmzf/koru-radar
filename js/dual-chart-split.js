@@ -985,7 +985,15 @@
             ohlcEl.innerHTML = `<span style="color:${col}; font-weight:700;">${last.close.toFixed(dec)} (${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%)</span>`;
         }
         if (fitContent && secChart) {
-            try { secChart.timeScale().scrollToRealTime(); } catch (_) {}
+            const totalBars = sorted.length;
+            const visibleSpan = Math.min(totalBars, 95);
+            const rightPad = Math.max(18, Math.round(visibleSpan * 0.24));
+            try {
+                secChart.timeScale().setVisibleLogicalRange({
+                    from: Math.max(-2, totalBars - visibleSpan),
+                    to: (totalBars - 1) + rightPad
+                });
+            } catch (_) {}
             scheduleDualOverlayRender();
         }
     };

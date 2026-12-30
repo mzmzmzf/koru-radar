@@ -2350,7 +2350,7 @@
     <script src="./js/discipline-journal.js?v=20261212-v113"></script>
     <script src="./js/whale-radar.js"></script>
     <script src="./js/chart-pro-tools.js?v=20261230-v137"></script>
-    <script src="./js/dual-chart-split.js?v=20261231-v143"></script>
+    <script src="./js/dual-chart-split.js?v=20261231-v144"></script>
     <script src="./js/classic-indicators.js?v=20261231-v140"></script>
     <script src="./js/pro-workspace-p1.js?v=20261231-v140"></script>
     <script src="./js/bar-replay.js?v=20261231-v141"></script>
@@ -6192,8 +6192,8 @@ export default {
                     targetViewportRange = savedRange;
                     if (!targetViewportRange && !preserveViewport) {
                         const totalBars = enriched.length;
-                        const visibleSpan = Math.min(totalBars, 210);
-                        const rightPad = Math.max(16, Math.round(visibleSpan * 0.14));
+                        const visibleSpan = Math.min(totalBars, 115);
+                        const rightPad = Math.max(28, Math.round(visibleSpan * 0.28));
                         targetViewportRange = {
                             from: Math.max(-3, totalBars - visibleSpan),
                             to: (totalBars - 1) + rightPad
@@ -9320,8 +9320,8 @@ export default {
             const totalBars = Array.isArray(lwLastDataCache) ? lwLastDataCache.length : 0;
             lwChart.priceScale("right").applyOptions({ autoScale: true });
             if (totalBars > 0) {
-                const visibleSpan = Math.min(totalBars, 210);
-                const rightPad = Math.max(16, Math.round(visibleSpan * 0.14));
+                const visibleSpan = Math.min(totalBars, 115);
+                const rightPad = Math.max(28, Math.round(visibleSpan * 0.28));
                 const resetRange = {
                     from: Math.max(-3, totalBars - visibleSpan),
                     to: (totalBars - 1) + rightPad
