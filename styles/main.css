@@ -4753,7 +4753,8 @@ body.light-theme .ind-scope-tag.scope-sub {
         box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16) !important;
     }
 
-    /* 已在单行顶栏常驻的指标/全屏按钮不在“更多”浮层中重复显示 */
+    /* 已在单行顶栏常驻的自选清单/指标/全屏按钮不在“更多”浮层中重复显示 */
+    .om-chart-topbar.mobile-tools-open #btnChartWatchlistSidebar,
     .om-chart-topbar.mobile-tools-open #btnOmCircleIndicators,
     .om-chart-topbar.mobile-tools-open #btnTvFullscreen {
         display: none !important;

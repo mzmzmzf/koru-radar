@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261231-v150">
+    <link rel="stylesheet" href="./styles/main.css?v=20261231-v151">
 </head>
 <body>
 
@@ -282,6 +282,9 @@
                 <div class="om-mobile-quick-bar" id="omMobileQuickBar">
                     <button type="button" class="om-mobile-tf-btn" id="btnMobileTfToggle" onclick="toggleMobileTopbarPanel('tf')" title="切换 K 线周期与坐标">
                         <span id="btnMobileTfToggleLabel">1h</span><span class="om-mobile-caret">▾</span>
+                    </button>
+                    <button type="button" class="om-mobile-icon-btn" id="btnMobileWatchlistSidebarToggle" onclick="toggleWatchlistSidebar()" title="展开/收起自选清单报价栏" aria-label="自选清单">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>
                     </button>
                     <button type="button" class="om-mobile-icon-btn" id="btnMobileIndicatorsToggle" onclick="toggleOmDrawer('indicators')" title="指标与副图设置" aria-label="指标与副图设置">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="8.5" cy="8.5" r="2.3"/><circle cx="15.5" cy="8.5" r="2.3"/><circle cx="8.5" cy="15.5" r="2.3"/><circle cx="15.5" cy="15.5" r="2.3"/></svg>
@@ -2582,12 +2585,15 @@
         function toggleWatchlistSidebar(forceState) {
             const stage = document.getElementById("chartSplitStage");
             const btn = document.getElementById("btnChartWatchlistSidebar");
+            const mobileBtn = document.getElementById("btnMobileWatchlistSidebarToggle");
             if (!stage) return;
             isWatchlistSidebarOpen = typeof forceState === "boolean" ? forceState : !isWatchlistSidebarOpen;
             try { localStorage.setItem("quant_wl_sidebar_open", isWatchlistSidebarOpen ? "true" : "false"); } catch (e) {}
             stage.classList.toggle("wl-sidebar-open", isWatchlistSidebarOpen);
             if (btn) btn.classList.toggle("active", isWatchlistSidebarOpen);
+            if (mobileBtn) mobileBtn.classList.toggle("active", isWatchlistSidebarOpen);
             if (isWatchlistSidebarOpen) {
+                if (typeof closeMobileTopbarPanels === "function") closeMobileTopbarPanels();
                 renderWatchlistSidebar();
                 refreshWatchlistSidebarQuotes(false);
             }
