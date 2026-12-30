@@ -1027,22 +1027,55 @@ body.light-theme .lw-crosshair-time-pill {
 
 .lw-subchart-hud {
     position: absolute;
-    top: 6px;
-    left: 10px;
+    top: 3px;
+    left: 6px;
     z-index: 10;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 5px;
     flex-wrap: wrap;
     font-family: monospace;
-    font-size: 11px;
+    font-size: 9.5px;
+    line-height: 1.25;
     background: var(--glass-bg-elevated);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    padding: 3px 9px;
-    border-radius: 8px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    padding: 2px 6px;
+    border-radius: 6px;
     border: 1px solid var(--glass-border);
     color: var(--text-main);
+    max-width: calc(100% - 72px);
+}
+.lw-subchart-hud span {
+    font-size: 9.5px !important;
+    line-height: 1.25 !important;
+}
+.lw-subchart-hud button,
+.lw-subchart-hud .btn-sm {
+    font-size: 9px !important;
+    padding: 1px 5px !important;
+    min-height: 16px !important;
+    line-height: 1.2 !important;
+    border-radius: 4px !important;
+}
+@media (max-width: 900px) {
+    .lw-subchart-hud {
+        top: 2px;
+        left: 4px;
+        gap: 4px;
+        padding: 1.5px 5px;
+        font-size: 9px;
+        max-width: calc(100% - 62px);
+    }
+    .lw-subchart-hud span {
+        font-size: 9px !important;
+    }
+    .lw-subchart-hud button,
+    .lw-subchart-hud .btn-sm {
+        font-size: 8.5px !important;
+        padding: 1px 4px !important;
+        min-height: 15px !important;
+    }
 }
 
 .tv-fullscreen-card {
@@ -4300,14 +4333,18 @@ body.light-theme .sc-row kbd {
 }
 .lw-dual-rsi-hud {
     position: absolute;
-    top: 4px;
-    left: 8px;
+    top: 3px;
+    left: 6px;
     z-index: 5;
     display: flex;
     align-items: center;
-    gap: 6px;
-    font-size: 10.5px;
+    gap: 5px;
+    font-size: 9.5px;
+    line-height: 1.25;
     pointer-events: none;
+}
+.lw-dual-rsi-hud span {
+    font-size: 9.5px !important;
 }
 
 /* ==================== P2 K线历史回放底部悬浮控制栏 (v141) ==================== */
