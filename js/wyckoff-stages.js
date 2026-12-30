@@ -552,12 +552,25 @@
             ? `带宽 ${snap.ribbonAtr.toFixed(1)}×ATR · 位阶 ${Math.round(snap.posPct * 100)}%`
             : "";
         const hudText = `🏛️ 威科夫 ${meta.name}  |  ${meta.tip}${metricTxt ? "  |  " + metricTxt : ""}`;
+        if (window.__lwTopHudSummary) {
+            window.__lwTopHudSummary.wyckoff = {
+                text: hudText,
+                stage: snap.stage,
+                tone: snap.stage === "MARKUP" ? "emerald" : (snap.stage === "MARKDOWN" ? "red" : (snap.stage === "DISTRIBUTION" ? "amber" : "cyan"))
+            };
+        }
+        if (typeof window.isMobileCompactHudActive === "function" && window.isMobileCompactHudActive()) {
+            ctx.restore();
+            return;
+        }
 
         ctx.save();
         ctx.setLineDash([]);
         ctx.font = "800 11.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
         ctx.textBaseline = "middle";
-        const hudW = Math.min(plotW - 24, Math.ceil(ctx.measureText(hudText).width + 22));
+        const rightReservedW = Number(window.__lwTopRightHudWidth) || 0;
+        const maxLeftW = Math.max(180, plotW - rightReservedW - 24);
+        const hudW = Math.min(maxLeftW, Math.ceil(ctx.measureText(hudText).width + 22));
         const hudH = 26;
         const hudX = 10;
 

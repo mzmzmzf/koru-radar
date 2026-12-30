@@ -4786,3 +4786,150 @@ body.light-theme .ind-scope-tag.scope-sub {
         height: 26px;
     }
 }
+
+/* ============================================================================
+   ✦ v148 移动端主图顶部悬浮条极简胶囊收纳（<= 900px 生效，桌面端 100% 保持原样）
+   - 收纳 1-2-3 / 威科夫 / 15m导航 / 顺势浮盈滚仓 4 块顶部浮条为左上 1 颗微胶囊
+   - 点击展开整洁竖排毛玻璃卡，默认折叠释放 ~85px 顶部干净 K 线视野
+   ============================================================================ */
+.mobile-chart-hud-wrap {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    #djTopBeacon {
+        display: none !important;
+    }
+
+    .mobile-chart-hud-wrap {
+        display: block;
+        position: absolute;
+        top: 6px;
+        left: 8px;
+        z-index: 16;
+        max-width: calc(100% - 76px);
+    }
+    .mobile-chart-hud-wrap.is-empty {
+        display: none !important;
+    }
+
+    .mobile-chart-hud-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 22px;
+        padding: 0 8px;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.34);
+        background: rgba(15, 23, 42, 0.74);
+        backdrop-filter: blur(10px) saturate(140%);
+        -webkit-backdrop-filter: blur(10px) saturate(140%);
+        color: #e2e8f0;
+        font-size: 10.5px;
+        font-weight: 700;
+        line-height: 1;
+        cursor: pointer;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+    .mobile-chart-hud-wrap.open .mobile-chart-hud-pill {
+        border-color: rgba(56, 189, 248, 0.65);
+        background: rgba(15, 23, 42, 0.92);
+        color: #7dd3fc;
+    }
+    .mobile-chart-hud-caret {
+        font-size: 9px;
+        opacity: 0.75;
+        transition: transform 0.16s ease;
+    }
+    .mobile-chart-hud-wrap.open .mobile-chart-hud-caret {
+        transform: rotate(180deg);
+    }
+
+    .mobile-chart-hud-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        background: #94a3b8;
+    }
+    .mobile-chart-hud-dot.tone-red { background: #ef4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.8); }
+    .mobile-chart-hud-dot.tone-amber { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.75); }
+    .mobile-chart-hud-dot.tone-emerald { background: #10b981; box-shadow: 0 0 6px rgba(16, 185, 129, 0.75); }
+    .mobile-chart-hud-dot.tone-cyan { background: #38bdf8; box-shadow: 0 0 6px rgba(56, 189, 248, 0.7); }
+
+    .mobile-chart-hud-popover {
+        display: none;
+        margin-top: 5px;
+        width: min(320px, calc(100vw - 84px));
+        padding: 8px;
+        border-radius: 10px;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        background: rgba(13, 18, 26, 0.94);
+        backdrop-filter: blur(16px) saturate(160%);
+        -webkit-backdrop-filter: blur(16px) saturate(160%);
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+        flex-direction: column;
+        gap: 6px;
+    }
+    .mobile-chart-hud-wrap.open .mobile-chart-hud-popover {
+        display: flex;
+    }
+
+    .mch-row {
+        font-size: 11px;
+        line-height: 1.45;
+        font-weight: 700;
+        color: #f1f5f9;
+        padding: 6px 8px;
+        border-radius: 7px;
+        background: rgba(255, 255, 255, 0.04);
+        border-left: 2.5px solid #64748b;
+        word-break: break-word;
+    }
+    .mch-row.mch-tone-red { border-left-color: #ef4444; background: rgba(239, 68, 68, 0.12); color: #fecaca; }
+    .mch-row.mch-tone-amber { border-left-color: #f59e0b; background: rgba(245, 158, 11, 0.12); color: #fde68a; }
+    .mch-row.mch-tone-emerald { border-left-color: #10b981; background: rgba(16, 185, 129, 0.12); color: #a7f3d0; }
+    .mch-row.mch-tone-cyan { border-left-color: #38bdf8; background: rgba(56, 189, 248, 0.10); color: #e0f2fe; }
+    .mch-row .mch-sub {
+        margin-top: 2px;
+        font-size: 10px;
+        font-weight: 500;
+        color: #cbd5e1;
+    }
+    .mch-row-btn {
+        width: 100%;
+        text-align: left;
+        border-top: none;
+        border-right: none;
+        border-bottom: none;
+        cursor: pointer;
+    }
+    .mch-tap-hint {
+        display: inline-block;
+        margin-left: 4px;
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 9.5px;
+        font-weight: 700;
+        background: rgba(56, 189, 248, 0.2);
+        color: #7dd3fc;
+    }
+
+    #view-chart.light-theme .mobile-chart-hud-pill {
+        background: rgba(248, 246, 240, 0.88);
+        border-color: rgba(15, 23, 42, 0.18);
+        color: #0f172a;
+    }
+    #view-chart.light-theme .mobile-chart-hud-popover {
+        background: rgba(248, 246, 240, 0.97);
+        border-color: rgba(15, 23, 42, 0.16);
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+    }
+    #view-chart.light-theme .mch-row {
+        color: #0f172a;
+        background: rgba(15, 23, 42, 0.04);
+    }
+    #view-chart.light-theme .mch-row .mch-sub {
+        color: #475569;
+    }
+}

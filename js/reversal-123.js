@@ -921,12 +921,24 @@
             hudParts.push("空单及时移动止盈/锁利");
         }
         const hudText = hudParts.join("  |  ");
+        if (window.__lwTopHudSummary) {
+            window.__lwTopHudSummary.rev123 = {
+                text: hudText,
+                tone: isBrakeActive ? "red" : (isRecentBreak ? "emerald" : "cyan")
+            };
+        }
+        if (typeof window.isMobileCompactHudActive === "function" && window.isMobileCompactHudActive()) {
+            ctx.restore();
+            return;
+        }
 
         ctx.save();
         ctx.setLineDash([]);
         ctx.font = "800 11.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
         ctx.textBaseline = "middle";
-        const hudW = Math.min(plotW - 24, Math.ceil(ctx.measureText(hudText).width + 22));
+        const rightReservedW = Number(window.__lwTopRightHudWidth) || 0;
+        const maxLeftW = Math.max(160, plotW - rightReservedW - 24);
+        const hudW = Math.min(maxLeftW, Math.ceil(ctx.measureText(hudText).width + 22));
         const hudH = 26;
         const hudX = 10;
         const hudY = 10;

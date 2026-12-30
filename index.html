@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261231-v147">
+    <link rel="stylesheet" href="./styles/main.css?v=20261231-v148">
 </head>
 <body>
 
@@ -662,6 +662,15 @@
                         <div id="flashCrashChartBanner" class="fc-chart-banner" style="display:none;">
                             <span id="flashCrashChartText" onclick="switchMainTab('btc'); if(typeof switchCryptoSubTab==='function') switchCryptoSubTab('radar');" title="点击前往加密战区 → 掉头与合约雷达查看闪崩脆弱度与接飞刀雷达 4 维明细" style="cursor:pointer;"></span>
                             <button type="button" class="fc-chart-close" onclick="if(typeof dismissFlashCrashChartBanner==='function') dismissFlashCrashChartBanner();" title="暂时收起此警示条">✕</button>
+                        </div>
+                        <!-- 移动端极简策略状态胶囊（<=900px 自动收纳 1-2-3 / 威科夫 / 15m导航 / 顺势滚仓悬浮条，释放主图K线视野） -->
+                        <div id="mobileChartHudWrap" class="mobile-chart-hud-wrap">
+                            <button type="button" id="btnMobileChartHudPill" class="mobile-chart-hud-pill" onclick="toggleMobileChartHudPopover()" title="展开/收起当前策略状态明细">
+                                <span id="mobileChartHudDot" class="mobile-chart-hud-dot tone-cyan"></span>
+                                <span id="mobileChartHudPillText">状态</span>
+                                <span class="mobile-chart-hud-caret">▾</span>
+                            </button>
+                            <div id="mobileChartHudPopover" class="mobile-chart-hud-popover"></div>
                         </div>
                         <div id="lwChartContainer" style="width:100%; height:100%;"></div>
                         <canvas id="lwDrawOverlay" style="position:absolute; inset:0; width:100%; height:100%; z-index:6; pointer-events:none;"></canvas>
@@ -2364,8 +2373,8 @@
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js?v=20261212-v105"></script>
     <script src="./js/rolling-nav-15m.js"></script>
-    <script src="./js/reversal-123.js?v=20261216-v126"></script>
-    <script src="./js/wyckoff-stages.js?v=20261218-v133"></script>
+    <script src="./js/reversal-123.js?v=20261231-v148"></script>
+    <script src="./js/wyckoff-stages.js?v=20261231-v148"></script>
     <script src="./js/discipline-journal.js?v=20261212-v113"></script>
     <script src="./js/whale-radar.js"></script>
     <script src="./js/chart-pro-tools.js?v=20261230-v137"></script>
@@ -4068,6 +4077,19 @@ export default {
                         ? nav.trapAlert.text
                         : (trailText ? `垫 ${cStr} | ${trailText}` : (cPct !== null ? `垫 ${cStr} | 空仓观望` : "空仓观望 · 等5门全绿"))));
 
+            if (window.__lwTopHudSummary) {
+                window.__lwTopHudSummary.nav15m = {
+                    title: line1,
+                    sub: line2,
+                    note: line3 || "",
+                    tone: isNeg ? "red" : (isBlocked ? "amber" : (isSleep ? "muted" : (nav.state === "ROLLING" ? "emerald" : "cyan")))
+                };
+            }
+            if (typeof window.isMobileCompactHudActive === "function" && window.isMobileCompactHudActive()) {
+                ctx.restore();
+                return;
+            }
+
             ctx.font = "700 10.5px -apple-system, BlinkMacSystemFont, monospace";
             const w1 = ctx.measureText(line1).width;
             const w2 = ctx.measureText(line2).width;
@@ -4076,6 +4098,7 @@ export default {
             const boxH = line3 ? 52 : 38;
             const bx = Math.max(8, plotW - boxW - 10);
             const by = 8;
+            window.__lwTopRightHudWidth = boxW + 18;
 
             if (isNeg) {
                 ctx.fillStyle = isDark ? "rgba(69, 10, 10, 0.92)" : "rgba(254, 226, 226, 0.96)";
@@ -6928,6 +6951,8 @@ export default {
             if (showLiquidityLines) {
                 drawLiquidityLines(ctx, dec, isDark, plotW);
             }
+            window.__lwTopRightHudWidth = 0;
+            window.__lwTopHudSummary = { nav15m: null, rev123: null, wyckoff: null };
             if (showRollingNav15m) {
                 draw15mRollingNavigatorOverlay(ctx, dec, isDark, plotW, h);
             }
@@ -6939,6 +6964,9 @@ export default {
             }
             if (typeof drawWyckoffStagesOverlay === "function") {
                 drawWyckoffStagesOverlay(ctx, isDark, plotW, h);
+            }
+            if (typeof syncMobileChartHudPill === "function") {
+                syncMobileChartHudPill();
             }
 
             // 渲染未锁定水平线的可拖拽控制手柄指示条（方便鼠标与手指精准定位上下拖动）
@@ -12013,6 +12041,87 @@ export default {
                 viewport.classList.remove("enlarged"); btn.textContent = "🔍 放大图表"; btn.style.color = "#67e8f9"; btn.style.borderColor = "var(--neon-cyan)";
             }
         }
+
+        window.isMobileCompactHudActive = function () {
+            return window.innerWidth <= 900;
+        };
+
+        function closeMobileChartHudPopover() {
+            const wrap = document.getElementById("mobileChartHudWrap");
+            if (wrap) wrap.classList.remove("open");
+        }
+
+        function toggleMobileChartHudPopover() {
+            const wrap = document.getElementById("mobileChartHudWrap");
+            if (!wrap) return;
+            const willOpen = !wrap.classList.contains("open");
+            if (willOpen && typeof syncMobileChartHudPill === "function") {
+                syncMobileChartHudPill();
+            }
+            wrap.classList.toggle("open", willOpen);
+        }
+
+        function syncMobileChartHudPill() {
+            const wrap = document.getElementById("mobileChartHudWrap");
+            const pillText = document.getElementById("mobileChartHudPillText");
+            const dot = document.getElementById("mobileChartHudDot");
+            const pop = document.getElementById("mobileChartHudPopover");
+            if (!wrap || !pillText || !dot || !pop) return;
+
+            const s = window.__lwTopHudSummary || {};
+            const djBeacon = document.getElementById("djTopBeacon");
+            const djText = (djBeacon && djBeacon.style.display !== "none" && djBeacon.textContent)
+                ? djBeacon.textContent.trim()
+                : "";
+
+            const escHud = (str) => String(str || "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+
+            const rows = [];
+            let topTone = "muted";
+            const toneRank = { red: 4, amber: 3, emerald: 2, cyan: 1, muted: 0 };
+            const bumpTone = (t) => {
+                if ((toneRank[t] || 0) > (toneRank[topTone] || 0)) topTone = t;
+            };
+
+            if (s.rev123 && s.rev123.text) {
+                bumpTone(s.rev123.tone || "cyan");
+                rows.push(`<div class="mch-row mch-tone-${s.rev123.tone || "cyan"}">${escHud(s.rev123.text)}</div>`);
+            }
+            if (s.wyckoff && s.wyckoff.text) {
+                bumpTone(s.wyckoff.tone || "cyan");
+                rows.push(`<div class="mch-row mch-tone-${s.wyckoff.tone || "cyan"}">${escHud(s.wyckoff.text)}</div>`);
+            }
+            if (s.nav15m && s.nav15m.title) {
+                bumpTone(s.nav15m.tone || "muted");
+                const subHtml = s.nav15m.sub ? `<div class="mch-sub">${escHud(s.nav15m.sub)}</div>` : "";
+                const noteHtml = s.nav15m.note ? `<div class="mch-sub">${escHud(s.nav15m.note)}</div>` : "";
+                rows.push(`<div class="mch-row mch-tone-${s.nav15m.tone || "muted"}"><div>${escHud(s.nav15m.title)}</div>${subHtml}${noteHtml}</div>`);
+            }
+            if (djText) {
+                rows.push(`<button type="button" class="mch-row mch-row-btn mch-tone-cyan" onclick="if(typeof cycleDisciplineStage==='function'){cycleDisciplineStage(); setTimeout(syncMobileChartHudPill, 60);}">${escHud(djText)} <span class="mch-tap-hint">点切阶段</span></button>`);
+            }
+
+            if (rows.length === 0) {
+                wrap.classList.add("is-empty");
+                wrap.classList.remove("open");
+                return;
+            }
+            wrap.classList.remove("is-empty");
+            dot.className = `mobile-chart-hud-dot tone-${topTone}`;
+            pillText.textContent = `状态 · ${rows.length}`;
+            pop.innerHTML = rows.join("");
+        }
+
+        document.addEventListener("click", function (e) {
+            const wrap = document.getElementById("mobileChartHudWrap");
+            if (wrap && wrap.classList.contains("open") && !wrap.contains(e.target)) {
+                wrap.classList.remove("open");
+            }
+        });
 
         function closeMobileTopbarPanels() {
             const bar = document.getElementById("omChartTopbar");
