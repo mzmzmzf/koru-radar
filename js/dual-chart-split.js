@@ -1,9 +1,9 @@
 // =========================================================================
-// 🪟 双图分屏联动引擎 (Dual-Chart Split View, P0-4 + P1-focus) — v140
-// 支持一屏同时看 4H + 15m（或锁独立品种），点击画布选中主图/右图独立配置指标
+// 🪟 双图分屏联动引擎 (Dual-Chart Split View + Dedicated Overlay Canvas) — v143
+// 支持一屏双周期/双品种联动，图2拥有独立叠加画布（SMC/FVG/流动性/威科夫/1-2-3/追踪丝带）及 RSI/MACD 副图
 // =========================================================================
 (function () {
-    const STORAGE_KEY = "quant_dual_chart_split_v2";
+    const STORAGE_KEY = "quant_dual_chart_split_v3";
     let isOpen = false;
     let secondaryTf = "240"; // 默认右图 4H
     let followMainSymbol = true;
@@ -13,11 +13,18 @@
     let secIndicators = {
         ma: true,
         vol: true,
+        smc: true,
+        fvg: false,
+        liquidity: false,
         vwap: false,
         boll: false,
+        trail: false,
+        wyckoff: false,
+        rev123: false,
         signals: false,
         levels: false,
-        rsi: false
+        rsi: false,
+        macd: false
     };
 
     let secChart = null;
@@ -34,15 +41,32 @@
 
     let secRsiChart = null;
     let secRsiSeries = null;
+    let secMacdChart = null;
+    let secMacdDif = null;
+    let secMacdDea = null;
+    let secMacdHist = null;
+
     let secCandlesCache = [];
+    let secSmcSnap = null;
+    let secTrailData = [];
+    let secWyckoffSnap = null;
+    let secRev123Snap = null;
+
     let resizeObs = null;
     let rsiResizeObs = null;
+    let macdResizeObs = null;
     let refreshTimer = null;
     let loadSeq = 0;
     let mainClickBound = false;
+    let overlayRaf = 0;
 
     try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem("quant_dual_chart_split_v1") || "null");
+        const saved = JSON.parse(
+            localStorage.getItem(STORAGE_KEY) ||
+            localStorage.getItem("quant_dual_chart_split_v2") ||
+            localStorage.getItem("quant_dual_chart_split_v1") ||
+            "null"
+        );
         if (saved && typeof saved === "object") {
             if (saved.tf) secondaryTf = saved.tf;
             if (typeof saved.follow === "boolean") followMainSymbol = saved.follow;
@@ -234,13 +258,23 @@
                     <button type="button" class="btn-sm" onclick="toggleDualChartSplit(false)" style="padding:1px 6px; font-size:10.5px; color:var(--text-muted);" title="关闭双图分屏">✕</button>
                 </div>
             </div>
-            <div id="lwDualChartContainer" style="width:100%; flex:1; min-height:0; position:relative;"></div>
-            <div id="lwDualRsiPane" class="lw-dual-rsi-pane" style="display:none;">
+            <div id="lwDualChartWrap" style="width:100%; flex:1; min-height:0; position:relative;">
+                <div id="lwDualChartContainer" style="width:100%; height:100%;"></div>
+                <canvas id="lwDualOverlay" class="lw-dual-overlay"></canvas>
+            </div>
+            <div id="lwDualRsiPane" class="lw-dual-sub-pane" style="display:none;">
                 <div class="lw-dual-rsi-hud">
                     <span style="font-weight:700; color:#c084fc;">RSI(14)</span>
                     <span id="lwDualRsiVal">--</span>
                 </div>
                 <div id="lwDualRsiContainer" style="width:100%; height:100%;"></div>
+            </div>
+            <div id="lwDualMacdPane" class="lw-dual-sub-pane" style="display:none;">
+                <div class="lw-dual-rsi-hud">
+                    <span style="font-weight:700; color:#38bdf8;">MACD(12,26,9)</span>
+                    <span id="lwDualMacdVal">--</span>
+                </div>
+                <div id="lwDualMacdContainer" style="width:100%; height:100%;"></div>
             </div>
         `;
         pane.addEventListener("pointerdown", () => {
@@ -250,6 +284,266 @@
         }, true);
         shell.appendChild(pane);
         return pane;
+    }
+
+    function scheduleDualOverlayRender() {
+        if (overlayRaf) return;
+        overlayRaf = requestAnimationFrame(() => {
+            overlayRaf = 0;
+            renderDualOverlayImmediate();
+        });
+    }
+
+    function timeToDualX(unixSec) {
+        if (!secChart || !unixSec) return null;
+        try {
+            const x = secChart.timeScale().timeToCoordinate(unixSec);
+            if (x !== null && isFinite(x)) return x;
+        } catch (_) {}
+        return null;
+    }
+
+    function priceToDualY(price) {
+        if (!secCandle || !isFinite(price)) return null;
+        try {
+            const y = secCandle.priceToCoordinate(price);
+            if (y !== null && isFinite(y)) return y;
+        } catch (_) {}
+        return null;
+    }
+
+    function renderDualOverlayImmediate() {
+        const canvas = document.getElementById("lwDualOverlay");
+        const wrap = document.getElementById("lwDualChartWrap");
+        if (!canvas || !wrap || !secChart || !secCandle) return;
+        const w = wrap.clientWidth;
+        const h = wrap.clientHeight;
+        if (w <= 0 || h <= 0) return;
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+            canvas.width = Math.round(w * dpr);
+            canvas.height = Math.round(h * dpr);
+        }
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        const isDark = !document.body.classList.contains("light-theme");
+        const plotW = Math.max(80, w - 62);
+        const plotH = Math.max(80, h - 26);
+        const lastClose = secCandlesCache.length ? Number(secCandlesCache[secCandlesCache.length - 1].close) : 0;
+        const dec = typeof getActiveSymbolDecimals === "function" ? getActiveSymbolDecimals(lastClose) : 2;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, plotW, plotH);
+        ctx.clip();
+
+        // 1. 威科夫四阶段箱体（吸筹蓝带 / 派发红带）
+        if (secIndicators.wyckoff && secWyckoffSnap) {
+            const drawZone = (z, isAccum) => {
+                const x1 = timeToDualX(z.startTime);
+                const x2 = timeToDualX(z.endTime);
+                const yTop = priceToDualY(z.top);
+                const yBot = priceToDualY(z.bottom);
+                if (yTop === null || yBot === null) return;
+                const sx = x1 !== null ? Math.max(0, x1) : 0;
+                const ex = x2 !== null ? Math.min(plotW, x2) : plotW;
+                if (ex <= sx + 2) return;
+                const topY = Math.min(yTop, yBot);
+                const boxH = Math.max(4, Math.abs(yBot - yTop));
+                ctx.fillStyle = isAccum ? "rgba(56, 189, 248, 0.12)" : "rgba(239, 68, 68, 0.12)";
+                ctx.strokeStyle = isAccum ? "rgba(56, 189, 248, 0.52)" : "rgba(239, 68, 68, 0.52)";
+                ctx.lineWidth = 1;
+                ctx.fillRect(sx, topY, ex - sx, boxH);
+                ctx.strokeRect(sx, topY, ex - sx, boxH);
+                ctx.fillStyle = isAccum ? "#38bdf8" : "#f87171";
+                ctx.font = "700 10px -apple-system, BlinkMacSystemFont, sans-serif";
+                ctx.fillText(isAccum ? "① 吸筹区" : "③ 派发区", sx + 5, topY + 12);
+            };
+            (secWyckoffSnap.accumZones || []).forEach(z => drawZone(z, true));
+            (secWyckoffSnap.distribZones || []).forEach(z => drawZone(z, false));
+        }
+
+        // 2. SMC 量能订单块 + BOS/CHoCH 结构线
+        if (secIndicators.smc && secSmcSnap) {
+            const drawOb = (ob, isSupply) => {
+                const yTop = priceToDualY(ob.top);
+                const yBot = priceToDualY(ob.bottom);
+                if (yTop === null || yBot === null) return;
+                const rawX = timeToDualX(ob.startTime);
+                const sx = rawX !== null ? Math.max(0, rawX) : 0;
+                const topY = Math.min(yTop, yBot);
+                const boxH = Math.max(6, Math.abs(yBot - yTop));
+                ctx.fillStyle = isSupply ? "rgba(239, 68, 68, 0.15)" : "rgba(16, 185, 129, 0.15)";
+                ctx.strokeStyle = isSupply ? "rgba(239, 68, 68, 0.58)" : "rgba(16, 185, 129, 0.58)";
+                ctx.lineWidth = 1;
+                ctx.fillRect(sx, topY, plotW - sx, boxH);
+                ctx.strokeRect(sx, topY, plotW - sx, boxH);
+                ctx.fillStyle = isSupply ? (isDark ? "#fca5a5" : "#b91c1c") : (isDark ? "#6ee7b7" : "#047857");
+                ctx.font = "700 9.5px ui-monospace, Menlo, monospace";
+                const lbl = isSupply ? `SMC供给 ${ob.bottom.toFixed(dec)}-${ob.top.toFixed(dec)}` : `SMC需求 ${ob.bottom.toFixed(dec)}-${ob.top.toFixed(dec)}`;
+                ctx.fillText(lbl, Math.max(6, plotW - 185), topY + Math.min(12, boxH - 2));
+            };
+            (secSmcSnap.supplyBlocks || []).forEach(b => drawOb(b, true));
+            (secSmcSnap.demandBlocks || []).forEach(b => drawOb(b, false));
+
+            (secSmcSnap.structureLines || []).slice(-6).forEach(st => {
+                const y = priceToDualY(st.price);
+                const x1 = timeToDualX(st.startTime);
+                const x2 = timeToDualX(st.endTime);
+                if (y === null || x1 === null || x2 === null) return;
+                ctx.save();
+                ctx.setLineDash([4, 3]);
+                ctx.strokeStyle = st.side === "bull" ? "rgba(16,185,129,0.75)" : "rgba(239,68,68,0.75)";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(x1, y);
+                ctx.lineTo(x2, y);
+                ctx.stroke();
+                ctx.fillStyle = st.side === "bull" ? "#10b981" : "#ef4444";
+                ctx.font = "700 9px ui-monospace, Menlo, monospace";
+                ctx.fillText(st.label || st.type || "BOS", (x1 + x2) / 2 - 12, y - 3);
+                ctx.restore();
+            });
+        }
+
+        // 3. FVG 公允价值失衡缺口
+        if (secIndicators.fvg && secSmcSnap) {
+            (secSmcSnap.fvgBlocks || []).forEach(fvg => {
+                const yTop = priceToDualY(fvg.top);
+                const yBot = priceToDualY(fvg.bottom);
+                if (yTop === null || yBot === null) return;
+                const rawX = timeToDualX(fvg.startTime);
+                const sx = rawX !== null ? Math.max(0, rawX) : 0;
+                const topY = Math.min(yTop, yBot);
+                const boxH = Math.max(4, Math.abs(yBot - yTop));
+                const isBull = fvg.side === "bull";
+                ctx.fillStyle = isBull ? "rgba(34, 197, 94, 0.14)" : "rgba(244, 63, 94, 0.14)";
+                ctx.strokeStyle = isBull ? "rgba(34, 197, 94, 0.45)" : "rgba(244, 63, 94, 0.45)";
+                ctx.lineWidth = 0.8;
+                ctx.fillRect(sx, topY, plotW - sx, boxH);
+                ctx.strokeRect(sx, topY, plotW - sx, boxH);
+                ctx.fillStyle = isBull ? "#4ade80" : "#fb7185";
+                ctx.font = "700 9px ui-monospace, Menlo, monospace";
+                ctx.fillText(isBull ? "FVG多" : "FVG空", sx + 4, topY + 10);
+            });
+        }
+
+        // 4. 流动性磁铁线 (EQH/EQL/BSL/SSL)
+        if (secIndicators.liquidity && secSmcSnap) {
+            (secSmcSnap.liquidityLines || []).forEach(liq => {
+                const y = priceToDualY(liq.price);
+                if (y === null) return;
+                const rawX = timeToDualX(liq.startTime);
+                const sx = rawX !== null ? Math.max(0, rawX) : 0;
+                const isUpper = liq.type === "EQH" || liq.type === "BSL";
+                ctx.save();
+                ctx.setLineDash([3, 3]);
+                ctx.strokeStyle = isUpper ? "rgba(251, 191, 36, 0.72)" : "rgba(56, 189, 248, 0.72)";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(sx, y);
+                ctx.lineTo(plotW, y);
+                ctx.stroke();
+                ctx.fillStyle = isUpper ? "#fbbf24" : "#38bdf8";
+                ctx.font = "700 9.5px ui-monospace, Menlo, monospace";
+                ctx.fillText(`${liq.type} ${liq.price.toFixed(dec)}`, Math.max(6, plotW - 115), y - 3);
+                ctx.restore();
+            });
+        }
+
+        // 5. ATR 自适应追踪丝带
+        if (secIndicators.trail && Array.isArray(secTrailData) && secTrailData.length > 2) {
+            for (let i = 1; i < secTrailData.length; i++) {
+                const a = secTrailData[i - 1];
+                const b = secTrailData[i];
+                if (a.dir !== b.dir) continue;
+                const x1 = timeToDualX(a.time);
+                const x2 = timeToDualX(b.time);
+                const y1a = priceToDualY(a.trail), y2a = priceToDualY(b.trail);
+                const y1b = priceToDualY(a.edge), y2b = priceToDualY(b.edge);
+                if (x1 === null || x2 === null || y1a === null || y2a === null || y1b === null || y2b === null) continue;
+                const isBull = b.dir === 1;
+                ctx.fillStyle = isBull ? "rgba(16, 185, 129, 0.16)" : "rgba(249, 115, 22, 0.16)";
+                ctx.beginPath();
+                ctx.moveTo(x1, y1a);
+                ctx.lineTo(x2, y2a);
+                ctx.lineTo(x2, y2b);
+                ctx.lineTo(x1, y1b);
+                ctx.closePath();
+                ctx.fill();
+                ctx.strokeStyle = isBull ? "rgba(16, 185, 129, 0.8)" : "rgba(249, 115, 22, 0.8)";
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(x1, y1a);
+                ctx.lineTo(x2, y2a);
+                ctx.stroke();
+            }
+        }
+
+        // 6. 1-2-3 反转颈线
+        if (secIndicators.rev123 && secRev123Snap) {
+            (secRev123Snap.necklines || []).forEach(nk => {
+                const y = priceToDualY(nk.price);
+                if (y === null) return;
+                const sx = timeToDualX(nk.startTime) ?? 0;
+                ctx.save();
+                ctx.setLineDash(nk.broken ? [2, 2] : [6, 3]);
+                ctx.strokeStyle = nk.broken ? "rgba(16, 185, 129, 0.85)" : "rgba(250, 204, 21, 0.88)";
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(Math.max(0, sx), y);
+                ctx.lineTo(plotW, y);
+                ctx.stroke();
+                ctx.fillStyle = nk.broken ? "#10b981" : "#facc15";
+                ctx.font = "700 9.5px ui-monospace, Menlo, monospace";
+                ctx.fillText(`H1颈线 ${Number(nk.price).toFixed(dec)}`, Math.max(6, plotW - 122), y - 3);
+                ctx.restore();
+            });
+        }
+
+        ctx.restore();
+
+        // 右上/左上精简状态胶囊（威科夫 / 1-2-3）
+        let pillY = 8;
+        const drawBadge = (text, bg, border, fg) => {
+            ctx.font = "700 10px -apple-system, BlinkMacSystemFont, sans-serif";
+            const tw = ctx.measureText(text).width;
+            const bw = tw + 14;
+            ctx.fillStyle = bg;
+            ctx.strokeStyle = border;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(8, pillY, bw, 19, 6);
+            else ctx.rect(8, pillY, bw, 19);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = fg;
+            ctx.fillText(text, 15, pillY + 13);
+            pillY += 23;
+        };
+        if (secIndicators.wyckoff && secWyckoffSnap && secWyckoffSnap.meta) {
+            drawBadge(
+                `🏛️ 威科夫: ${secWyckoffSnap.meta.label || secWyckoffSnap.stage}`,
+                isDark ? "rgba(15,23,42,0.82)" : "rgba(255,255,255,0.9)",
+                "rgba(245,158,11,0.55)",
+                isDark ? "#fbbf24" : "#b45309"
+            );
+        }
+        if (secIndicators.rev123 && secRev123Snap && secRev123Snap.stageLabel) {
+            drawBadge(
+                `📐 1-2-3: ${secRev123Snap.stageLabel}`,
+                isDark ? "rgba(15,23,42,0.82)" : "rgba(255,255,255,0.9)",
+                "rgba(56,189,248,0.55)",
+                isDark ? "#38bdf8" : "#0369a1"
+            );
+        }
+
+        ctx.restore();
     }
 
     function initSecondaryChartIfNeeded() {
@@ -281,12 +575,9 @@
         });
 
         secCandle = secChart.addCandlestickSeries({
-            upColor: p.upColor,
-            downColor: p.downColor,
-            borderUpColor: p.borderUpColor,
-            borderDownColor: p.borderDownColor,
-            wickUpColor: p.wickUpColor,
-            wickDownColor: p.wickDownColor
+            upColor: p.upColor, downColor: p.downColor,
+            borderUpColor: p.borderUpColor, borderDownColor: p.borderDownColor,
+            wickUpColor: p.wickUpColor, wickDownColor: p.wickDownColor
         });
         secEma10 = secChart.addLineSeries({ color: p.ema10, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
         secEma15 = secChart.addLineSeries({ color: p.ema15, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
@@ -299,14 +590,16 @@
         secVol = secChart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "" });
         secVol.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
 
-        // 右图时间轴变化同步右图 RSI 副图
         secChart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+            scheduleDualOverlayRender();
             if (range && secRsiChart) {
                 try { secRsiChart.timeScale().setVisibleLogicalRange(range); } catch (_) {}
             }
+            if (range && secMacdChart) {
+                try { secMacdChart.timeScale().setVisibleLogicalRange(range); } catch (_) {}
+            }
         });
 
-        // 右图十字光标联动左图
         secChart.subscribeCrosshairMove((param) => {
             const ohlcEl = document.getElementById("dualSplitOhlc");
             if (param && param.time && secCandlesCache.length) {
@@ -330,6 +623,7 @@
             resizeObs = new ResizeObserver(() => {
                 if (secChart && container.clientWidth > 0 && container.clientHeight > 0) {
                     try { secChart.applyOptions({ width: container.clientWidth, height: container.clientHeight }); } catch (_) {}
+                    scheduleDualOverlayRender();
                 }
             });
             resizeObs.observe(container);
@@ -341,24 +635,18 @@
         const container = document.getElementById("lwDualRsiContainer");
         if (!pane || !container || typeof LightweightCharts === "undefined") return;
         pane.style.display = secIndicators.rsi ? "block" : "none";
-        if (!secIndicators.rsi) return;
-        if (secRsiChart) return;
+        if (!secIndicators.rsi || secRsiChart) return;
 
         const p = typeof getChartPalette === "function" ? getChartPalette() : { bg: "#0b0f19", text: "#cbd5e1", grid: "rgba(148,163,184,0.08)" };
         secRsiChart = LightweightCharts.createChart(container, {
             width: Math.max(240, container.clientWidth || 400),
-            height: 112,
+            height: 108,
             layout: { background: { type: "solid", color: p.bg }, textColor: p.text },
             grid: { vertLines: { visible: false }, horzLines: { color: p.grid } },
             rightPriceScale: { borderColor: "rgba(148,163,184,0.18)", scaleMargins: { top: 0.1, bottom: 0.1 } },
             timeScale: { borderColor: "rgba(148,163,184,0.18)", visible: false }
         });
-        secRsiSeries = secRsiChart.addLineSeries({
-            color: "#c084fc",
-            lineWidth: 1.6,
-            priceLineVisible: false,
-            lastValueVisible: true
-        });
+        secRsiSeries = secRsiChart.addLineSeries({ color: "#c084fc", lineWidth: 1.6, priceLineVisible: false, lastValueVisible: true });
         secRsiSeries.createPriceLine({ price: 70, color: "rgba(239,68,68,0.55)", lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
         secRsiSeries.createPriceLine({ price: 50, color: "rgba(148,163,184,0.35)", lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
         secRsiSeries.createPriceLine({ price: 30, color: "rgba(16,185,129,0.55)", lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
@@ -366,10 +654,40 @@
         if (typeof ResizeObserver !== "undefined") {
             rsiResizeObs = new ResizeObserver(() => {
                 if (secRsiChart && container.clientWidth > 0) {
-                    try { secRsiChart.applyOptions({ width: container.clientWidth, height: 112 }); } catch (_) {}
+                    try { secRsiChart.applyOptions({ width: container.clientWidth, height: 108 }); } catch (_) {}
                 }
             });
             rsiResizeObs.observe(container);
+        }
+    }
+
+    function ensureSecondaryMacdChart() {
+        const pane = document.getElementById("lwDualMacdPane");
+        const container = document.getElementById("lwDualMacdContainer");
+        if (!pane || !container || typeof LightweightCharts === "undefined") return;
+        pane.style.display = secIndicators.macd ? "block" : "none";
+        if (!secIndicators.macd || secMacdChart) return;
+
+        const p = typeof getChartPalette === "function" ? getChartPalette() : { bg: "#0b0f19", text: "#cbd5e1", grid: "rgba(148,163,184,0.08)" };
+        secMacdChart = LightweightCharts.createChart(container, {
+            width: Math.max(240, container.clientWidth || 400),
+            height: 108,
+            layout: { background: { type: "solid", color: p.bg }, textColor: p.text },
+            grid: { vertLines: { visible: false }, horzLines: { color: p.grid } },
+            rightPriceScale: { borderColor: "rgba(148,163,184,0.18)", scaleMargins: { top: 0.12, bottom: 0.12 } },
+            timeScale: { borderColor: "rgba(148,163,184,0.18)", visible: false }
+        });
+        secMacdHist = secMacdChart.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false });
+        secMacdDif = secMacdChart.addLineSeries({ color: "#facc15", lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+        secMacdDea = secMacdChart.addLineSeries({ color: "#38bdf8", lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false });
+
+        if (typeof ResizeObserver !== "undefined") {
+            macdResizeObs = new ResizeObserver(() => {
+                if (secMacdChart && container.clientWidth > 0) {
+                    try { secMacdChart.applyOptions({ width: container.clientWidth, height: 108 }); } catch (_) {}
+                }
+            });
+            macdResizeObs.observe(container);
         }
     }
 
@@ -383,13 +701,16 @@
         if (!secChart || !secCandle || !secCandlesCache.length) return;
         const sorted = secCandlesCache;
         const closes = sorted.map(c => Number(c.close));
+        const norm = sorted.map(c => ({
+            time: c.time, open: Number(c.open), high: Number(c.high),
+            low: Number(c.low), close: Number(c.close), vol: Number(c.vol ?? c.volume ?? 0)
+        }));
 
-        // 1. 三均线（支持同步自定义三均线参数）
+        // 1. 三均线
         const maCfg = (typeof window.getCustomMaConfig === "function" && Array.isArray(window.getCustomMaConfig()))
             ? window.getCustomMaConfig()
             : [{ type: "EMA", period: 10 }, { type: "EMA", period: 15 }, { type: "MA", period: 50 }];
-        const maSeriesList = [secEma10, secEma15, secMa50];
-        maSeriesList.forEach((s, idx) => {
+        [secEma10, secEma15, secMa50].forEach((s, idx) => {
             if (!s) return;
             const cfg = maCfg[idx] || { type: idx < 2 ? "EMA" : "MA", period: idx === 0 ? 10 : (idx === 1 ? 15 : 50) };
             s.applyOptions({ visible: !!secIndicators.ma });
@@ -403,59 +724,51 @@
         if (secVol) {
             secVol.applyOptions({ visible: !!secIndicators.vol });
             if (secIndicators.vol) {
-                secVol.setData(sorted.map(c => ({
+                secVol.setData(norm.map(c => ({
                     time: c.time,
-                    value: Number(c.vol ?? c.volume ?? 0),
+                    value: c.vol,
                     color: c.close >= c.open ? "rgba(16,185,129,0.28)" : "rgba(239,68,68,0.28)"
                 })));
             }
         }
 
-        // 3. VWAP
+        // 3. VWAP & BOLL
         if (secVwap) {
             secVwap.applyOptions({ visible: !!secIndicators.vwap });
-            if (secIndicators.vwap) secVwap.setData(calcVwap(sorted));
+            if (secIndicators.vwap) secVwap.setData(calcVwap(norm));
         }
-
-        // 4. BOLL(20, 2)
         if (secBollUp && secBollMid && secBollLow) {
             const showBoll = !!secIndicators.boll;
             secBollUp.applyOptions({ visible: showBoll });
             secBollMid.applyOptions({ visible: showBoll });
             secBollLow.applyOptions({ visible: showBoll });
             if (showBoll) {
-                const b = calcBoll(sorted, 20, 2);
+                const b = calcBoll(norm, 20, 2);
                 secBollUp.setData(b.up);
                 secBollMid.setData(b.mid);
                 secBollLow.setData(b.low);
             }
         }
 
-        // 5. 破阵3.3信号 & 关键波段支撑/阻力线
+        // 4. SMC / FVG / 流动性 / 波段阻支 / 破阵信号（纯计算，零额外接口）
         clearSecPriceLines();
-        if (secIndicators.signals || secIndicators.levels) {
+        const needSmcEngine = secIndicators.smc || secIndicators.fvg || secIndicators.liquidity || secIndicators.signals || secIndicators.levels;
+        secSmcSnap = null;
+        if (needSmcEngine && typeof computeBreakout33AndSmc === "function") {
             try {
-                if (typeof computeBreakout33AndSmc === "function") {
-                    const norm = sorted.map(c => ({
-                        time: c.time, open: Number(c.open), high: Number(c.high),
-                        low: Number(c.low), close: Number(c.close), vol: Number(c.vol ?? c.volume ?? 0)
-                    }));
-                    const res = computeBreakout33AndSmc(norm);
-                    secCandle.setMarkers(secIndicators.signals && Array.isArray(res?.markers) ? res.markers : []);
-                    if (secIndicators.levels) {
-                        if (res?.lastSH > 0) {
-                            secPriceLines.push(secCandle.createPriceLine({
-                                price: res.lastSH, color: "rgba(239,68,68,0.75)", lineWidth: 1, lineStyle: 2, title: "SH 阻力"
-                            }));
-                        }
-                        if (res?.lastSL > 0) {
-                            secPriceLines.push(secCandle.createPriceLine({
-                                price: res.lastSL, color: "rgba(16,185,129,0.75)", lineWidth: 1, lineStyle: 2, title: "SL 支撑"
-                            }));
-                        }
+                secSmcSnap = computeBreakout33AndSmc(norm);
+                secCandle.setMarkers(secIndicators.signals && Array.isArray(secSmcSnap?.markers) ? secSmcSnap.markers : []);
+                if (secIndicators.levels) {
+                    if (secSmcSnap?.lastSH > 0) {
+                        secPriceLines.push(secCandle.createPriceLine({
+                            price: secSmcSnap.lastSH, color: "rgba(239,68,68,0.75)", lineWidth: 1, lineStyle: 2, title: "SH 阻力"
+                        }));
                     }
-                } else {
-                    secCandle.setMarkers([]);
+                    if (secSmcSnap?.lastSL > 0) {
+                        secPriceLines.push(secCandle.createPriceLine({
+                            price: secSmcSnap.lastSL, color: "rgba(16,185,129,0.75)", lineWidth: 1, lineStyle: 2, title: "SL 支撑"
+                        }));
+                    }
                 }
             } catch (_) {
                 try { secCandle.setMarkers([]); } catch (__) {}
@@ -464,10 +777,21 @@
             try { secCandle.setMarkers([]); } catch (_) {}
         }
 
+        // 5. 追踪丝带 / 威科夫 / 1-2-3 反转
+        secTrailData = (secIndicators.trail && typeof computeAdaptiveTrailSeries === "function")
+            ? (computeAdaptiveTrailSeries(norm, 14, 2.6) || [])
+            : [];
+        secWyckoffSnap = (secIndicators.wyckoff && typeof window.computeWyckoffStagesEngine === "function")
+            ? window.computeWyckoffStagesEngine(norm, { enabled: true })
+            : null;
+        secRev123Snap = (secIndicators.rev123 && typeof window.computeReversal123Engine === "function")
+            ? window.computeReversal123Engine(norm, { enabled: true })
+            : null;
+
         // 6. 右图独立 RSI(14) 副图
         ensureSecondaryRsiChart();
         if (secIndicators.rsi && secRsiSeries && secRsiChart) {
-            const rsiData = calcRsi(sorted, 14);
+            const rsiData = calcRsi(norm, 14);
             secRsiSeries.setData(rsiData);
             const lastRsi = rsiData[rsiData.length - 1];
             const valEl = document.getElementById("lwDualRsiVal");
@@ -481,6 +805,30 @@
                 if (rng) secRsiChart.timeScale().setVisibleLogicalRange(rng);
             } catch (_) {}
         }
+
+        // 7. 右图独立 MACD 副图
+        ensureSecondaryMacdChart();
+        if (secIndicators.macd && secMacdChart && secMacdDif && secMacdDea && secMacdHist && typeof computeMacdSeries === "function") {
+            try {
+                const macdArr = computeMacdSeries(norm, 12, 26, 9) || [];
+                secMacdDif.setData(macdArr.map(m => ({ time: m.time, value: m.dif })));
+                secMacdDea.setData(macdArr.map(m => ({ time: m.time, value: m.dea })));
+                secMacdHist.setData(macdArr.map(m => ({
+                    time: m.time,
+                    value: m.hist,
+                    color: m.hist >= 0 ? "rgba(16,185,129,0.72)" : "rgba(239,68,68,0.72)"
+                })));
+                const lastM = macdArr[macdArr.length - 1];
+                const mEl = document.getElementById("lwDualMacdVal");
+                if (mEl && lastM) {
+                    mEl.innerHTML = `DIF:${lastM.dif.toFixed(1)} DEA:${lastM.dea.toFixed(1)}`;
+                }
+                const rng = secChart.timeScale().getVisibleLogicalRange();
+                if (rng) secMacdChart.timeScale().setVisibleLogicalRange(rng);
+            } catch (_) {}
+        }
+
+        scheduleDualOverlayRender();
     }
 
     function applySecondaryTheme() {
@@ -507,12 +855,15 @@
             if (secEma10) secEma10.applyOptions({ color: p.ema10 });
             if (secEma15) secEma15.applyOptions({ color: p.ema15 });
             if (secMa50) secMa50.applyOptions({ color: p.ma50 });
-            if (secRsiChart) {
-                secRsiChart.applyOptions({
-                    layout: { background: { type: "solid", color: p.bg }, textColor: p.text },
-                    grid: { horzLines: { color: p.grid } }
-                });
-            }
+            [secRsiChart, secMacdChart].forEach(ch => {
+                if (ch) {
+                    ch.applyOptions({
+                        layout: { background: { type: "solid", color: p.bg }, textColor: p.text },
+                        grid: { horzLines: { color: p.grid } }
+                    });
+                }
+            });
+            scheduleDualOverlayRender();
         } catch (_) {}
     }
 
@@ -539,11 +890,18 @@
         const map = {
             ma: "btnDualIndMa",
             vol: "btnDualIndVol",
+            smc: "btnDualIndSmc",
+            fvg: "btnDualIndFvg",
+            liquidity: "btnDualIndLiq",
             vwap: "btnDualIndVwap",
             boll: "btnDualIndBoll",
+            trail: "btnDualIndTrail",
+            wyckoff: "btnDualIndWyckoff",
+            rev123: "btnDualIndRev123",
             signals: "btnDualIndSignals",
             levels: "btnDualIndLevels",
-            rsi: "btnDualIndRsi"
+            rsi: "btnDualIndRsi",
+            macd: "btnDualIndMacd"
         };
         Object.keys(map).forEach(k => {
             const el = document.getElementById(map[k]);
@@ -590,12 +948,12 @@
         savePrefs();
         syncFocusAndDrawerUi();
         renderSecondaryIndicators();
-        // 重新调整主图容器高度（开启/关闭右图 RSI 副图时）
         requestAnimationFrame(() => {
             const c = document.getElementById("lwDualChartContainer");
             if (secChart && c && c.clientWidth > 0 && c.clientHeight > 0) {
                 try { secChart.applyOptions({ width: c.clientWidth, height: c.clientHeight }); } catch (_) {}
             }
+            scheduleDualOverlayRender();
         });
     };
 
@@ -628,6 +986,7 @@
         }
         if (fitContent && secChart) {
             try { secChart.timeScale().scrollToRealTime(); } catch (_) {}
+            scheduleDualOverlayRender();
         }
     };
 
@@ -693,6 +1052,7 @@
                 try { lwChart.applyOptions({ width: c.clientWidth, height: c.clientHeight }); } catch (_) {}
             }
             if (typeof resizeAndRenderDrawOverlay === "function") resizeAndRenderDrawOverlay();
+            scheduleDualOverlayRender();
         });
     };
 

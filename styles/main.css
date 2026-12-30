@@ -4424,3 +4424,18 @@ body.light-theme .ind-scope-tag.scope-sub {
     color: #7e22ce;
     border-color: #d8b4fe;
 }
+.lw-dual-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 6;
+    pointer-events: none;
+}
+.lw-dual-sub-pane {
+    height: 108px;
+    width: 100%;
+    position: relative;
+    border-top: 1px solid var(--border-color);
+    flex-shrink: 0;
+}

@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261231-v142">
+    <link rel="stylesheet" href="./styles/main.css?v=20261231-v143">
 </head>
 <body>
 
@@ -407,24 +407,36 @@
                     </div>
                 </div>
 
-                <!-- 副屏（图2 右图）独立指标配置面板 -->
+                <!-- 副屏（图2 右图）独立指标配置面板（与图1同款 主图/副图 视觉分区） -->
                 <div class="ind-cat-grid" id="dualTargetIndicatorPanel" style="display:none;">
-                    <div class="ind-cat-row">
-                        <span class="ind-cat-label" style="color:var(--neon-cyan);">◨ 图2 主图指标</span>
+                    <div class="ind-cat-row ind-cat-row-main">
+                        <span class="ind-cat-label"><em class="ind-scope-tag scope-main">图2主图</em> 结构均线</span>
                         <div class="ind-cat-items">
-                            <button type="button" class="btn-sm active" id="btnDualIndMa" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('ma');" title="右图三均线（自动同步自定义均线参数）">〰️ 三均线</button>
-                            <button type="button" class="btn-sm active" id="btnDualIndVol" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('vol');" title="右图底部成交量柱">📊 成交量</button>
-                            <button type="button" class="btn-sm" id="btnDualIndVwap" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('vwap');" title="右图日内锚定 VWAP">📊 VWAP</button>
-                            <button type="button" class="btn-sm" id="btnDualIndBoll" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('boll');" title="右图经典布林带 BOLL(20, 2)">〰️ 布林带</button>
-                            <button type="button" class="btn-sm" id="btnDualIndLevels" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('levels');" title="右图当前周期波段关键阻力/支撑线 (SH/SL)">🧱 波段阻支线</button>
-                            <button type="button" class="btn-sm" id="btnDualIndSignals" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('signals');" title="右图当前周期破阵3.3买卖信号标注">⚔️ 破阵信号</button>
+                            <button type="button" class="btn-sm active" id="btnDualIndSmc" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('smc');" title="图2叠加：SMC 量能订单块 + BOS/CHoCH 结构线">🧱 SMC量能块</button>
+                            <button type="button" class="btn-sm" id="btnDualIndFvg" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('fvg');" title="图2叠加：FVG 公允价值失衡缺口">⚡ FVG缺口</button>
+                            <button type="button" class="btn-sm" id="btnDualIndLiq" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('liquidity');" title="图2叠加：未扫流动性磁铁线 EQH/EQL/BSL/SSL">💧 流动性</button>
+                            <button type="button" class="btn-sm active" id="btnDualIndMa" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('ma');" title="图2三均线（同步自定义均线参数）">〰️ 三均线</button>
+                            <button type="button" class="btn-sm active" id="btnDualIndVol" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('vol');" title="图2底部成交量柱">📊 成交量</button>
+                            <button type="button" class="btn-sm" id="btnDualIndVwap" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('vwap');" title="图2日内锚定 VWAP">📊 VWAP</button>
+                            <button type="button" class="btn-sm" id="btnDualIndBoll" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('boll');" title="图2布林带 BOLL(20, 2)">〰️ 布林带</button>
+                            <button type="button" class="btn-sm" id="btnDualIndLevels" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('levels');" title="图2波段关键阻力/支撑线 (SH/SL)">🧱 波段阻支</button>
+                            <button type="button" class="btn-sm" onclick="if(typeof openCustomMaConfigPrompt==='function') openCustomMaConfigPrompt();" title="修改三均线周期（左右双图同步生效）">⚙️ 改均线</button>
                         </div>
                     </div>
-                    <div class="ind-cat-row">
-                        <span class="ind-cat-label" style="color:#c084fc;">◨ 图2 独立副图</span>
+                    <div class="ind-cat-row ind-cat-row-main">
+                        <span class="ind-cat-label"><em class="ind-scope-tag scope-main">图2主图</em> 战法信号</span>
                         <div class="ind-cat-items">
-                            <button type="button" class="btn-sm" id="btnDualIndRsi" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('rsi');" title="右图底部独立 RSI(14) 相对强弱副图">📐 RSI(14)</button>
-                            <button type="button" class="btn-sm" onclick="if(typeof openCustomMaConfigPrompt==='function') openCustomMaConfigPrompt();" title="修改三均线周期（左右双图同步生效）">⚙️ 改均线参数</button>
+                            <button type="button" class="btn-sm" id="btnDualIndWyckoff" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('wyckoff');" title="图2叠加：威科夫四阶段吸筹/派发色带与阶段胶囊">🏛️ 威科夫四阶段</button>
+                            <button type="button" class="btn-sm" id="btnDualIndRev123" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('rev123');" title="图2叠加：1-2-3 底部反转颈线与状态胶囊">📐 1-2-3反转</button>
+                            <button type="button" class="btn-sm" id="btnDualIndTrail" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('trail');" title="图2叠加：ATR 自适应趋势追踪丝带">🎗️ 追踪丝带</button>
+                            <button type="button" class="btn-sm" id="btnDualIndSignals" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('signals');" title="图2当前周期破阵3.3买卖信号标注">⚔️ 破阵信号</button>
+                        </div>
+                    </div>
+                    <div class="ind-cat-row ind-cat-row-subchart">
+                        <span class="ind-cat-label"><em class="ind-scope-tag scope-sub">图2副图</em> 独立窗格</span>
+                        <div class="ind-cat-items">
+                            <button type="button" class="btn-sm" id="btnDualIndRsi" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('rsi');" title="图2底部独立 RSI(14) 相对强弱副图">📐 RSI(14)</button>
+                            <button type="button" class="btn-sm" id="btnDualIndMacd" onclick="if(typeof toggleDualSplitIndicator==='function') toggleDualSplitIndicator('macd');" title="图2底部独立 MACD(12,26,9) 动量副图">📉 MACD</button>
                             <button type="button" class="btn-sm" onclick="if(typeof setFocusedChartPane==='function') setFocusedChartPane('main');" style="margin-left:auto; color:var(--text-muted);">← 返回配置图1主图</button>
                         </div>
                     </div>
@@ -2338,7 +2350,7 @@
     <script src="./js/discipline-journal.js?v=20261212-v113"></script>
     <script src="./js/whale-radar.js"></script>
     <script src="./js/chart-pro-tools.js?v=20261230-v137"></script>
-    <script src="./js/dual-chart-split.js?v=20261231-v140"></script>
+    <script src="./js/dual-chart-split.js?v=20261231-v143"></script>
     <script src="./js/classic-indicators.js?v=20261231-v140"></script>
     <script src="./js/pro-workspace-p1.js?v=20261231-v140"></script>
     <script src="./js/bar-replay.js?v=20261231-v141"></script>
