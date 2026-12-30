@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261230-v135">
+    <link rel="stylesheet" href="./styles/main.css?v=20261230-v136">
 </head>
 <body>
 
@@ -237,8 +237,9 @@
                     <button type="button" class="om-circle-btn" id="btnOmCircleIndicators" onclick="toggleOmDrawer('indicators')" title="切换看盘引擎、CVD资金流/净多空副图、主题与坐标">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="8.5" cy="8.5" r="2.3"/><circle cx="15.5" cy="8.5" r="2.3"/><circle cx="8.5" cy="15.5" r="2.3"/><circle cx="15.5" cy="15.5" r="2.3"/></svg>
                     </button>
-                    <button type="button" class="om-circle-btn" id="btnTvCleanView" onclick="toggleCleanChartView()" title="一键纯净看盘：隐藏全部参考线、指标、信号标签与副图，再按一下 100% 复原（快捷键 Alt+C）">
+                    <button type="button" class="om-circle-btn" id="btnTvCleanView" onclick="toggleCleanChartView()" title="三档纯净看盘（Alt+C）：第1下保留3均线隐藏指标 → 第2下纯裸K全部隐藏 → 第3下100%复原">
                         <svg id="iconCleanViewHide" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                        <span id="iconCleanViewMa3" style="display:none; font-size:9.5px; font-weight:900; letter-spacing:-0.03em; line-height:1;">3MA</span>
                         <svg id="iconCleanViewShow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.52 13.52 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>
                     </button>
                     <button type="button" class="om-circle-btn" id="btnChartWatchlistSidebar" onclick="toggleWatchlistSidebar()" title="展开/收起右侧常驻自选报价栏">
@@ -3649,29 +3650,46 @@ export default {
                 : "已关闭 15m 滚仓导航指标");
         }
 
+        let cleanChartViewMode = "off"; // "off" | "ma3"(保留三均线) | "naked"(纯裸K全隐藏)
         let isCleanChartView = false;
         let lwLastBaseMarkersCache = [];
         window.isCleanChartView = false;
+        window.cleanChartViewMode = "off";
 
         function applyCleanChartViewState() {
+            isCleanChartView = cleanChartViewMode !== "off";
+            const isNaked = cleanChartViewMode === "naked";
+            const isMa3 = cleanChartViewMode === "ma3";
+            window.isCleanChartView = isCleanChartView;
+            window.cleanChartViewMode = cleanChartViewMode;
+
             const vc = document.getElementById("view-chart");
-            if (vc) vc.classList.toggle("clean-chart-view", isCleanChartView);
+            if (vc) {
+                vc.classList.toggle("clean-chart-view", isCleanChartView);
+                vc.classList.toggle("clean-naked-mode", isNaked);
+            }
             const btn = document.getElementById("btnTvCleanView");
             if (btn) {
                 btn.classList.toggle("active", isCleanChartView);
-                btn.title = isCleanChartView
-                    ? "纯净看盘中（已隐藏全部参考线与指标）— 点击或按 Alt+C 一键复原"
-                    : "一键纯净看盘：隐藏全部参考线、指标、信号标签与副图，再按一下 100% 复原（快捷键 Alt+C）";
+                btn.classList.toggle("clean-mode-ma3", isMa3);
+                btn.classList.toggle("clean-mode-naked", isNaked);
+                btn.title = isMa3
+                    ? "当前：清爽看盘（保留三均线，已隐藏指标与参考线）— 再点进入纯裸K全隐藏 (Alt+C)"
+                    : (isNaked
+                        ? "当前：纯裸 K（连三均线已全部隐藏）— 再点 100% 复原 (Alt+C)"
+                        : "三档纯净看盘（Alt+C）：第1下保留3均线隐藏指标 → 第2下纯裸K全部隐藏 → 第3下100%复原");
             }
             const icHide = document.getElementById("iconCleanViewHide");
+            const icMa3 = document.getElementById("iconCleanViewMa3");
             const icShow = document.getElementById("iconCleanViewShow");
-            if (icHide) icHide.style.display = isCleanChartView ? "none" : "";
-            if (icShow) icShow.style.display = isCleanChartView ? "" : "none";
+            if (icHide) icHide.style.display = cleanChartViewMode === "off" ? "" : "none";
+            if (icMa3) icMa3.style.display = isMa3 ? "" : "none";
+            if (icShow) icShow.style.display = isNaked ? "" : "none";
 
-            const showSeries = !isCleanChartView;
-            try { if (typeof lwEma10Series !== "undefined" && lwEma10Series) lwEma10Series.applyOptions({ visible: showSeries }); } catch (_) {}
-            try { if (typeof lwEma15Series !== "undefined" && lwEma15Series) lwEma15Series.applyOptions({ visible: showSeries }); } catch (_) {}
-            try { if (typeof lwMa50Series !== "undefined" && lwMa50Series) lwMa50Series.applyOptions({ visible: showSeries }); } catch (_) {}
+            const showMaSeries = !isNaked;
+            try { if (typeof lwEma10Series !== "undefined" && lwEma10Series) lwEma10Series.applyOptions({ visible: showMaSeries }); } catch (_) {}
+            try { if (typeof lwEma15Series !== "undefined" && lwEma15Series) lwEma15Series.applyOptions({ visible: showMaSeries }); } catch (_) {}
+            try { if (typeof lwMa50Series !== "undefined" && lwMa50Series) lwMa50Series.applyOptions({ visible: showMaSeries }); } catch (_) {}
 
             if (typeof window.setMainChartCvdOiSuppressed === "function") {
                 window.setMainChartCvdOiSuppressed(isCleanChartView);
@@ -3701,14 +3719,24 @@ export default {
             }
         }
 
-        window.toggleCleanChartView = function (forceState) {
-            isCleanChartView = typeof forceState === "boolean" ? forceState : !isCleanChartView;
-            window.isCleanChartView = isCleanChartView;
+        window.toggleCleanChartView = function (forceMode) {
+            if (forceMode === "off" || forceMode === "ma3" || forceMode === "naked") {
+                cleanChartViewMode = forceMode;
+            } else if (typeof forceMode === "boolean") {
+                cleanChartViewMode = forceMode ? "ma3" : "off";
+            } else {
+                cleanChartViewMode = cleanChartViewMode === "off"
+                    ? "ma3"
+                    : (cleanChartViewMode === "ma3" ? "naked" : "off");
+            }
             applyCleanChartViewState();
             if (typeof showToast === "function") {
-                showToast(isCleanChartView
-                    ? "👁️ 已隐藏全部参考线与指标（再点眼睛或 Alt+C 复原）"
-                    : "✅ 已复原全部参考线与指标");
+                const msg = cleanChartViewMode === "ma3"
+                    ? "📈 清爽看盘（保留三均线，隐藏指标与参考线）— 再点进入纯裸K"
+                    : (cleanChartViewMode === "naked"
+                        ? "👁️ 纯裸 K 模式（全部隐藏，含三均线）— 再点复原"
+                        : "✅ 已复原全部参考线与指标");
+                showToast(msg);
             }
         };
 

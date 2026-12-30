@@ -3881,24 +3881,35 @@ body.light-theme .us-rank-badge {
     }
 }
 
-/* 一键纯净看盘模式（v135）：隐藏全部悬浮指标条、警示栏与体检面板，仅保留清爽裸 K */
-#view-chart.clean-chart-view #omChartTopbar .om-ma-strip,
+/* 一键纯净看盘模式（v136）：三档循环（保留三均线 / 纯裸K全隐藏 / 复原） */
 #view-chart.clean-chart-view #stratLatestSignalBadge,
 #view-chart.clean-chart-view #lwSmcLine,
 #view-chart.clean-chart-view #chartVerdictBar,
 #view-chart.clean-chart-view #flashCrashChartBanner,
 #view-chart.clean-chart-view #trendSignalsHudCard,
-#view-chart.clean-chart-view #lwMainCvdOiLegend {
+#view-chart.clean-chart-view #lwMainCvdOiLegend,
+#view-chart.clean-chart-view.clean-naked-mode #omChartTopbar .om-ma-strip {
     display: none !important;
 }
-#btnTvCleanView.active {
+#btnTvCleanView.active.clean-mode-ma3 {
     background: rgba(16, 185, 129, 0.22) !important;
     border-color: rgba(16, 185, 129, 0.72) !important;
     color: #10b981 !important;
     box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.35), 0 0 12px rgba(16, 185, 129, 0.22);
 }
-body.light-theme #btnTvCleanView.active {
+#btnTvCleanView.active.clean-mode-naked {
+    background: rgba(245, 158, 11, 0.22) !important;
+    border-color: rgba(245, 158, 11, 0.75) !important;
+    color: #f59e0b !important;
+    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35), 0 0 12px rgba(245, 158, 11, 0.22);
+}
+body.light-theme #btnTvCleanView.active.clean-mode-ma3 {
     background: #ecfdf5 !important;
     border-color: #059669 !important;
     color: #047857 !important;
+}
+body.light-theme #btnTvCleanView.active.clean-mode-naked {
+    background: #fffbeb !important;
+    border-color: #d97706 !important;
+    color: #b45309 !important;
 }
