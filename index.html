@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261230-v136">
+    <link rel="stylesheet" href="./styles/main.css?v=20261230-v137">
 </head>
 <body>
 
@@ -241,6 +241,9 @@
                         <svg id="iconCleanViewHide" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                         <span id="iconCleanViewMa3" style="display:none; font-size:9.5px; font-weight:900; letter-spacing:-0.03em; line-height:1;">3MA</span>
                         <svg id="iconCleanViewShow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.52 13.52 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>
+                    </button>
+                    <button type="button" class="om-circle-btn" id="btnTvDualSplit" onclick="if(typeof toggleDualChartSplit==='function') toggleDualChartSplit();" title="双图分屏联动（Alt+2）：一屏同看双周期（如 15m + 4H）或双品种，十字光标联动">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
                     </button>
                     <button type="button" class="om-circle-btn" id="btnChartWatchlistSidebar" onclick="toggleWatchlistSidebar()" title="展开/收起右侧常驻自选报价栏">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>
@@ -486,6 +489,12 @@
                             <button type="button" class="btn-sm draw-width-btn" data-width="4" onclick="setDrawingLineWidth(4)" style="padding:1px 5px; font-size:10px;">4px</button>
                         </span>
                         <button type="button" class="btn-sm draw-tool-btn" data-tool="ruler" onclick="selectDrawTool('ruler')">📐 测量尺</button>
+                        <button type="button" class="btn-sm draw-tool-btn" data-tool="longpos" onclick="selectDrawTool('longpos')" title="多头盈亏比仓位尺（点击 K 线放置，拖拽绿红框调止盈止损）" style="color:var(--neon-emerald);">📈 多头尺</button>
+                        <button type="button" class="btn-sm draw-tool-btn" data-tool="shortpos" onclick="selectDrawTool('shortpos')" title="空头盈亏比仓位尺（点击 K 线放置，拖拽绿红框调止盈止损）" style="color:var(--neon-red);">📉 空头尺</button>
+                        <button type="button" class="btn-sm draw-tool-btn" data-tool="text" onclick="selectDrawTool('text')" title="在 K 线任意位置添加可拖拽文字标注">🏷️ 文字</button>
+                        <button type="button" class="btn-sm" id="btnDrawMagnet" onclick="if(typeof toggleDrawMagnet==='function') toggleDrawMagnet();" title="磁铁吸附 OHLC（Alt+M）">🧲 磁铁</button>
+                        <button type="button" class="btn-sm" id="btnDrawUndo" onclick="if(typeof undoLastDrawingAction==='function') undoLastDrawingAction();" title="撤销上一步画线 (Cmd+Z)">↶</button>
+                        <button type="button" class="btn-sm" id="btnDrawRedo" onclick="if(typeof redoLastDrawingAction==='function') redoLastDrawingAction();" title="重做画线 (Cmd+Shift+Z)">↷</button>
                     </div>
                     <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
                         <input type="number" id="customHLineInput" step="any" placeholder="输入水平线价..." class="form-input" style="width:94px; padding:3px 7px; font-size:11px;" onkeydown="if(event.key==='Enter'){event.preventDefault(); addCustomHLineFromInput();}">
@@ -609,6 +618,10 @@
                                 <button type="button" class="float-dock-tool-btn draw-tool-btn" data-tool="ruler" onclick="selectDrawToolFromFloat('ruler')" title="测量尺">
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/></svg>
                                 </button>
+                                <button type="button" class="float-dock-tool-btn draw-tool-btn" data-tool="longpos" onclick="selectDrawToolFromFloat('longpos')" title="多头盈亏比仓位尺" style="color:var(--neon-emerald); font-size:11px; font-weight:900;">L</button>
+                                <button type="button" class="float-dock-tool-btn draw-tool-btn" data-tool="shortpos" onclick="selectDrawToolFromFloat('shortpos')" title="空头盈亏比仓位尺" style="color:var(--neon-red); font-size:11px; font-weight:900;">S</button>
+                                <button type="button" class="float-dock-tool-btn draw-tool-btn" data-tool="text" onclick="selectDrawToolFromFloat('text')" title="文字标注" style="font-size:12px; font-weight:900;">T</button>
+                                <button type="button" class="float-dock-tool-btn" id="btnFloatMagnet" onclick="if(typeof toggleDrawMagnet==='function') toggleDrawMagnet();" title="磁铁吸附 OHLC (Alt+M)" style="font-size:13px;">🧲</button>
                                 <div class="float-dock-divider"></div>
                                 <button type="button" class="float-dock-tool-btn" id="btnFloatColorCycle" onclick="cycleFloatingDrawColor()" title="切换画线颜色">
                                     <span id="floatDockColorSwatch" style="width:14px; height:14px; border-radius:50%; background:#38bdf8; border:1.5px solid #fff; display:inline-block;"></span>
@@ -2249,6 +2262,8 @@
     <script src="./js/wyckoff-stages.js?v=20261218-v133"></script>
     <script src="./js/discipline-journal.js?v=20261212-v113"></script>
     <script src="./js/whale-radar.js"></script>
+    <script src="./js/chart-pro-tools.js?v=20261230-v137"></script>
+    <script src="./js/dual-chart-split.js?v=20261230-v137"></script>
     <script>
         const LEGACY_WORKERS_DEV_URL = "https://quant-relay.zhefeng0513.workers.dev";
         const LW_CDN_SOURCES = [
@@ -4537,14 +4552,15 @@ export default {
             } else {
                 renderTradingViewChart();
             }
+            if (typeof window.onMainChartSymbolOrThemeChanged === "function") window.onMainChartSymbolOrThemeChanged();
         }
 
-        function saveCustomHLinesToStorage() {
+        function saveCustomHLinesToStorage(skipUndo = false) {
             localStorage.setItem("quant_custom_hlines", JSON.stringify(customHorizontalLines));
             scheduleCloudSyncPush();
         }
 
-        function saveCustomShapesToStorage() {
+        function saveCustomShapesToStorage(skipUndo = false) {
             localStorage.setItem("quant_custom_shapes", JSON.stringify(customShapeDrawings));
             scheduleCloudSyncPush();
         }
@@ -5495,6 +5511,9 @@ export default {
                 return;
             }
             updateCrosshairTimePill(sourceChart, time);
+            if (typeof window.syncDualSplitCrosshairFromMain === "function") {
+                window.syncDualSplitCrosshairFromMain(time);
+            }
             isSyncingCrosshair = true;
             try {
                 const mainFound = lwLastDataCache.length ? lwLastDataCache.find(x => x.time === time) : null;
@@ -6243,6 +6262,7 @@ export default {
             const list = customHorizontalLines[symKey] || [];
             const idx = list.findIndex(x => x.id === id);
             if (idx >= 0) {
+                if (typeof window.recordDrawingUndoSnapshot === "function") window.recordDrawingUndoSnapshot();
                 const removed = list.splice(idx, 1)[0];
                 customHorizontalLines[symKey] = list;
                 if (selectedDrawingId === id) {
@@ -6269,6 +6289,7 @@ export default {
             const list = customShapeDrawings[symKey] || [];
             const idx = list.findIndex(x => x.id === id);
             if (idx >= 0) {
+                if (typeof window.recordDrawingUndoSnapshot === "function") window.recordDrawingUndoSnapshot();
                 list.splice(idx, 1);
                 customShapeDrawings[symKey] = list;
                 if (selectedDrawingId === id) {
@@ -6380,11 +6401,15 @@ export default {
                 }
             }
             const dec = getActiveSymbolDecimals(rawPrice);
-            return {
+            const basePt = {
                 time: ts,
                 price: parseFloat(rawPrice.toFixed(dec)),
                 logical
             };
+            if (typeof window.snapPointToOhlcIfMagnet === "function" && (activeDrawTool !== "none" || activeHandleDrag)) {
+                return window.snapPointToOhlcIfMagnet(basePt, y);
+            }
+            return basePt;
         }
 
         function priceToOverlayY(price) {
@@ -6431,6 +6456,24 @@ export default {
             const x2 = timeToOverlayX(d.p2.time);
             const y2 = priceToOverlayY(d.p2.price);
             if (x1 === null || y1 === null || x2 === null || y2 === null) return null;
+
+            if (d.type === "longpos" || d.type === "shortpos") {
+                const yTp = priceToOverlayY(d.tpPrice);
+                const ySl = priceToOverlayY(d.slPrice);
+                const left = Math.min(x1, x2);
+                const rw = Math.max(46, Math.abs(x2 - x1));
+                const midX = left + rw * 0.5;
+                const posHandles = [
+                    { key: "p1", x: left, y: y1, price: d.p1.price },
+                    { key: "p2", x: left + rw, y: y1, price: d.p1.price }
+                ];
+                if (yTp !== null) posHandles.push({ key: "tp", x: midX, y: yTp, price: d.tpPrice });
+                if (ySl !== null) posHandles.push({ key: "sl", x: midX, y: ySl, price: d.slPrice });
+                return { x1: left, y1, x2: left + rw, y2: y1, handles: posHandles };
+            }
+            if (d.type === "text") {
+                return { x1, y1, x2: x1, y2: y1, handles: [{ key: "body", x: x1, y: y1, price: d.p1.price }] };
+            }
 
             const handles = [
                 { key: "p1", x: x1, y: y1, price: d.p1.price },
@@ -6535,6 +6578,17 @@ export default {
                 const minX = Math.min(x1, x2) - 6, maxX = Math.max(x1, x2) + 6;
                 const minY = Math.min(y1, y2) - 6, maxY = Math.max(y1, y2) + 6;
                 return px >= minX && px <= maxX && py >= minY && py <= maxY;
+            } else if (d.type === "longpos" || d.type === "shortpos") {
+                const yTp = priceToOverlayY(d.tpPrice);
+                const ySl = priceToOverlayY(d.slPrice);
+                if (yTp === null || ySl === null) return false;
+                const left = Math.min(x1, x2);
+                const right = left + Math.max(46, Math.abs(x2 - x1));
+                const minY = Math.min(y1, yTp, ySl) - 6;
+                const maxY = Math.max(y1, yTp, ySl) + 6;
+                return px >= left - 4 && px <= right + 4 && py >= minY && py <= maxY;
+            } else if (d.type === "text") {
+                return Math.abs(px - x1) <= 68 && Math.abs(py - y1) <= 16;
             }
             return false;
         }
@@ -7048,6 +7102,9 @@ export default {
         }
 
         function drawSingleShapeOnCanvas(ctx, item, isHighlighted, dec, isDark, plotW) {
+            if (typeof window.drawProShapeOnCanvas === "function" && window.drawProShapeOnCanvas(ctx, item, isHighlighted, dec, isDark, plotW)) {
+                return;
+            }
             const x1 = timeToOverlayX(item.p1.time);
             const y1 = priceToOverlayY(item.p1.price);
             const x2 = timeToOverlayX(item.p2.time);
@@ -7412,6 +7469,7 @@ export default {
         function beginUnlockedShapeDrag(hit, sx, sy, pointerId, overlay) {
             const pt = screenToChartPoint(sx, sy);
             if (!pt) return;
+            if (typeof window.recordDrawingUndoSnapshot === "function") window.recordDrawingUndoSnapshot();
             selectedDrawingId = hit.shape.id;
             if (hit.kind === "hline" || hit.handle === "hline") {
                 activeHandleDrag = {
@@ -7430,6 +7488,8 @@ export default {
                     startPrice: pt.price,
                     origP1: { ...hit.shape.p1, logical: timeToApproxLogical(hit.shape.p1.time) },
                     origP2: { ...hit.shape.p2, logical: timeToApproxLogical(hit.shape.p2.time) },
+                    origTpPrice: Number(hit.shape.tpPrice || 0),
+                    origSlPrice: Number(hit.shape.slPrice || 0),
                     origPoints: Array.isArray(hit.shape.points) ? hit.shape.points.map(p => ({ ...p, logical: timeToApproxLogical(p.time) })) : null,
                     origOffset: Number(hit.shape.channelOffsetPrice || 0)
                 };
@@ -7512,7 +7572,16 @@ export default {
                 if (!pt) return;
 
                 if (activeDrawTool === "hline") {
+                    if (typeof window.recordDrawingUndoSnapshot === "function") window.recordDrawingUndoSnapshot();
                     addCustomHLineValue(pt.price, true);
+                    return;
+                }
+                if ((activeDrawTool === "longpos" || activeDrawTool === "shortpos") && typeof window.createPositionBoxAtPoint === "function") {
+                    window.createPositionBoxAtPoint(activeDrawTool, pt);
+                    return;
+                }
+                if (activeDrawTool === "text" && typeof window.createTextNoteAtPoint === "function") {
+                    window.createTextNoteAtPoint(pt);
                     return;
                 }
 
@@ -7588,10 +7657,17 @@ export default {
                     const shape = (customShapeDrawings[symKey] || []).find(d => d.id === activeHandleDrag.shapeId);
                     if (!shape) return;
 
-                    if (activeHandleDrag.handle === "p1") {
+                    if (activeHandleDrag.handle === "tp" && (shape.type === "longpos" || shape.type === "shortpos")) {
+                        shape.tpPrice = parseFloat(Math.max(0.000001, pt.price).toFixed(dec));
+                    } else if (activeHandleDrag.handle === "sl" && (shape.type === "longpos" || shape.type === "shortpos")) {
+                        shape.slPrice = parseFloat(Math.max(0.000001, pt.price).toFixed(dec));
+                    } else if (activeHandleDrag.handle === "p1") {
                         shape.p1 = pt;
+                        if (shape.type === "longpos" || shape.type === "shortpos") {
+                            shape.p2 = { ...shape.p2, price: pt.price };
+                        }
                     } else if (activeHandleDrag.handle === "p2") {
-                        shape.p2 = pt;
+                        shape.p2 = (shape.type === "longpos" || shape.type === "shortpos") ? { ...pt, price: shape.p1.price } : pt;
                     } else if (activeHandleDrag.handle === "p3" && shape.type === "channel") {
                         const baseMid = (shape.p1.price + shape.p2.price) * 0.5;
                         shape.channelOffsetPrice = parseFloat((pt.price - baseMid).toFixed(dec));
@@ -7612,6 +7688,10 @@ export default {
                             price: parseFloat(newP2.toFixed(dec)),
                             logical: newL2
                         };
+                        if ((shape.type === "longpos" || shape.type === "shortpos") && activeHandleDrag.origTpPrice > 0 && activeHandleDrag.origSlPrice > 0) {
+                            shape.tpPrice = parseFloat(Math.max(0.000001, activeHandleDrag.origTpPrice + dPrice).toFixed(dec));
+                            shape.slPrice = parseFloat(Math.max(0.000001, activeHandleDrag.origSlPrice + dPrice).toFixed(dec));
+                        }
                         if (shape.type === "brush" && Array.isArray(activeHandleDrag.origPoints)) {
                             shape.points = activeHandleDrag.origPoints.map(op => {
                                 const nl = op.logical + dLogical;
@@ -7730,6 +7810,7 @@ export default {
             finished.createdTf = tvInterval;
             finished.visibleTfs = [tvInterval];
 
+            if (typeof window.recordDrawingUndoSnapshot === "function") window.recordDrawingUndoSnapshot();
             const symKey = getCurrentSymKey();
             const list = customShapeDrawings[symKey] || [];
             list.push(finished);
@@ -9014,6 +9095,7 @@ export default {
             } else {
                 renderTradingViewChart();
             }
+            if (typeof window.onMainChartSymbolOrThemeChanged === "function") window.onMainChartSymbolOrThemeChanged();
             const p = getChartPalette();
             showToast(tvTheme === "light"
                 ? `已切换至【复古象牙白 · ${p.useMono ? "黑白K线" : "红绿K线"}】主题`
