@@ -4477,3 +4477,312 @@ body.light-theme .ind-scope-tag.scope-sub {
     color: #f87171 !important;
     transition: color 0.15s ease;
 }
+
+/* ============================================================================
+   ✦ v147 移动端单行极简看盘顶栏（<= 900px 生效，桌面端 100% 保持原样）
+   - 主栏严格收敛为 1 行：品种 + 现价 + 涨跌幅 + 实时绿点 | 周期▾ + 指标 + 更多(⋯) + 全屏
+   - 周期列表 / 11 项扩展工具 / 四红线风控入口收纳为一键悬浮下拉层，释放 ~150px K 线高度
+   ============================================================================ */
+.om-mobile-quick-bar,
+.om-mobile-cb-chip {
+    display: none !important;
+}
+
+@media (max-width: 900px) {
+    .om-chart-topbar,
+    body.swiss-minimal-mode .om-chart-topbar,
+    #tvChartCard.tv-fullscreen-card .om-chart-topbar {
+        position: relative !important;
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 6px !important;
+        padding: 6px 10px !important;
+        min-height: 40px !important;
+        overflow: visible !important;
+        z-index: 45;
+    }
+
+    .om-chart-topbar .om-ticker-block,
+    body.swiss-minimal-mode .om-chart-topbar .om-ticker-block {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        gap: 0 !important;
+        overflow: hidden !important;
+    }
+
+    .om-chart-topbar .om-ticker-row1,
+    body.swiss-minimal-mode .om-chart-topbar .om-ticker-row1 {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        align-items: baseline !important;
+        gap: 5px !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+    }
+
+    .om-chart-topbar .om-sym-title,
+    body.swiss-minimal-mode .om-chart-topbar .om-sym-title {
+        font-size: 14.5px !important;
+        font-weight: 800 !important;
+        letter-spacing: -0.02em !important;
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+        line-height: 1.15 !important;
+    }
+
+    .om-chart-topbar .om-live-price,
+    body.swiss-minimal-mode .om-chart-topbar .om-live-price {
+        font-size: 14.5px !important;
+        font-weight: 700 !important;
+        font-variant-numeric: tabular-nums !important;
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+        line-height: 1.15 !important;
+    }
+
+    .om-chart-topbar .om-live-chg,
+    body.swiss-minimal-mode .om-chart-topbar .om-live-chg {
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+        line-height: 1.15 !important;
+    }
+
+    .om-chart-topbar #wsLiveStatusDot {
+        width: 7px !important;
+        height: 7px !important;
+        align-self: center !important;
+        margin-left: 1px !important;
+    }
+
+    /* 隐藏次级行情行与桌面端冗余控件，确保移动端顶栏严格保持单行 */
+    .om-chart-topbar .om-ticker-row2,
+    .om-chart-topbar .om-ohlc-inline,
+    .om-chart-topbar .om-ticker-row3,
+    .om-chart-topbar .om-ma-strip,
+    .om-chart-topbar #omHeaderCbPill,
+    body.swiss-minimal-mode .om-chart-topbar .om-ticker-row2,
+    body.swiss-minimal-mode .om-chart-topbar .om-ohlc-inline,
+    body.swiss-minimal-mode .om-chart-topbar .om-ticker-row3,
+    body.swiss-minimal-mode .om-chart-topbar .om-ma-strip,
+    body.swiss-minimal-mode .om-chart-topbar #omHeaderCbPill {
+        display: none !important;
+    }
+
+    /* 右侧单行快捷控制组：周期▾ | 指标 | 更多(⋯) | 全屏 */
+    .om-mobile-quick-bar {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 4px !important;
+        flex-shrink: 0 !important;
+        margin-left: auto !important;
+    }
+
+    .om-mobile-tf-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        height: 28px;
+        padding: 0 8px;
+        border-radius: 999px;
+        border: 1px solid var(--border-color);
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-main);
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+    .om-mobile-tf-btn .om-mobile-caret {
+        font-size: 9px;
+        opacity: 0.72;
+        margin-left: 1px;
+    }
+
+    .om-mobile-icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1px solid var(--border-color);
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text-main);
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+
+    .om-mobile-tf-btn.active,
+    .om-mobile-icon-btn.active {
+        background: rgba(56, 189, 248, 0.18);
+        border-color: rgba(56, 189, 248, 0.65);
+        color: #7dd3fc;
+    }
+
+    #view-chart.light-theme .om-mobile-tf-btn,
+    #view-chart.light-theme .om-mobile-icon-btn {
+        background: rgba(15, 23, 42, 0.05);
+        border-color: rgba(15, 23, 42, 0.14);
+        color: #0f172a;
+    }
+    #view-chart.light-theme .om-mobile-tf-btn.active,
+    #view-chart.light-theme .om-mobile-icon-btn.active {
+        background: rgba(2, 132, 199, 0.12);
+        border-color: rgba(2, 132, 199, 0.55);
+        color: #0369a1;
+    }
+
+    #btnMobileFullscreenToggle .icon-mfs-exit {
+        display: none;
+    }
+    #tvChartCard.tv-fullscreen-card #btnMobileFullscreenToggle .icon-mfs-enter {
+        display: none;
+    }
+    #tvChartCard.tv-fullscreen-card #btnMobileFullscreenToggle .icon-mfs-exit {
+        display: block;
+    }
+    #tvChartCard.tv-fullscreen-card #btnMobileFullscreenToggle {
+        border-color: rgba(56, 189, 248, 0.65);
+        background: rgba(56, 189, 248, 0.16);
+        color: #7dd3fc;
+    }
+
+    /* 默认折叠周期条与扩展工具栏，点击对应按钮后紧贴顶栏下方弹出 */
+    .om-chart-topbar .om-top-tf-strip,
+    body.swiss-minimal-mode .om-chart-topbar .om-top-tf-strip,
+    .om-chart-topbar .om-circle-actions,
+    body.swiss-minimal-mode .om-chart-topbar .om-circle-actions {
+        display: none !important;
+    }
+
+    .om-chart-topbar.mobile-tf-open .om-top-tf-strip,
+    body.swiss-minimal-mode .om-chart-topbar.mobile-tf-open .om-top-tf-strip {
+        display: flex !important;
+        position: absolute !important;
+        top: 100% !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+        z-index: 65 !important;
+        padding: 7px 10px !important;
+        border-radius: 0 0 12px 12px !important;
+        border: none !important;
+        border-top: 1px solid var(--border-color) !important;
+        border-bottom: 1px solid var(--border-color) !important;
+        background: rgba(15, 20, 28, 0.96) !important;
+        backdrop-filter: blur(18px) saturate(160%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48) !important;
+        justify-content: space-between !important;
+        gap: 6px !important;
+    }
+
+    .om-chart-topbar.mobile-tools-open .om-circle-actions,
+    body.swiss-minimal-mode .om-chart-topbar.mobile-tools-open .om-circle-actions {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        gap: 8px !important;
+        position: absolute !important;
+        top: 100% !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        margin: 0 !important;
+        z-index: 65 !important;
+        padding: 9px 10px !important;
+        border-radius: 0 0 12px 12px !important;
+        border-top: 1px solid var(--border-color) !important;
+        border-bottom: 1px solid var(--border-color) !important;
+        background: rgba(15, 20, 28, 0.96) !important;
+        backdrop-filter: blur(18px) saturate(160%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48) !important;
+    }
+
+    #view-chart.light-theme .om-chart-topbar.mobile-tf-open .om-top-tf-strip,
+    #view-chart.light-theme .om-chart-topbar.mobile-tools-open .om-circle-actions {
+        background: rgba(248, 246, 240, 0.97) !important;
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16) !important;
+    }
+
+    /* 已在单行顶栏常驻的指标/全屏按钮不在“更多”浮层中重复显示 */
+    .om-chart-topbar.mobile-tools-open #btnOmCircleIndicators,
+    .om-chart-topbar.mobile-tools-open #btnTvFullscreen {
+        display: none !important;
+    }
+
+    .om-chart-topbar.mobile-tools-open .om-mobile-cb-chip {
+        display: inline-flex !important;
+        align-items: center;
+        height: 32px;
+        padding: 0 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(250, 204, 21, 0.42);
+        background: rgba(250, 204, 21, 0.12);
+        color: #fde68a;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    #view-chart.light-theme .om-chart-topbar.mobile-tools-open .om-mobile-cb-chip {
+        color: #92400e;
+        background: rgba(245, 158, 11, 0.14);
+        border-color: rgba(217, 119, 6, 0.35);
+    }
+
+    /* 释放出的顶部高度直接回馈给 K 线主视口 */
+    #view-chart .tv-chart-shell {
+        height: calc(100dvh - 126px) !important;
+    }
+    body.swiss-minimal-mode #view-chart .tv-chart-shell {
+        height: calc(100dvh - 96px) !important;
+    }
+    #tvChartCard.tv-fullscreen-card .tv-chart-shell,
+    body.swiss-minimal-mode #tvChartCard.tv-fullscreen-card .tv-chart-shell {
+        height: auto !important;
+        flex: 1 1 0 !important;
+    }
+}
+
+@media (max-width: 390px) {
+    .om-chart-topbar,
+    body.swiss-minimal-mode .om-chart-topbar,
+    #tvChartCard.tv-fullscreen-card .om-chart-topbar {
+        padding: 5px 8px !important;
+        gap: 4px !important;
+    }
+    .om-chart-topbar .om-sym-title,
+    .om-chart-topbar .om-live-price,
+    body.swiss-minimal-mode .om-chart-topbar .om-sym-title,
+    body.swiss-minimal-mode .om-chart-topbar .om-live-price {
+        font-size: 13.5px !important;
+    }
+    .om-chart-topbar .om-live-chg,
+    body.swiss-minimal-mode .om-chart-topbar .om-live-chg {
+        font-size: 10.5px !important;
+    }
+    .om-mobile-tf-btn {
+        height: 26px;
+        padding: 0 6px;
+        font-size: 11px;
+    }
+    .om-mobile-icon-btn {
+        width: 26px;
+        height: 26px;
+    }
+}

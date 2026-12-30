@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261231-v146">
+    <link rel="stylesheet" href="./styles/main.css?v=20261231-v147">
 </head>
 <body>
 
@@ -271,9 +271,27 @@
                     <button type="button" class="om-circle-btn" id="btnTvShortcuts" onclick="if(typeof toggleShortcutCheatsheetModal==='function') toggleShortcutCheatsheetModal(true);" title="键盘快捷键速查表 (按 ? 键打开)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                     </button>
+                    <button type="button" class="om-mobile-cb-chip" id="btnMobileCbTrigger" onclick="openCircuitBreakerMarket('US')" title="查看当前市场四红线风控状态">🛡️ 四红线</button>
                     <button type="button" class="om-circle-btn" id="btnTvFullscreen" onclick="toggleTvFullscreen()" title="全屏 / 退出全屏沉浸看图">
                         <svg id="iconTvFsEnter" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
                         <svg id="iconTvFsExit" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
+                    </button>
+                </div>
+
+                <!-- 移动端单行精简快捷组（桌面端隐藏，<=900px 显示） -->
+                <div class="om-mobile-quick-bar" id="omMobileQuickBar">
+                    <button type="button" class="om-mobile-tf-btn" id="btnMobileTfToggle" onclick="toggleMobileTopbarPanel('tf')" title="切换 K 线周期与坐标">
+                        <span id="btnMobileTfToggleLabel">1h</span><span class="om-mobile-caret">▾</span>
+                    </button>
+                    <button type="button" class="om-mobile-icon-btn" id="btnMobileIndicatorsToggle" onclick="toggleOmDrawer('indicators')" title="指标与副图设置" aria-label="指标与副图设置">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="8.5" cy="8.5" r="2.3"/><circle cx="15.5" cy="8.5" r="2.3"/><circle cx="8.5" cy="15.5" r="2.3"/><circle cx="15.5" cy="15.5" r="2.3"/></svg>
+                    </button>
+                    <button type="button" class="om-mobile-icon-btn" id="btnMobileMoreTools" onclick="toggleMobileTopbarPanel('tools')" title="更多画图与看盘工具" aria-label="更多工具">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+                    </button>
+                    <button type="button" class="om-mobile-icon-btn" id="btnMobileFullscreenToggle" onclick="toggleTvFullscreen()" title="全屏 / 退出全屏" aria-label="全屏切换">
+                        <svg class="icon-mfs-enter" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+                        <svg class="icon-mfs-exit" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
                     </button>
                 </div>
             </div>
@@ -9296,15 +9314,19 @@ export default {
 
         function syncAllTimeframeButtonsUI(tf) {
             const tfMap = { "1m": "1", "5m": "5", "15m": "15", "1H": "60", "4H": "240", "1D": "D", "3D": "3D", "1W": "W", "1M": "M" };
+            const tfLabelMap = { "1": "1m", "5": "5m", "15": "15m", "60": "1h", "240": "4h", "D": "1d", "3D": "3d", "W": "1w", "M": "1M" };
             document.querySelectorAll(".tv-tf-btn").forEach(b => {
                 const btnTf = b.dataset.tf || tfMap[b.textContent.trim()];
                 b.classList.toggle("active", btnTf === tf);
             });
+            const mobileTfLbl = document.getElementById("btnMobileTfToggleLabel");
+            if (mobileTfLbl) mobileTfLbl.textContent = tfLabelMap[tf] || tf;
         }
 
         function switchTvInterval(tf, btnEl) {
             tvInterval = tf;
             syncAllTimeframeButtonsUI(tf);
+            if (typeof closeMobileTopbarPanels === "function") closeMobileTopbarPanels();
 
             const activeAny = getActiveTargetDrawingAny();
             if (!activeAny) {
@@ -11992,19 +12014,61 @@ export default {
             }
         }
 
+        function closeMobileTopbarPanels() {
+            const bar = document.getElementById("omChartTopbar");
+            if (bar) {
+                bar.classList.remove("mobile-tf-open", "mobile-tools-open");
+            }
+            const bTf = document.getElementById("btnMobileTfToggle");
+            const bTools = document.getElementById("btnMobileMoreTools");
+            if (bTf) bTf.classList.remove("active");
+            if (bTools) bTools.classList.remove("active");
+        }
+
+        function toggleMobileTopbarPanel(which) {
+            const bar = document.getElementById("omChartTopbar");
+            if (!bar) return;
+            const targetClass = which === "tf" ? "mobile-tf-open" : "mobile-tools-open";
+            const willOpen = !bar.classList.contains(targetClass);
+            closeAllOmDrawers();
+            if (willOpen) {
+                bar.classList.add(targetClass);
+                const btn = document.getElementById(which === "tf" ? "btnMobileTfToggle" : "btnMobileMoreTools");
+                if (btn) btn.classList.add("active");
+            }
+        }
+
+        // 移动端点击工具浮层中的按钮或点击顶栏外部时自动收起浮层
+        (function bindMobileTopbarAutoClose() {
+            document.addEventListener("click", function (e) {
+                const bar = document.getElementById("omChartTopbar");
+                if (!bar || (!bar.classList.contains("mobile-tf-open") && !bar.classList.contains("mobile-tools-open"))) return;
+                if (!bar.contains(e.target)) {
+                    closeMobileTopbarPanels();
+                    return;
+                }
+                if (bar.classList.contains("mobile-tools-open") && e.target.closest(".om-circle-actions button")) {
+                    setTimeout(closeMobileTopbarPanels, 60);
+                }
+            });
+        })();
+
         function closeAllOmDrawers() {
             const wBar = document.getElementById("omDrawerWatchlist");
             const iBar = document.getElementById("omDrawerIndicators");
             const bW = document.getElementById("btnOmCircleWatchlist");
             const bI = document.getElementById("btnOmCircleIndicators");
+            const bMI = document.getElementById("btnMobileIndicatorsToggle");
             const dW = document.getElementById("btnOmDockWatchlist");
             const dI = document.getElementById("btnOmDockIndicators");
             if (wBar) wBar.classList.remove("open");
             if (iBar) iBar.classList.remove("open");
             if (bW) bW.classList.remove("active");
             if (bI) bI.classList.remove("active");
+            if (bMI) bMI.classList.remove("active");
             if (dW) dW.classList.remove("active");
             if (dI) dI.classList.remove("active");
+            closeMobileTopbarPanels();
         }
 
         function toggleOmDrawer(which) {
@@ -12012,6 +12076,7 @@ export default {
             const iBar = document.getElementById("omDrawerIndicators");
             const bW = document.getElementById("btnOmCircleWatchlist");
             const bI = document.getElementById("btnOmCircleIndicators");
+            const bMI = document.getElementById("btnMobileIndicatorsToggle");
             if (which === "watchlist") {
                 const next = wBar ? !wBar.classList.contains("open") : false;
                 closeAllOmDrawers();
@@ -12028,6 +12093,7 @@ export default {
                 if (next && iBar) {
                     iBar.classList.add("open");
                     if (bI) bI.classList.add("active");
+                    if (bMI) bMI.classList.add("active");
                     const dI = document.getElementById("btnOmDockIndicators");
                     if (dI) dI.classList.add("active");
                 }
