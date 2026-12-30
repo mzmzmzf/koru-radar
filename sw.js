@@ -1,4 +1,4 @@
-const CACHE_NAME = "quant-terminal-v138";
+const CACHE_NAME = "quant-terminal-v139";
 const ASSETS = [
     "./",
     "./index.html",
@@ -31,7 +31,9 @@ const ASSETS = [
     "./js/discipline-journal.js",
     "./js/whale-radar.js",
     "./js/chart-pro-tools.js",
-    "./js/dual-chart-split.js"
+    "./js/dual-chart-split.js",
+    "./js/classic-indicators.js",
+    "./js/pro-workspace-p1.js"
 ];
 
 self.addEventListener("install", (event) => {

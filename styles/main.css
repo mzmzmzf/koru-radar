@@ -4093,3 +4093,124 @@ body.light-theme #btnTvDualSplit.active {
         border-top: 1px solid var(--border-color);
     }
 }
+
+/* ==================== P1 效率套件（模板栏 & 快捷键浮层） ==================== */
+.p1-workspace-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 7px;
+    margin-top: 2px;
+    border-top: 1px dashed var(--border-color);
+}
+.p1-bar-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--neon-cyan);
+    margin-right: 2px;
+}
+#btnToggleVwap.active {
+    background: rgba(250, 204, 21, 0.2) !important;
+    border-color: rgba(250, 204, 21, 0.72) !important;
+    color: #facc15 !important;
+}
+body.light-theme #btnToggleVwap.active {
+    background: #fef9c3 !important;
+    border-color: #ca8a04 !important;
+    color: #854d0e !important;
+}
+#btnToggleBoll.active {
+    background: rgba(56, 189, 248, 0.2) !important;
+    border-color: rgba(56, 189, 248, 0.72) !important;
+    color: #38bdf8 !important;
+}
+body.light-theme #btnToggleBoll.active {
+    background: #e0f2fe !important;
+    border-color: #0284c7 !important;
+    color: #0369a1 !important;
+}
+#btnSubchartRsi.active {
+    background: rgba(168, 85, 247, 0.22) !important;
+    border-color: rgba(168, 85, 247, 0.75) !important;
+    color: #c084fc !important;
+}
+body.light-theme #btnSubchartRsi.active {
+    background: #f3e8ff !important;
+    border-color: #9333ea !important;
+    color: #7e22ce !important;
+}
+
+.shortcut-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(5, 8, 15, 0.62);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    padding: 16px;
+}
+.shortcut-modal-card {
+    width: min(640px, 95vw);
+    max-height: 84vh;
+    overflow-y: auto;
+    border-radius: 16px;
+    padding: 18px 20px;
+    background: rgba(17, 24, 39, 0.92);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+    color: var(--text-main);
+}
+body.light-theme .shortcut-modal-card {
+    background: rgba(255, 255, 255, 0.94);
+    border-color: rgba(15, 23, 42, 0.14);
+    box-shadow: 0 24px 56px rgba(15, 23, 42, 0.18);
+}
+.shortcut-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 14px;
+}
+.shortcut-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 8px 16px;
+}
+.sc-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(148, 163, 184, 0.08);
+    font-size: 12px;
+    color: var(--text-main);
+}
+.sc-row kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    color: var(--neon-cyan);
+    white-space: nowrap;
+}
+body.light-theme .sc-row {
+    background: rgba(15, 23, 42, 0.045);
+}
+body.light-theme .sc-row kbd {
+    background: #e0f2fe;
+    border-color: #7dd3fc;
+    color: #0369a1;
+}
