@@ -998,6 +998,33 @@
         }
     };
 
+    window.applyLiveWsTickToDualChart = function (mainSymId, bar) {
+        if (!isOpen || !secCandle || !secCandlesCache.length || !bar || !isFinite(bar.close)) return;
+        const sym = getTargetSymbolObj();
+        if (!sym || sym.id !== mainSymId) return;
+        const last = secCandlesCache[secCandlesCache.length - 1];
+        if (!last) return;
+        last.close = bar.close;
+        if (bar.close > last.high) last.high = bar.close;
+        if (bar.close < last.low) last.low = bar.close;
+        try {
+            secCandle.update({
+                time: last.time,
+                open: last.open,
+                high: last.high,
+                low: last.low,
+                close: last.close
+            });
+        } catch (_) {}
+        const ohlcEl = document.getElementById("dualSplitOhlc");
+        if (ohlcEl) {
+            const dec = typeof getActiveSymbolDecimals === "function" ? getActiveSymbolDecimals(last.close) : 2;
+            const chg = last.open > 0 ? ((last.close - last.open) / last.open * 100) : 0;
+            const col = chg >= 0 ? "var(--neon-emerald)" : "var(--neon-red)";
+            ohlcEl.innerHTML = `<span style="color:${col}; font-weight:700;">${last.close.toFixed(dec)} (${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%)</span>`;
+        }
+    };
+
     window.syncDualSplitCrosshairFromMain = function (unixSec) {
         if (!isOpen || !secChart || !secCandle || !secCandlesCache.length || !unixSec) return;
         const nearest = secCandlesCache.reduce((best, c) => Math.abs(c.time - unixSec) < Math.abs(best.time - unixSec) ? c : best, secCandlesCache[0]);

@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261231-v143">
+    <link rel="stylesheet" href="./styles/main.css?v=20261231-v146">
 </head>
 <body>
 
@@ -187,6 +187,7 @@
                         <span class="om-sym-title" id="omHeaderSymName" onclick="toggleOmDrawer('watchlist')" title="点击快速切换自选品种">KORU</span>
                         <span class="om-live-price" id="omHeaderLivePrice">--</span>
                         <span class="om-live-chg" id="omHeaderLiveChg">--%</span>
+                        <button type="button" class="ws-live-dot ws-poll" id="wsLiveStatusDot" onclick="if(typeof reconnectLiveWsStream==='function') reconnectLiveWsStream();" title="实时行情连接状态（点击重连）" aria-label="实时行情连接状态"></button>
                         <button type="button" class="om-cb-pill" id="omHeaderCbPill" onclick="openCircuitBreakerMarket('US')" title="点击查看当前市场四红线风控状态">
                             <span id="omHeaderCbDots" style="color:var(--neon-emerald);">▮▮</span>
                             <span id="omHeaderCbNum">0/4</span>
@@ -2354,6 +2355,7 @@
     <script src="./js/classic-indicators.js?v=20261231-v140"></script>
     <script src="./js/pro-workspace-p1.js?v=20261231-v140"></script>
     <script src="./js/bar-replay.js?v=20261231-v141"></script>
+    <script src="./js/live-ws-feed.js?v=20261231-v146"></script>
     <script>
         const LEGACY_WORKERS_DEV_URL = "https://quant-relay.zhefeng0513.workers.dev";
         const LW_CDN_SOURCES = [
@@ -6024,6 +6026,92 @@ export default {
             if (enriched.length) updateLwHudText(enriched[enriched.length - 1]);
         };
 
+        let __wsLastHudTs = 0;
+        let __wsLastClose = 0;
+        let __wsBarCloseRefreshTimer = null;
+
+        window.applyLiveWsCandleTick = function (bar, isClosed, symObj, interval) {
+            if (window.isBarReplayActive || chartEngineMode !== "STRAT") return;
+            if (!lwChart || !lwCandleSeries || !Array.isArray(lwLastDataCache) || !lwLastDataCache.length) return;
+            const curSym = getActiveSymbolObj();
+            if (!curSym || (symObj && curSym.id !== symObj.id) || (interval && String(tvInterval) !== String(interval))) return;
+
+            const last = lwLastDataCache[lwLastDataCache.length - 1];
+            if (!last || bar.time < last.time) return;
+
+            const p = getChartPalette();
+            try {
+                lwCandleSeries.update({
+                    time: bar.time,
+                    open: bar.open,
+                    high: bar.high,
+                    low: bar.low,
+                    close: bar.close
+                });
+                if (lwVolSeries) {
+                    lwVolSeries.update({
+                        time: bar.time,
+                        value: bar.vol,
+                        color: bar.close >= bar.open ? p.volUp : p.volDown
+                    });
+                }
+            } catch (_) {
+                return;
+            }
+
+            if (bar.time === last.time) {
+                last.open = bar.open;
+                last.high = Math.max(last.high, bar.high);
+                last.low = Math.min(last.low, bar.low);
+                last.close = bar.close;
+                last.vol = bar.vol;
+            } else {
+                lwLastDataCache.push(Object.assign({}, last, {
+                    time: bar.time,
+                    open: bar.open,
+                    high: bar.high,
+                    low: bar.low,
+                    close: bar.close,
+                    vol: bar.vol
+                }));
+            }
+
+            if (curSym.id === "BN:BTCUSDC" && bar.close > 0) {
+                currentBtcLivePrice = bar.close;
+            }
+
+            const now = Date.now();
+            const prevClose = __wsLastClose;
+            __wsLastClose = bar.close;
+
+            if (now - __wsLastHudTs >= 120 || isClosed) {
+                __wsLastHudTs = now;
+                const latestBar = lwLastDataCache[lwLastDataCache.length - 1];
+                updateLwHudText(latestBar);
+                if (typeof updatePriceCountdownBadge === "function") updatePriceCountdownBadge();
+
+                const priceEl = document.getElementById("omHeaderLivePrice");
+                if (priceEl && prevClose > 0 && bar.close !== prevClose) {
+                    const cls = bar.close > prevClose ? "tick-flash-up" : "tick-flash-down";
+                    priceEl.classList.remove("tick-flash-up", "tick-flash-down");
+                    priceEl.classList.add(cls);
+                    setTimeout(() => priceEl.classList.remove(cls), 220);
+                }
+
+                const dec = getActiveSymbolDecimals(bar.close);
+                checkPriceAlertsForSymbol(getCurrentSymKey(), bar.close, curSym.ticker, dec);
+            }
+
+            if (isClosed) {
+                clearTimeout(__wsBarCloseRefreshTimer);
+                __wsBarCloseRefreshTimer = setTimeout(() => {
+                    if (!window.isBarReplayActive && chartEngineMode === "STRAT") {
+                        fetchAndRenderStrategyChart(true);
+                    }
+                }, 350);
+            }
+        };
+
         async function fetchAndRenderStrategyChart(preserveViewport = false) {
             if (chartEngineMode !== "STRAT" || window.isBarReplayActive) return;
             const engineReady = await ensureLightweightChartsLoaded();
@@ -6228,6 +6316,9 @@ export default {
                 }
                 updateWorkbenchIntelligencePanel(enriched, symObj, reqInterval);
                 checkPriceAlertsForSymbol(getCurrentSymKey(), latestBar.close, symObj.ticker, dec);
+                if (typeof window.syncLiveWsStream === "function") {
+                    window.syncLiveWsStream(symObj, reqInterval);
+                }
 
                 const sigBadge = document.getElementById("stratLatestSignalBadge");
                 if (sigBadge) {

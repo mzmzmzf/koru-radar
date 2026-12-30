@@ -4439,3 +4439,41 @@ body.light-theme .ind-scope-tag.scope-sub {
     border-top: 1px solid var(--border-color);
     flex-shrink: 0;
 }
+
+/* ==================== ⚡ 实时 WebSocket 呼吸灯与跳价闪烁 (v146) ==================== */
+.ws-live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: none;
+    padding: 0;
+    margin-left: 2px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+.ws-live-dot.ws-live {
+    background: #10b981;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+    animation: wsPulseLive 2.2s infinite;
+}
+.ws-live-dot.ws-reconnecting {
+    background: #f59e0b;
+    box-shadow: 0 0 6px rgba(245, 158, 11, 0.75);
+}
+.ws-live-dot.ws-poll {
+    background: rgba(148, 163, 184, 0.45);
+}
+@keyframes wsPulseLive {
+    0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65); }
+    70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+.tick-flash-up {
+    color: #34d399 !important;
+    transition: color 0.15s ease;
+}
+.tick-flash-down {
+    color: #f87171 !important;
+    transition: color 0.15s ease;
+}
