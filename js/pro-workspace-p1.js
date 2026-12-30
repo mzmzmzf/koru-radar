@@ -245,6 +245,8 @@
                         <div class="sc-row"><kbd>Cmd/Ctrl</kbd> + <kbd>Z</kbd><span>撤销上一步画线（+Shift 重做）</span></div>
                         <div class="sc-row"><kbd>Delete</kbd><span>删除当前选中的画线图形</span></div>
                         <div class="sc-row"><kbd>右键 K 线</kbd><span>快捷菜单（水平线/提醒/多空盈亏尺/文字/复制）</span></div>
+                        <div class="sc-row"><kbd>Alt</kbd> + <kbd>P</kbd><span>K 线历史回放推演（回放时 ←/→ 步进，Space 播放）</span></div>
+                        <div class="sc-row"><kbd>Alt</kbd> + <kbd>D</kbd><span>仅隐藏 / 显示手绘线（保留所有指标与副图）</span></div>
                         <div class="sc-row"><kbd>Alt</kbd> + <kbd>R</kbd><span>展开 / 收起战备纪律与复盘抽屉</span></div>
                         <div class="sc-row"><kbd>?</kbd><span>打开 / 关闭本快捷键速查表</span></div>
                     </div>

@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261231-v140">
+    <link rel="stylesheet" href="./styles/main.css?v=20261231-v141">
 </head>
 <body>
 
@@ -264,6 +264,9 @@
                     <button type="button" class="om-circle-btn" id="btnOmCircleDiscipline" onclick="if(typeof toggleDisciplineDrawer==='function') toggleDisciplineDrawer();" title="展开/收起战备纪律与复盘抽屉 (快捷键: Alt+R)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
                     </button>
+                    <button type="button" class="om-circle-btn" id="btnTvBarReplay" onclick="if(typeof toggleBarReplayMode==='function') toggleBarReplayMode();" title="K 线历史回放推演模式 (快捷键: Alt+P)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>
+                    </button>
                     <button type="button" class="om-circle-btn" id="btnTvShortcuts" onclick="if(typeof toggleShortcutCheatsheetModal==='function') toggleShortcutCheatsheetModal(true);" title="键盘快捷键速查表 (按 ? 键打开)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                     </button>
@@ -396,6 +399,8 @@
                             <button type="button" class="btn-sm" id="btnToggleHeightBar" onclick="toggleHeightControlBar()">📐 调高度</button>
                             <button type="button" class="btn-sm" onclick="captureChartSnapshot('copy')">📷 复制快照</button>
                             <button type="button" class="btn-sm" onclick="captureChartSnapshot('download')">⬇️ 下载PNG</button>
+                            <button type="button" class="btn-sm" id="btnToggleHideDrawings" onclick="if(typeof toggleHideUserDrawingsOnly==='function') toggleHideUserDrawingsOnly();" title="仅隐藏所有手绘线、多空盈亏尺与文字标注，保留全部技术指标 (Alt+D)">🖊️ 仅隐画线</button>
+                            <button type="button" class="btn-sm" id="btnDrawerBarReplay" onclick="if(typeof toggleBarReplayMode==='function') toggleBarReplayMode();" title="开启/关闭 K 线历史回放推演模式 (Alt+P)">⏪ K线回放</button>
                             <button type="button" class="btn-sm" id="btnToggleLiveStyleBar" onclick="if(typeof toggleLiveReadonlyStyleBar==='function') toggleLiveReadonlyStyleBar();">🎨 实盘线样式</button>
                             <button type="button" class="btn-sm" id="btnToggleLiveReadonly" onclick="if(typeof toggleLiveReadonlyPositions==='function') toggleLiveReadonlyPositions();" title="连接本机只读桥同步实盘仓位与挂单">🔌 实盘仓位</button>
                         </div>
@@ -2336,6 +2341,7 @@
     <script src="./js/dual-chart-split.js?v=20261231-v140"></script>
     <script src="./js/classic-indicators.js?v=20261231-v140"></script>
     <script src="./js/pro-workspace-p1.js?v=20261231-v140"></script>
+    <script src="./js/bar-replay.js?v=20261231-v141"></script>
     <script>
         const LEGACY_WORKERS_DEV_URL = "https://quant-relay.zhefeng0513.workers.dev";
         const LW_CDN_SOURCES = [
@@ -5979,8 +5985,35 @@ export default {
             }
         }
 
+        window.getFullReplayBaseCandles = function () {
+            if (!Array.isArray(lwLastDataCache) || !lwLastDataCache.length) return [];
+            return lwLastDataCache.map(x => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close, vol: x.vol }));
+        };
+
+        window.renderReplayCandleFrame = function (rawSlice) {
+            if (!lwChart || !lwCandleSeries || !Array.isArray(rawSlice) || rawSlice.length < 5) return;
+            const { enriched, markers, lastSH, lastSL, supplyBlocks, demandBlocks, structureLines, fvgBlocks, liquidityLines, marketBias } = computeBreakout33AndSmc(rawSlice);
+            lwLastDataCache = enriched;
+            lwLastSmcSnapshot = { lastSH, lastSL, supplyBlocks, demandBlocks, structureLines, fvgBlocks: fvgBlocks || [], liquidityLines: liquidityLines || [], marketBias };
+            const p = getChartPalette();
+            lwCandleSeries.setData(enriched.map(x => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close })));
+            if (typeof window.applyCustomMaSeriesData === "function") {
+                window.applyCustomMaSeriesData(enriched);
+            } else {
+                lwEma10Series.setData(enriched.map(x => ({ time: x.time, value: x.ema10 })));
+                lwEma15Series.setData(enriched.map(x => ({ time: x.time, value: x.ema15 })));
+                lwMa50Series.setData(enriched.filter(x => x.ma50 !== null).map(x => ({ time: x.time, value: x.ma50 })));
+            }
+            lwVolSeries.setData(enriched.map(x => ({ time: x.time, value: x.vol, color: x.close >= x.open ? p.volUp : p.volDown })));
+            lwCandleSeries.setMarkers(isCleanChartView ? [] : buildMergedChartMarkers(markers, enriched));
+            if (typeof window.updateClassicIndicators === "function") window.updateClassicIndicators(enriched);
+            renderAllLwPriceLines();
+            renderDrawOverlay();
+            if (enriched.length) updateLwHudText(enriched[enriched.length - 1]);
+        };
+
         async function fetchAndRenderStrategyChart(preserveViewport = false) {
-            if (chartEngineMode !== "STRAT") return;
+            if (chartEngineMode !== "STRAT" || window.isBarReplayActive) return;
             const engineReady = await ensureLightweightChartsLoaded();
             if (!engineReady) {
                 const ohlcEl = document.getElementById("lwOhlcLine");
@@ -6275,7 +6308,7 @@ export default {
                 });
             }
 
-            const userLines = (customHorizontalLines[symKey] || []).filter(isDrawingVisibleOnCurrentTf);
+            const userLines = window.hideUserDrawingsOnly ? [] : (customHorizontalLines[symKey] || []).filter(isDrawingVisibleOnCurrentTf);
             userLines.forEach(hObj => {
                 const isSel = hObj.id === selectedDrawingId;
                 const isUnl = hObj.locked === false;
@@ -6823,7 +6856,7 @@ export default {
                 ctx.restore();
             });
 
-            const savedList = (customShapeDrawings[symKey] || []).filter(isDrawingVisibleOnCurrentTf);
+            const savedList = window.hideUserDrawingsOnly ? [] : (customShapeDrawings[symKey] || []).filter(isDrawingVisibleOnCurrentTf);
             savedList.forEach(item => {
                 drawSingleShapeOnCanvas(ctx, item, item.id === selectedDrawingId, dec, isDark, plotW);
             });

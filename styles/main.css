@@ -4309,3 +4309,58 @@ body.light-theme .sc-row kbd {
     font-size: 10.5px;
     pointer-events: none;
 }
+
+/* ==================== P2 K线历史回放底部悬浮控制栏 (v141) ==================== */
+.bar-replay-dock {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    z-index: 30;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.48);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+    max-width: 96%;
+}
+body.light-theme .bar-replay-dock {
+    background: rgba(255, 255, 255, 0.94);
+    border-color: rgba(2, 132, 199, 0.45);
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+}
+.replay-badge {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--neon-cyan);
+    white-space: nowrap;
+}
+.replay-divider {
+    width: 1px;
+    height: 15px;
+    background: var(--border-color);
+}
+.replay-progress {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 0 4px;
+    white-space: nowrap;
+}
+#btnTvBarReplay.active,
+#btnDrawerBarReplay.active {
+    background: rgba(56, 189, 248, 0.22) !important;
+    border-color: rgba(56, 189, 248, 0.78) !important;
+    color: #38bdf8 !important;
+}
+#btnToggleHideDrawings.active {
+    background: rgba(245, 158, 11, 0.22) !important;
+    border-color: rgba(245, 158, 11, 0.78) !important;
+    color: #f59e0b !important;
+}
