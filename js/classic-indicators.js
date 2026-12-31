@@ -156,7 +156,7 @@
         rsiChart = LightweightCharts.createChart(container, {
             width: Math.max(200, container.clientWidth || 600),
             height: Math.max(85, container.clientHeight || 110),
-            layout: { background: { type: "solid", color: p.bg }, textColor: p.text },
+            layout: { background: { type: "solid", color: p.bg }, textColor: p.text, attributionLogo: false },
             grid: {
                 vertLines: { color: p.grid, visible: false },
                 horzLines: { color: p.grid, visible: true }

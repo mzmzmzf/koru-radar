@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261231-v155">
+    <link rel="stylesheet" href="./styles/main.css?v=20261231-v158">
 </head>
 <body>
 
@@ -265,10 +265,10 @@
                     <button type="button" class="om-circle-btn" id="btnOmCircleDiscipline" onclick="if(typeof toggleDisciplineDrawer==='function') toggleDisciplineDrawer();" title="展开/收起战备纪律与复盘抽屉 (快捷键: Alt+R)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
                     </button>
-                    <button type="button" class="om-circle-btn" id="btnOmCircleMtf" onclick="if(typeof toggleMtfMatrix==='function') toggleMtfMatrix();" title="多周期共振扫描矩阵 (5m / 15m / 1h / 4h / 1d)">
+                    <button type="button" class="om-circle-btn" id="btnOmCircleMtf" onclick="if(typeof toggleMtfMatrix==='function') toggleMtfMatrix();" title="多周期共振扫描矩阵 (5m / 15m / 1h / 4h / 1d · 快捷键 Alt+G)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
                     </button>
-                    <button type="button" class="om-circle-btn" id="btnOmCircleAlerts" onclick="if(typeof toggleAlertCenter==='function') toggleAlertCenter();" title="统一告警中心 (价格突破 / 涨跌幅 / 桌面通知)" style="position:relative;">
+                    <button type="button" class="om-circle-btn" id="btnOmCircleAlerts" onclick="if(typeof toggleAlertCenter==='function') toggleAlertCenter();" title="统一告警中心 (价格突破 / 涨跌幅 / 桌面通知 · 快捷键 Alt+A)" style="position:relative;">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                         <span id="alertCenterCountBadge" class="ac-count-badge" style="display:none;"></span>
                     </button>
@@ -405,7 +405,7 @@
                             <button type="button" class="btn-sm" id="btnToggleTrendPanel" onclick="toggleTrendSignalsPanel()" title="主图浮窗：右下角量化状态体检面板">📋 量化体检</button>
                             <button type="button" class="btn-sm active" id="btnToggleVerdictBar" onclick="toggleChartVerdictBarVisible()" title="主图顶部：五维裁判条与掉头雷达">🧠 裁判条</button>
                             <button type="button" class="btn-sm active" id="btnSignalDensityMode" onclick="cycleSignalDensityMode()" title="切换盘面信号标签数量：近40根 → 极简(近18根) → 全部">🏷️ 标签:近40根</button>
-                            <button type="button" class="btn-sm" id="btnToggleHideSignalLabels" onclick="toggleHideAllSignalLabels()" title="一键隐藏或恢复所有盘面信号胶囊标签，保留K线与均线">🙈 隐藏标签</button>
+                            <button type="button" class="btn-sm" id="btnToggleHideSignalLabels" onclick="toggleHideAllSignalLabels()" title="一键隐藏或恢复所有盘面信号胶囊标签，保留K线与均线 (快捷键 Alt+L)">🙈 隐藏标签</button>
                         </div>
                     </div>
                     <div class="ind-cat-row ind-cat-row-subchart">
@@ -2390,14 +2390,14 @@
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js?v=20261212-v105"></script>
     <script src="./js/rolling-nav-15m.js"></script>
-    <script src="./js/reversal-123.js?v=20261231-v157"></script>
-    <script src="./js/wyckoff-stages.js?v=20261231-v157"></script>
+    <script src="./js/reversal-123.js?v=20261231-v158"></script>
+    <script src="./js/wyckoff-stages.js?v=20261231-v158"></script>
     <script src="./js/discipline-journal.js?v=20261231-v154"></script>
     <script src="./js/whale-radar.js"></script>
     <script src="./js/chart-pro-tools.js?v=20261230-v137"></script>
     <script src="./js/dual-chart-split.js?v=20261231-v144"></script>
-    <script src="./js/classic-indicators.js?v=20261231-v154"></script>
-    <script src="./js/pro-workspace-p1.js?v=20261231-v140"></script>
+    <script src="./js/classic-indicators.js?v=20261231-v158"></script>
+    <script src="./js/pro-workspace-p1.js?v=20261231-v158"></script>
     <script src="./js/bar-replay.js?v=20261231-v141"></script>
     <script src="./js/live-ws-feed.js?v=20261231-v154"></script>
     <script src="./js/mtf-matrix.js?v=20261231-v154"></script>
@@ -3737,7 +3737,7 @@ export default {
             const padX = 4.5;
             const triH = 3;
             const gapFromBar = showRollingNav15m ? 20 : 6;
-            const placedBoxes = [];
+            const placedBoxes = window.__lwSharedPillBoxes || (window.__lwSharedPillBoxes = []);
             const winBars = dMode === "minimal" ? 18 : 40;
 
             for (const m of res.markers) {
@@ -3756,7 +3756,7 @@ export default {
                     ? Math.round(ay - gapFromBar - triH - pillH)
                     : Math.round(ay + gapFromBar + triH);
 
-                for (let attempt = 0; attempt < 3; attempt++) {
+                for (let attempt = 0; attempt < 6; attempt++) {
                     const hit = placedBoxes.some(b =>
                         bx < b.x + b.w + 3 && bx + pillW + 3 > b.x &&
                         by < b.y + b.h + 3 && by + pillH + 3 > b.y
@@ -4054,7 +4054,7 @@ export default {
                 const padX = 4.5;
                 const triH = 3;
                 const gapFromBar = 5;
-                const placedBoxes = [];
+                const placedBoxes = window.__lwSharedPillBoxes || (window.__lwSharedPillBoxes = []);
 
                 const getPillStyle = (m) => {
                     if (m.kind === "START") {
@@ -4104,7 +4104,7 @@ export default {
                         : Math.round(ay + gapFromBar + triH);
 
                     // 防重叠：若与同侧已画胶囊相交，自动向外错开一层
-                    for (let attempt = 0; attempt < 3; attempt++) {
+                    for (let attempt = 0; attempt < 6; attempt++) {
                         const hit = placedBoxes.some(b =>
                             bx < b.x + b.w + 3 && bx + pillW + 3 > b.x &&
                             by < b.y + b.h + 3 && by + pillH + 3 > b.y
@@ -7168,6 +7168,7 @@ export default {
             }
             window.__lwTopRightHudWidth = 0;
             window.__lwTopHudSummary = { nav15m: null, rev123: null, wyckoff: null };
+            window.__lwSharedPillBoxes = [];
             if (showRollingNav15m) {
                 draw15mRollingNavigatorOverlay(ctx, dec, isDark, plotW, h);
             }
@@ -7573,7 +7574,7 @@ export default {
 
                     ctx.fillStyle = isDark ? "rgba(252, 165, 165, 0.85)" : "rgba(185, 28, 28, 0.8)";
                     const tw = ctx.measureText(highLabel).width;
-                    ctx.fillText(highLabel, plotW - tw - 6, yH - 3);
+                    ctx.fillText(highLabel, Math.max(8, plotW - tw - 76), yH - 3);
                 }
             }
             if (lastSL) {
@@ -7591,7 +7592,7 @@ export default {
 
                     ctx.fillStyle = isDark ? "rgba(110, 231, 183, 0.85)" : "rgba(4, 120, 87, 0.8)";
                     const tw = ctx.measureText(lowLabel).width;
-                    ctx.fillText(lowLabel, plotW - tw - 6, yL + 10);
+                    ctx.fillText(lowLabel, Math.max(8, plotW - tw - 76), yL + 10);
                 }
             }
 
@@ -8544,7 +8545,8 @@ export default {
                 layout: {
                     background: { type: "solid", color: p.bg },
                     textColor: p.text,
-                    fontSize: 10
+                    fontSize: 10,
+                    attributionLogo: false
                 },
                 grid: getGridOptions(),
                 crosshair: {
@@ -8644,7 +8646,8 @@ export default {
                 layout: {
                     background: { type: "solid", color: p.bg },
                     textColor: p.text,
-                    fontSize: 10
+                    fontSize: 10,
+                    attributionLogo: false
                 },
                 grid: getGridOptions(),
                 crosshair: {
@@ -8726,7 +8729,8 @@ export default {
                 layout: {
                     background: { type: "solid", color: p.bg },
                     textColor: p.text,
-                    fontSize: 10
+                    fontSize: 10,
+                    attributionLogo: false
                 },
                 grid: getGridOptions(),
                 crosshair: {
@@ -8805,7 +8809,8 @@ export default {
                 layout: {
                     background: { type: "solid", color: p.bg },
                     textColor: p.text,
-                    fontSize: 10
+                    fontSize: 10,
+                    attributionLogo: false
                 },
                 grid: getGridOptions(),
                 crosshair: {
@@ -8890,7 +8895,8 @@ export default {
                 layout: {
                     background: { type: "solid", color: p.bg },
                     textColor: p.text,
-                    fontSize: 10
+                    fontSize: 10,
+                    attributionLogo: false
                 },
                 grid: getGridOptions(),
                 crosshair: {

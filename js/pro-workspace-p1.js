@@ -247,6 +247,9 @@
                         <div class="sc-row"><kbd>右键 K 线</kbd><span>快捷菜单（水平线/提醒/多空盈亏尺/文字/复制）</span></div>
                         <div class="sc-row"><kbd>Alt</kbd> + <kbd>P</kbd><span>K 线历史回放推演（回放时 ←/→ 步进，Space 播放）</span></div>
                         <div class="sc-row"><kbd>Alt</kbd> + <kbd>D</kbd><span>仅隐藏 / 显示手绘线（保留所有指标与副图）</span></div>
+                        <div class="sc-row"><kbd>Alt</kbd> + <kbd>L</kbd><span>一键隐藏 / 恢复盘面信号胶囊标签</span></div>
+                        <div class="sc-row"><kbd>Alt</kbd> + <kbd>G</kbd><span>展开 / 收起多周期共振扫描矩阵</span></div>
+                        <div class="sc-row"><kbd>Alt</kbd> + <kbd>A</kbd><span>展开 / 收起统一告警中心</span></div>
                         <div class="sc-row"><kbd>Alt</kbd> + <kbd>R</kbd><span>展开 / 收起战备纪律与复盘抽屉</span></div>
                         <div class="sc-row"><kbd>?</kbd><span>打开 / 关闭本快捷键速查表</span></div>
                     </div>
@@ -295,6 +298,23 @@
                     addCustomHLineValue(targetP, true);
                     if (typeof showToast === "function") showToast(`📏 Alt+H 已在 ${targetP} 画水平线`);
                 }
+                return;
+            }
+
+            // v158: Alt + G 多周期共振矩阵 / Alt + A 告警中心 / Alt + L 一键隐藏盘面标签
+            if (e.altKey && !mod && (e.key === "g" || e.key === "G")) {
+                e.preventDefault();
+                if (typeof window.toggleMtfMatrix === "function") window.toggleMtfMatrix();
+                return;
+            }
+            if (e.altKey && !mod && (e.key === "a" || e.key === "A")) {
+                e.preventDefault();
+                if (typeof window.toggleAlertCenter === "function") window.toggleAlertCenter();
+                return;
+            }
+            if (e.altKey && !mod && (e.key === "l" || e.key === "L")) {
+                e.preventDefault();
+                if (typeof window.toggleHideAllSignalLabels === "function") window.toggleHideAllSignalLabels();
                 return;
             }
 

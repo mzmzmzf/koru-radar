@@ -793,6 +793,7 @@
                 ctx.stroke();
                 ctx.fillStyle = "#ffffff";
                 ctx.fillText(tag, lx + 4.5, ly + pillH / 2 + 0.5);
+                if (Array.isArray(window.__lwSharedPillBoxes)) window.__lwSharedPillBoxes.push({ x: lx, y: ly, w: pillW, h: pillH });
                 ctx.restore();
             }
 
@@ -846,7 +847,7 @@
             const padX = 6;
             const triH = 3.5;
             const baseGap = (typeof showRollingNav15m !== "undefined" && showRollingNav15m) ? 26 : 14;
-            const placedBoxes = [];
+            const placedBoxes = window.__lwSharedPillBoxes || (window.__lwSharedPillBoxes = []);
 
             for (const m of snap.breakoutMarkers) {
                 if (densityMode !== "all" && typeof window.isTimestampInRecentWindow === "function" && !window.isTimestampInRecentWindow(m.time, densityWinBars)) {
@@ -860,7 +861,7 @@
                 const pillW = Math.ceil(tw + padX * 2);
                 const bx = Math.max(6, Math.min(plotW - pillW - 6, Math.round(x - pillW / 2)));
                 let by = Math.round(ay + baseGap + triH);
-                for (let attempt = 0; attempt < 3; attempt++) {
+                for (let attempt = 0; attempt < 6; attempt++) {
                     const hit = placedBoxes.some(b =>
                         bx < b.x + b.w + 4 && bx + pillW + 4 > b.x &&
                         by < b.y + b.h + 4 && by + pillH + 4 > b.y

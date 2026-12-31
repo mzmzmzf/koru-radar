@@ -485,6 +485,7 @@
                     ctx.fill();
                     ctx.fillStyle = "#ffffff";
                     ctx.fillText(lbl, lx + 4.5, ly + pillH / 2 + 0.5);
+                    if (Array.isArray(window.__lwSharedPillBoxes)) window.__lwSharedPillBoxes.push({ x: lx, y: ly, w: pillW, h: pillH });
                 }
                 ctx.restore();
             });
@@ -493,7 +494,7 @@
         // 2. 绘制核心量价标记
         const densityMode = typeof window.getSignalDensityMode === "function" ? window.getSignalDensityMode() : "recent";
         if (cfg.showVolMarkers && densityMode !== "hidden" && snap.markers.length) {
-            const placedBoxes = [];
+            const placedBoxes = window.__lwSharedPillBoxes || (window.__lwSharedPillBoxes = []);
             ctx.save();
             ctx.globalAlpha = 0.92;
             ctx.font = "700 8.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
@@ -516,7 +517,7 @@
                 const bx = Math.max(4, Math.min(plotW - pillW - 4, Math.round(x - pillW / 2)));
                 let by = isBelow ? Math.round(ay + 14) : Math.round(ay - pillH - 14);
 
-                for (let attempt = 0; attempt < 3; attempt++) {
+                for (let attempt = 0; attempt < 6; attempt++) {
                     const hit = placedBoxes.some(b =>
                         bx < b.x + b.w + 4 && bx + pillW + 4 > b.x &&
                         by < b.y + b.h + 4 && by + pillH + 4 > b.y
