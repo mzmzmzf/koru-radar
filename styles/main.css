@@ -5462,12 +5462,12 @@ body.light-theme .ind-scope-tag.scope-sub {
     }
 }
 
-/* v158: 隐藏副图重复的 TradingView 水印图标（仅保留主图1个） */
-#lwCvdSubchartPane a[href*="tradingview"],
-#lwNetposSubchartPane a[href*="tradingview"],
-#lwObvCvdSubchartPane a[href*="tradingview"],
-#lwOiHistSubchartPane a[href*="tradingview"],
-#lwMacdSubchartPane a[href*="tradingview"],
-#lwRsiSubchartPane a[href*="tradingview"] {
+/* v159: 隐藏所有主图与副图的 TradingView 水印图标 */
+.tv-lightweight-charts a#tv-attr-logo,
+.tv-lightweight-charts a[href*="tradingview"],
+#view-chart a#tv-attr-logo,
+#view-chart a[href*="tradingview"] {
     display: none !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
 }
