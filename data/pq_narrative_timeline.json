@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-30T20:33:26.008Z",
+  "updatedAt": "2026-12-31T02:09:43.981Z",
   "milestones": [
     {
       "id": "m1",
@@ -31,6 +31,20 @@
     }
   ],
   "events": [
+    {
+      "id": "auto-2026-12-30-fht4np",
+      "publishedAt": "2026-12-30T23:26:58.000Z",
+      "date": "2026-12-30",
+      "stage": "共识博弈",
+      "sentiment": "BEAR",
+      "title": "US agencies name cryptographic algorithms at risk from AI advances",
+      "titleZh": "",
+      "summary": "Cryptography professor Matthew Green says the warning reinforces the urgency of Ethereum’s planned move to quantum-resistant validator signatures.",
+      "summaryZh": "",
+      "source": "Cointelegraph",
+      "url": "https://cointelegraph.com/news/us-agencies-identify-cryptography-at-risk-from-ai-advances?utm_source=rss_feed&utm_medium=rss&utm_campaign=rss_partner_inbound",
+      "pinned": false
+    },
     {
       "id": "auto-2026-12-30-5moyzu",
       "publishedAt": "2026-12-30T13:48:57.000Z",
