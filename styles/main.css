@@ -5471,3 +5471,39 @@ body.light-theme .ind-scope-tag.scope-sub {
     opacity: 0 !important;
     pointer-events: none !important;
 }
+
+/* v160: 桌面端顶栏严格单行锁高（防止现价/OHLC数字长度变化导致图标栏换行、盘面上下跳动） */
+@media (min-width: 901px) {
+    .om-chart-topbar,
+    body.swiss-minimal-mode .om-chart-topbar {
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 10px !important;
+        overflow: hidden;
+    }
+    .om-chart-topbar .om-ticker-block,
+    body.swiss-minimal-mode .om-chart-topbar .om-ticker-block {
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+        flex-wrap: nowrap !important;
+        white-space: nowrap !important;
+    }
+    .om-chart-topbar .om-ticker-row1,
+    .om-chart-topbar .om-ticker-row2,
+    .om-chart-topbar .om-ohlc-inline {
+        flex-wrap: nowrap !important;
+        white-space: nowrap !important;
+        font-variant-numeric: tabular-nums;
+    }
+    .om-chart-topbar .om-ohlc-inline {
+        min-width: 0 !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+    .om-chart-topbar .om-top-tf-strip,
+    .om-chart-topbar .om-circle-actions {
+        flex-shrink: 0 !important;
+        flex-wrap: nowrap !important;
+    }
+}
