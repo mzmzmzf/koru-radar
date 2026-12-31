@@ -2368,7 +2368,7 @@
     <div id="appToast">已成功复制完整实战挂单计划至剪贴板！</div>
 
     <script src="./js/storage.js"></script>
-    <script src="./js/market-feed.js"></script>
+    <script src="./js/market-feed.js?v=20261231-v161"></script>
     <script src="./js/indicators.js?v=20261206-v91"></script>
     <script src="./js/pyramid-math.js"></script>
     <script src="./js/macro-calendar.js?v=20261215-v123"></script>
@@ -6186,7 +6186,7 @@ export default {
         let lastOlderHistoryLoadTs = 0;
         let olderHistoryExhaustedKey = "";
 
-        async function maybeLoadOlderOkxHistory() {
+        async function maybeLoadOlderOkxHistory(silent = false) {
             if (isLoadingOlderHistory || chartEngineMode !== "STRAT" || !lwChart || !lwCandleSeries) return;
             if (Date.now() - lastOlderHistoryLoadTs < 450) return;
             const symObj = getActiveSymbolObj();
@@ -6208,7 +6208,9 @@ export default {
                     : await fetchOlderOkxCandles(symObj, reqInterval, oldestTime, 300, 2);
                 if (!older || !older.length) {
                     olderHistoryExhaustedKey = cacheKey;
-                    showToast(`📜 已加载至 ${symObj.ticker} 最早历史 K 线（共 ${lwLastDataCache.length} 根）`);
+                    if (!silent) {
+                        showToast(`📜 已加载至 ${symObj.ticker} 最早历史 K 线（共 ${lwLastDataCache.length} 根）`);
+                    }
                     return;
                 }
                 if (getActiveSymbolObj().id !== reqSymId || tvInterval !== reqInterval) return;
@@ -6369,6 +6371,89 @@ export default {
             }
         };
 
+        const CHART_SNAP_PREFIX = "quant_candle_snap_v1:";
+        const CHART_SNAP_INDEX_KEY = "quant_candle_snap_idx_v1";
+        const CHART_SNAP_MAX_KEYS = 16;
+        const CHART_SNAP_MAX_BARS = 240;
+        let chartEmptyRetryTimer = null;
+        let chartEmptyRetryKey = "";
+        let chartEmptyRetryCount = 0;
+        let okxBackfillDoneKey = "";
+
+        function saveChartCandleSnapshot(symId, interval, candles) {
+            if (!symId || !interval || !Array.isArray(candles) || candles.length < 5) return;
+            const key = `${CHART_SNAP_PREFIX}${symId}:${interval}`;
+            const tail = candles.slice(-CHART_SNAP_MAX_BARS).map(c => [
+                c.time, c.open, c.high, c.low, c.close, c.vol || 0
+            ]);
+            try {
+                localStorage.setItem(key, JSON.stringify({ ts: Date.now(), bars: tail }));
+                let idx = JSON.parse(localStorage.getItem(CHART_SNAP_INDEX_KEY) || "[]");
+                if (!Array.isArray(idx)) idx = [];
+                idx = idx.filter(k => k !== key);
+                idx.push(key);
+                while (idx.length > CHART_SNAP_MAX_KEYS) {
+                    const dropKey = idx.shift();
+                    try { localStorage.removeItem(dropKey); } catch (e) {}
+                }
+                localStorage.setItem(CHART_SNAP_INDEX_KEY, JSON.stringify(idx));
+            } catch (e) {}
+        }
+
+        function loadChartCandleSnapshot(symId, interval) {
+            if (!symId || !interval) return [];
+            const key = `${CHART_SNAP_PREFIX}${symId}:${interval}`;
+            try {
+                const raw = JSON.parse(localStorage.getItem(key) || "null");
+                if (!raw || !Array.isArray(raw.bars) || raw.bars.length < 5) return [];
+                return raw.bars.map(r => ({
+                    time: Number(r[0]),
+                    open: Number(r[1]),
+                    high: Number(r[2]),
+                    low: Number(r[3]),
+                    close: Number(r[4]),
+                    vol: Number(r[5]) || 0
+                })).filter(c => isFinite(c.time) && isFinite(c.close) && c.close > 0);
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function renderInstantSnapshotIfAvailable(symObj, reqSymId, reqInterval) {
+            const snap = loadChartCandleSnapshot(reqSymId, reqInterval);
+            if (!snap || snap.length < 5 || !lwChart || !lwCandleSeries) return false;
+            try {
+                const dec = getActiveSymbolDecimals(snap[snap.length - 1].close);
+                lwCandleSeries.applyOptions({
+                    priceFormat: { type: "price", precision: dec, minMove: Number(Math.pow(10, -dec).toFixed(dec)) }
+                });
+                const {
+                    enriched, markers, lastSH, lastSL, supplyBlocks, demandBlocks, structureLines, fvgBlocks, liquidityLines, marketBias
+                } = computeBreakout33AndSmc(snap);
+                lwLastDataCache = enriched;
+                lwLastSmcSnapshot = { lastSH, lastSL, supplyBlocks, demandBlocks, structureLines, fvgBlocks: fvgBlocks || [], liquidityLines: liquidityLines || [], marketBias };
+                const p = getChartPalette();
+                lwCandleSeries.setData(enriched.map(x => ({ time: x.time, open: x.open, high: x.high, low: x.low, close: x.close })));
+                lwEma10Series.setData(enriched.map(x => ({ time: x.time, value: x.ema10 })));
+                lwEma15Series.setData(enriched.map(x => ({ time: x.time, value: x.ema15 })));
+                lwMa50Series.setData(enriched.filter(x => x.ma50 !== null).map(x => ({ time: x.time, value: x.ma50 })));
+                lwVolSeries.setData(enriched.map(x => ({ time: x.time, value: x.vol, color: x.close >= x.open ? p.volUp : p.volDown })));
+                lwCandleSeries.setMarkers(buildMergedChartMarkers(markers, enriched));
+                renderAllLwPriceLines();
+                const totalBars = enriched.length;
+                const visibleSpan = Math.min(totalBars, 160);
+                const rightPad = Math.max(34, Math.round(visibleSpan * 0.23));
+                lwChart.timeScale().setVisibleLogicalRange({ from: Math.max(-3, totalBars - visibleSpan), to: (totalBars - 1) + rightPad });
+                renderDrawOverlay();
+                updateLwHudText(enriched[enriched.length - 1]);
+                const ohlcEl = document.getElementById("lwOhlcLine");
+                if (ohlcEl) ohlcEl.textContent = `${symObj.icon} ${symObj.label} · 快照已秒开，正在同步最新行情...`;
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
         async function fetchAndRenderStrategyChart(preserveViewport = false) {
             if (chartEngineMode !== "STRAT" || window.isBarReplayActive) return;
             const engineReady = await ensureLightweightChartsLoaded();
@@ -6384,17 +6469,34 @@ export default {
             const isKoru = symObj.id === "OKX:KORU";
             const reqSymId = symObj.id;
             const reqInterval = tvInterval;
+            const reqKey = `${reqSymId}|${reqInterval}`;
+            if (chartEmptyRetryTimer) {
+                clearTimeout(chartEmptyRetryTimer);
+                chartEmptyRetryTimer = null;
+            }
+            if (chartEmptyRetryKey !== reqKey) {
+                chartEmptyRetryKey = reqKey;
+                chartEmptyRetryCount = 0;
+            }
 
+            let usedInstantSnapshot = false;
             if (!preserveViewport) {
                 olderHistoryExhaustedKey = "";
+                okxBackfillDoneKey = "";
+                usedInstantSnapshot = renderInstantSnapshotIfAvailable(symObj, reqSymId, reqInterval);
                 const ohlcEl = document.getElementById("lwOhlcLine");
                 const sigBadge = document.getElementById("stratLatestSignalBadge");
-                if (ohlcEl) ohlcEl.textContent = `${symObj.icon} ${symObj.desc || symObj.label} · 正在拉取K线数据...`;
+                if (!usedInstantSnapshot && ohlcEl) {
+                    ohlcEl.textContent = `${symObj.icon} ${symObj.desc || symObj.label} · 正在拉取K线数据...`;
+                }
                 if (sigBadge) {
                     sigBadge.textContent = symObj.market === "US" ? `正在同步美股 ${symObj.ticker} 行情...` : `正在扫描 OKX ${symObj.ticker} 永续信号...`;
                     sigBadge.style.color = "var(--neon-cyan)";
                 }
             }
+
+            const effectivePreserveViewport = preserveViewport || usedInstantSnapshot;
+            let shouldBackfillOkx = false;
 
             try {
                 let candles = [];
@@ -6419,7 +6521,8 @@ export default {
                     }
                 } else {
                     const hasDeepCache = preserveViewport && Array.isArray(lwLastDataCache) && lwLastDataCache.length >= 260;
-                    const fresh = await fetchOkxCandlesForSymbol(symObj, reqInterval, { pages: hasDeepCache ? 1 : 3 });
+                    // 首屏只拉第 1 页（300根）秒出图，更早历史在首屏渲染后异步后台补齐
+                    const fresh = await fetchOkxCandlesForSymbol(symObj, reqInterval, { pages: 1 });
                     if (hasDeepCache && Array.isArray(fresh) && fresh.length >= 5) {
                         const freshStart = fresh[0].time;
                         const olderPart = lwLastDataCache
@@ -6428,6 +6531,7 @@ export default {
                         candles = olderPart.concat(fresh);
                     } else {
                         candles = fresh;
+                        shouldBackfillOkx = Array.isArray(fresh) && fresh.length >= 50 && fresh.length < 450 && okxBackfillDoneKey !== reqKey;
                     }
                 }
 
@@ -6437,13 +6541,38 @@ export default {
                 if (!candles || candles.length < 5) {
                     const ohlcEl = document.getElementById("lwOhlcLine");
                     const sigBadge = document.getElementById("stratLatestSignalBadge");
-                    if (ohlcEl) ohlcEl.textContent = `⚠️ 暂未获取到 ${symObj.label} K线数据（可切换至【📺 TV原版画线】或检查品种代码）`;
-                    if (sigBadge) {
-                        sigBadge.textContent = `${symObj.label} 数据源受限`;
-                        sigBadge.style.color = "var(--neon-amber)";
+                    if (chartEmptyRetryCount < 2) {
+                        chartEmptyRetryCount += 1;
+                        const retryAttempt = chartEmptyRetryCount;
+                        if (ohlcEl) {
+                            ohlcEl.textContent = usedInstantSnapshot
+                                ? `${symObj.icon} ${symObj.label} · 已显示本地快照（3秒后自动重连 ${retryAttempt}/2...）`
+                                : `⚠️ 暂未获取到 ${symObj.label} K线数据（3秒后自动重试 ${retryAttempt}/2...）`;
+                        }
+                        if (sigBadge) {
+                            sigBadge.textContent = `${symObj.label} 3秒后重试 (${retryAttempt}/2)`;
+                            sigBadge.style.color = "var(--neon-amber)";
+                        }
+                        chartEmptyRetryTimer = setTimeout(() => {
+                            chartEmptyRetryTimer = null;
+                            if (getActiveSymbolObj().id === reqSymId && tvInterval === reqInterval && !window.isBarReplayActive) {
+                                fetchAndRenderStrategyChart(usedInstantSnapshot);
+                            }
+                        }, 3000);
+                    } else {
+                        if (ohlcEl && !usedInstantSnapshot) {
+                            ohlcEl.textContent = `⚠️ 暂未获取到 ${symObj.label} K线数据（可切换至【📺 TV原版画线】或检查品种代码）`;
+                        }
+                        if (sigBadge) {
+                            sigBadge.textContent = `${symObj.label} 数据源受限`;
+                            sigBadge.style.color = "var(--neon-amber)";
+                        }
                     }
                     return;
                 }
+
+                chartEmptyRetryCount = 0;
+                saveChartCandleSnapshot(reqSymId, reqInterval, candles);
 
                 const dec = getActiveSymbolDecimals(candles[candles.length - 1].close);
                 lwCandleSeries.applyOptions({
@@ -6472,12 +6601,12 @@ export default {
                 const prevCache = Array.isArray(lwLastDataCache) ? lwLastDataCache : [];
                 const prevLastTime = prevCache.length >= 2 ? prevCache[prevCache.length - 1].time : null;
                 const newLastTime = enriched.length >= 2 ? enriched[enriched.length - 1].time : null;
-                const canSameBarUpdate = preserveViewport
+                const canSameBarUpdate = effectivePreserveViewport
                     && prevCache.length === enriched.length
                     && prevCache.length >= 2
                     && prevCache[0].time === enriched[0].time
                     && prevLastTime === newLastTime;
-                const tailOverlapIdx = (preserveViewport && !canSameBarUpdate && prevLastTime !== null && newLastTime !== null && newLastTime > prevLastTime)
+                const tailOverlapIdx = (effectivePreserveViewport && !canSameBarUpdate && prevLastTime !== null && newLastTime !== null && newLastTime > prevLastTime)
                     ? enriched.findIndex(x => x.time === prevLastTime)
                     : -1;
                 const canTailAppendUpdate = tailOverlapIdx >= 1 && tailOverlapIdx >= enriched.length - 4;
@@ -6513,7 +6642,7 @@ export default {
                     }
                 } else {
                     let savedRange = null;
-                    if (preserveViewport) {
+                    if (effectivePreserveViewport) {
                         try { savedRange = lwChart.timeScale().getVisibleLogicalRange(); } catch (e) {}
                     }
 
@@ -6586,6 +6715,16 @@ export default {
                 if (smcLine) {
                     const marketTag = symObj.market === "US" ? " | 🇺🇸 美股/ETF" : "";
                     smcLine.textContent = `${smcState}${isKoru ? " | 已叠加沙盒 BEP/SL 线" : marketTag}`;
+                }
+
+                // OKX 首屏第 1 页秒出图后，后台静默补齐更早 2 页历史（约 900 根），不阻塞首屏
+                if (shouldBackfillOkx) {
+                    okxBackfillDoneKey = reqKey;
+                    setTimeout(() => {
+                        if (getActiveSymbolObj().id === reqSymId && tvInterval === reqInterval && !window.isBarReplayActive) {
+                            maybeLoadOlderOkxHistory(true);
+                        }
+                    }, 220);
                 }
             } catch (e) {}
         }

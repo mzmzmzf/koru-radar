@@ -11,8 +11,46 @@ function buildRelayTargetUrl(relayBase, targetUrl) {
     return `${relayBase}${sep}url=${encodeURIComponent(targetUrl)}`;
 }
 
-async function fetchJsonWithTimeout(url, timeoutMs = 2800) {
-    const ctrl = new AbortController();
+const OKX_API_HOSTS = ["https://www.okx.com", "https://aws.okx.com", "https://my.okx.com"];
+const OKX_FAST_HOST_LS_KEY = "quant_okx_fast_host_v1";
+let __okxFastHostMem = (() => {
+    try {
+        const saved = JSON.parse(localStorage.getItem(OKX_FAST_HOST_LS_KEY) || "null");
+        if (saved && typeof saved.host === "string" && OKX_API_HOSTS.includes(saved.host) && (Date.now() - Number(saved.ts || 0)) < 3600000) {
+            return saved.host;
+        }
+    } catch (e) {}
+    return "";
+})();
+
+function rememberOkxFastHost(host) {
+    if (!host || !OKX_API_HOSTS.includes(host)) return;
+    __okxFastHostMem = host;
+    try {
+        localStorage.setItem(OKX_FAST_HOST_LS_KEY, JSON.stringify({ host, ts: Date.now() }));
+    } catch (e) {}
+}
+
+function clearOkxFastHost(host) {
+    if (!host || __okxFastHostMem === host) {
+        __okxFastHostMem = "";
+        try { localStorage.removeItem(OKX_FAST_HOST_LS_KEY); } catch (e) {}
+    }
+}
+
+function extractOkxApiPath(url) {
+    if (typeof url !== "string") return "";
+    for (let i = 0; i < OKX_API_HOSTS.length; i++) {
+        const prefix = OKX_API_HOSTS[i] + "/";
+        if (url.startsWith(prefix)) {
+            return url.slice(OKX_API_HOSTS[i].length);
+        }
+    }
+    return "";
+}
+
+async function fetchJsonWithTimeout(url, timeoutMs = 2800, externalCtrl = null) {
+    const ctrl = externalCtrl || new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
         const res = await fetch(url, { cache: "no-store", signal: ctrl.signal });
@@ -23,6 +61,45 @@ async function fetchJsonWithTimeout(url, timeoutMs = 2800) {
         clearTimeout(timer);
         throw e;
     }
+}
+
+function raceOkxHosts(okxPath, hosts, timeoutMs) {
+    return new Promise((resolve, reject) => {
+        if (!hosts.length) {
+            reject(new Error("No OKX hosts"));
+            return;
+        }
+        const ctrls = hosts.map(() => new AbortController());
+        let settled = false;
+        let failedCount = 0;
+        let lastErr = null;
+
+        hosts.forEach((host, idx) => {
+            fetchJsonWithTimeout(host + okxPath, timeoutMs, ctrls[idx])
+                .then((data) => {
+                    if (settled) return;
+                    if (!data || typeof data !== "object") {
+                        throw new Error("Invalid OKX JSON");
+                    }
+                    settled = true;
+                    ctrls.forEach((c, j) => {
+                        if (j !== idx) {
+                            try { c.abort(); } catch (e) {}
+                        }
+                    });
+                    rememberOkxFastHost(host);
+                    resolve({ data, host });
+                })
+                .catch((err) => {
+                    if (settled) return;
+                    lastErr = err;
+                    failedCount += 1;
+                    if (failedCount >= hosts.length) {
+                        reject(lastErr || new Error("All OKX hosts failed"));
+                    }
+                });
+        });
+    });
 }
 
 async function smartFetchJson(targetUrl, opts = {}) {
@@ -38,11 +115,43 @@ async function smartFetchJson(targetUrl, opts = {}) {
         } catch (e) {}
     }
 
-    // 2. 自动构建多镜像竞速列表（兼容海外直连与国内镜像）
-    const candidates = [targetUrl];
-    if (targetUrl.startsWith("https://www.okx.com/")) {
-        candidates.push(targetUrl.replace("https://www.okx.com/", "https://aws.okx.com/"));
+    // 2. OKX 专属：记住最快节点 + 多域名并发竞速（www / aws / my），避免串行死等超时
+    const okxPath = extractOkxApiPath(targetUrl);
+    if (okxPath) {
+        const stickyHost = __okxFastHostMem;
+        if (stickyHost) {
+            try {
+                const data = await fetchJsonWithTimeout(stickyHost + okxPath, Math.min(timeoutMs, 2200));
+                if (data && typeof data === "object") {
+                    return { data, via: "OKX_STICKY" };
+                }
+            } catch (e) {
+                clearOkxFastHost(stickyHost);
+            }
+            const fallbackHosts = OKX_API_HOSTS.filter(h => h !== stickyHost);
+            try {
+                const { data } = await raceOkxHosts(okxPath, fallbackHosts, timeoutMs);
+                return { data, via: "OKX_RACE" };
+            } catch (e) {}
+        } else {
+            try {
+                const { data } = await raceOkxHosts(okxPath, OKX_API_HOSTS, timeoutMs);
+                return { data, via: "OKX_RACE" };
+            } catch (e) {}
+        }
+        if (Array.isArray(opts.extraUrls)) {
+            for (const extraUrl of opts.extraUrls) {
+                try {
+                    const data = await fetchJsonWithTimeout(extraUrl, timeoutMs);
+                    return { data, via: "DIRECT" };
+                } catch (e) {}
+            }
+        }
+        throw new Error("All OKX routes failed for " + targetUrl);
     }
+
+    // 3. 通用路由（非 OKX）
+    const candidates = [targetUrl];
     if (Array.isArray(opts.extraUrls)) {
         opts.extraUrls.forEach(u => candidates.push(u));
     }
@@ -148,14 +257,17 @@ async function fetchOkxCandlesForSymbol(symObj, interval, opts = {}) {
     const bar = barMap[interval] || "1H";
     const pages = Math.max(1, Math.min(5, Number(opts.pages) || 3));
     const tk = String(symObj.ticker || symObj.id || "").toUpperCase().replace(/^OKX:/, "");
+    const hasExplicitInstId = Boolean(symObj._resolvedOkxInstId || symObj.okxInstId);
     const candidates = [...new Set([
+        symObj._resolvedOkxInstId,
         symObj.okxInstId || `${tk}-USDT-SWAP`,
         `${tk}-USDT-SWAP`,
         `X${tk}-USDT-SWAP`,
         `${tk}-USDT`
-    ])];
+    ].filter(Boolean))];
 
-    for (const instId of candidates) {
+    for (let ci = 0; ci < candidates.length; ci++) {
+        const instId = candidates[ci];
         try {
             let activeBar = bar;
             const primaryUrl = `https://www.okx.com/api/v5/market/candles?instId=${instId}&bar=${activeBar}&limit=300`;
@@ -171,7 +283,7 @@ async function fetchOkxCandlesForSymbol(symObj, interval, opts = {}) {
                 symObj._resolvedOkxBar = activeBar;
                 let merged = parseOkxCandleRows(json.data);
 
-                // 自动续拉更早的历史分页（默认 3 页 ≈ 900 根 K 线，15m 约覆盖 9.4 天）
+                // 自动续拉更早的历史分页（首屏传 pages: 1 时立刻返回秒出图，不阻塞）
                 for (let p = 1; p < pages; p++) {
                     if (!merged.length) break;
                     const oldestMs = merged[0].time * 1000;
@@ -196,7 +308,10 @@ async function fetchOkxCandlesForSymbol(symObj, interval, opts = {}) {
                 }
                 return merged;
             }
-        } catch (e) {}
+        } catch (e) {
+            // 网络层全域名失败时，若已知明确合约名，直接中止避免重复超时浪费时间
+            if (hasExplicitInstId && ci === 0) break;
+        }
     }
 
     // 仅对纯加密货币（BTC/ETH/SOL等）回退至 CryptoCompare 现货K线，避免误用错误数据源
