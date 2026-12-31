@@ -769,62 +769,64 @@
             ctx.stroke();
 
             // 标注 H1 颈线圆角彩色胶囊（白字高对比，绝不融进浅色背景）
-            if (!isFailed && canPlaceRightY(y)) {
+            if (!isFailed && densityMode !== "hidden" && canPlaceRightY(y)) {
                 ctx.save();
+                ctx.globalAlpha = 0.92;
                 ctx.setLineDash([]);
                 const tag = isBroken
                     ? `H1颈线·已破 ${nl.h1Price.toFixed(dec)}`
                     : (isReady ? `H1颈线·有效踩底 ${nl.h1Price.toFixed(dec)}` : `H1颈线·待回踩 ${nl.h1Price.toFixed(dec)}`);
-                ctx.font = "800 10.5px -apple-system, BlinkMacSystemFont, monospace";
+                ctx.font = "700 8.5px -apple-system, BlinkMacSystemFont, monospace";
                 ctx.textBaseline = "middle";
                 const tw = ctx.measureText(tag).width;
-                const pillW = Math.ceil(tw + 12);
-                const pillH = 18;
+                const pillW = Math.ceil(tw + 9);
+                const pillH = 14;
                 const lx = Math.max(left + 4, Math.min(plotW - pillW - 6, right - pillW - 4));
-                const ly = Math.max(4, y - pillH - 4);
+                const ly = Math.max(4, y - pillH - 3);
                 ctx.fillStyle = mainCol;
                 ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(lx, ly, pillW, pillH, 4);
+                if (ctx.roundRect) ctx.roundRect(lx, ly, pillW, pillH, 3.5);
                 else ctx.rect(lx, ly, pillW, pillH);
                 ctx.fill();
-                ctx.strokeStyle = "rgba(255,255,255,0.85)";
-                ctx.lineWidth = 1;
+                ctx.strokeStyle = "rgba(255,255,255,0.75)";
+                ctx.lineWidth = 0.9;
                 ctx.stroke();
                 ctx.fillStyle = "#ffffff";
-                ctx.fillText(tag, lx + 6, ly + pillH / 2 + 0.5);
+                ctx.fillText(tag, lx + 4.5, ly + pillH / 2 + 0.5);
                 ctx.restore();
             }
 
             // 对当前活跃颈线绘制高对比 L1 / L2 圆环与圆角小徽章
-            if (!isFailed && !isBroken) {
+            if (!isFailed && !isBroken && densityMode !== "hidden") {
                 const drawPivotBadge = (t, p, lbl, bgCol) => {
                     const px = timeToOverlayX(t);
                     const py = priceToOverlayY(p);
                     if (px === null || py === null || px < 8 || px > plotW - 8) return;
                     ctx.save();
+                    ctx.globalAlpha = 0.92;
                     ctx.setLineDash([]);
                     ctx.fillStyle = bgCol;
                     ctx.strokeStyle = "#ffffff";
-                    ctx.lineWidth = 1.6;
+                    ctx.lineWidth = 1.2;
                     ctx.beginPath();
-                    ctx.arc(px, py + 4, 4.2, 0, Math.PI * 2);
+                    ctx.arc(px, py + 4, 3.2, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.stroke();
 
-                    ctx.font = "800 10px -apple-system, BlinkMacSystemFont, monospace";
+                    ctx.font = "700 8.5px -apple-system, BlinkMacSystemFont, monospace";
                     ctx.textBaseline = "middle";
                     const tw = ctx.measureText(lbl).width;
-                    const bw = Math.ceil(tw + 10);
-                    const bh = 16;
+                    const bw = Math.ceil(tw + 8);
+                    const bh = 13;
                     const bx = Math.max(4, Math.min(plotW - bw - 4, Math.round(px - bw / 2)));
-                    const by = Math.min(canvasH - bh - 4, Math.round(py + 11));
+                    const by = Math.min(canvasH - bh - 4, Math.round(py + 9));
                     ctx.fillStyle = bgCol;
                     ctx.beginPath();
-                    if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 4);
+                    if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 3.5);
                     else ctx.rect(bx, by, bw, bh);
                     ctx.fill();
                     ctx.fillStyle = "#ffffff";
-                    ctx.fillText(lbl, bx + 5, by + bh / 2 + 0.5);
+                    ctx.fillText(lbl, bx + 4, by + bh / 2 + 0.5);
                     ctx.restore();
                 };
                 drawPivotBadge(nl.l1Time, nl.l1Price, "L1底", "#d97706");
@@ -834,15 +836,16 @@
             }
         }
 
-        // 4. 绘制「▲ 破前高反转」大号高光主信号胶囊 + 垂直引导虚线（彻底跳出杂乱标签堆）
-        if (snap.breakoutMarkers.length) {
+        // 4. 绘制「▲ 破前高反转」精简高光主信号胶囊 + 垂直引导虚线
+        if (densityMode !== "hidden" && snap.breakoutMarkers.length) {
             ctx.save();
-            ctx.font = "800 12px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
+            ctx.globalAlpha = 0.94;
+            ctx.font = "700 9px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
             ctx.textBaseline = "middle";
-            const pillH = 24;
-            const padX = 10;
-            const triH = 5;
-            const baseGap = (typeof showRollingNav15m !== "undefined" && showRollingNav15m) ? 44 : 22;
+            const pillH = 16;
+            const padX = 6;
+            const triH = 3.5;
+            const baseGap = (typeof showRollingNav15m !== "undefined" && showRollingNav15m) ? 26 : 14;
             const placedBoxes = [];
 
             for (const m of snap.breakoutMarkers) {

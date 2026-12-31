@@ -462,38 +462,42 @@
                 ctx.lineTo(right, boxTop + boxH);
                 ctx.stroke();
 
-                ctx.setLineDash([]);
-                ctx.font = "800 10px -apple-system, BlinkMacSystemFont, monospace";
-                ctx.textBaseline = "middle";
-                const lbl = isAccum
-                    ? `① 吸筹支撑区 ${z.low.toFixed(dec)}–${z.high.toFixed(dec)}`
-                    : `③ 派发阻力区 ${z.low.toFixed(dec)}–${z.high.toFixed(dec)}`;
-                const tw = ctx.measureText(lbl).width;
-                const pillW = Math.ceil(tw + 12);
-                const pillH = 17;
-                const lx = Math.max(left + 4, Math.min(plotW - pillW - 6, right - pillW - 6));
-                const ly = isAccum
-                    ? Math.min(canvasH - pillH - 4, boxTop + boxH - pillH - 3)
-                    : Math.max(4, boxTop + 3);
-                ctx.fillStyle = pillBg;
-                ctx.beginPath();
-                if (ctx.roundRect) ctx.roundRect(lx, ly, pillW, pillH, 4);
-                else ctx.rect(lx, ly, pillW, pillH);
-                ctx.fill();
-                ctx.fillStyle = "#ffffff";
-                ctx.fillText(lbl, lx + 6, ly + pillH / 2 + 0.5);
+                const dModeZone = typeof window.getSignalDensityMode === "function" ? window.getSignalDensityMode() : "recent";
+                if (dModeZone !== "hidden") {
+                    ctx.setLineDash([]);
+                    ctx.globalAlpha = 0.9;
+                    ctx.font = "700 8.5px -apple-system, BlinkMacSystemFont, monospace";
+                    ctx.textBaseline = "middle";
+                    const lbl = isAccum
+                        ? `① 吸筹支撑区 ${z.low.toFixed(dec)}–${z.high.toFixed(dec)}`
+                        : `③ 派发阻力区 ${z.low.toFixed(dec)}–${z.high.toFixed(dec)}`;
+                    const tw = ctx.measureText(lbl).width;
+                    const pillW = Math.ceil(tw + 9);
+                    const pillH = 14;
+                    const lx = Math.max(left + 4, Math.min(plotW - pillW - 6, right - pillW - 6));
+                    const ly = isAccum
+                        ? Math.min(canvasH - pillH - 4, boxTop + boxH - pillH - 3)
+                        : Math.max(4, boxTop + 3);
+                    ctx.fillStyle = pillBg;
+                    ctx.beginPath();
+                    if (ctx.roundRect) ctx.roundRect(lx, ly, pillW, pillH, 3.5);
+                    else ctx.rect(lx, ly, pillW, pillH);
+                    ctx.fill();
+                    ctx.fillStyle = "#ffffff";
+                    ctx.fillText(lbl, lx + 4.5, ly + pillH / 2 + 0.5);
+                }
                 ctx.restore();
             });
         }
 
         // 2. 绘制核心量价标记
-        if (cfg.showVolMarkers && snap.markers.length) {
+        const densityMode = typeof window.getSignalDensityMode === "function" ? window.getSignalDensityMode() : "recent";
+        if (cfg.showVolMarkers && densityMode !== "hidden" && snap.markers.length) {
             const placedBoxes = [];
             ctx.save();
-            ctx.font = "800 10.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
+            ctx.globalAlpha = 0.92;
+            ctx.font = "700 8.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
             ctx.textBaseline = "middle";
-
-            const densityMode = typeof window.getSignalDensityMode === "function" ? window.getSignalDensityMode() : "all";
             for (const m of snap.markers) {
                 if (m.kind === "PULLBACK" && !cfg.showPullbacks) continue;
                 if (densityMode === "minimal" && m.kind !== "BREAKOUT" && m.kind !== "BREAKDOWN") continue;
@@ -507,8 +511,8 @@
                     ? "#059669"
                     : (m.kind === "STALL" ? "#d97706" : (m.kind === "BREAKDOWN" ? "#dc2626" : "#0284c7"));
                 const tw = ctx.measureText(m.text).width;
-                const pillW = Math.ceil(tw + 12);
-                const pillH = 19;
+                const pillW = Math.ceil(tw + 9);
+                const pillH = 14;
                 const bx = Math.max(4, Math.min(plotW - pillW - 4, Math.round(x - pillW / 2)));
                 let by = isBelow ? Math.round(ay + 14) : Math.round(ay - pillH - 14);
 
@@ -542,7 +546,7 @@
                 ctx.stroke();
 
                 ctx.fillStyle = "#ffffff";
-                ctx.fillText(m.text, bx + 6, by + pillH / 2 + 0.5);
+                ctx.fillText(m.text, bx + 4.5, by + pillH / 2 + 0.5);
             }
             ctx.restore();
         }

@@ -404,6 +404,8 @@
                             <button type="button" class="btn-sm" id="btnToggleBreakoutFilter" onclick="toggleBreakoutSmcCvdFilter()" title="主图信号过滤：过滤逆 SMC 与 CVD 背离信号">🛡️ 共振过滤</button>
                             <button type="button" class="btn-sm" id="btnToggleTrendPanel" onclick="toggleTrendSignalsPanel()" title="主图浮窗：右下角量化状态体检面板">📋 量化体检</button>
                             <button type="button" class="btn-sm active" id="btnToggleVerdictBar" onclick="toggleChartVerdictBarVisible()" title="主图顶部：五维裁判条与掉头雷达">🧠 裁判条</button>
+                            <button type="button" class="btn-sm active" id="btnSignalDensityMode" onclick="cycleSignalDensityMode()" title="切换盘面信号标签数量：近40根 → 极简(近18根) → 全部">🏷️ 标签:近40根</button>
+                            <button type="button" class="btn-sm" id="btnToggleHideSignalLabels" onclick="toggleHideAllSignalLabels()" title="一键隐藏或恢复所有盘面信号胶囊标签，保留K线与均线">🙈 隐藏标签</button>
                         </div>
                     </div>
                     <div class="ind-cat-row ind-cat-row-subchart">
@@ -424,7 +426,6 @@
                             <button type="button" class="btn-sm" id="btnTvCandleStyle" onclick="toggleTvCandleStyle()">🕯️ K线:红绿</button>
                             <button type="button" class="btn-sm" id="btnTvGrid" onclick="toggleTvGrid()">⊞ 网格:关</button>
                             <button type="button" class="btn-sm active" id="btnTvLog" onclick="toggleTvLog()">LOG</button>
-                            <button type="button" class="btn-sm" id="btnSignalDensityMode" onclick="cycleSignalDensityMode()" title="切换历史信号标签密度：全部 → 仅近40根 → 极简(近18根)">🏷️ 标签:全部</button>
                             <button type="button" class="btn-sm" id="btnIndMtfMatrix" onclick="if(typeof toggleMtfMatrix==='function') toggleMtfMatrix();" title="展开/收起多周期共振扫描矩阵">📡 多周期矩阵</button>
                             <button type="button" class="btn-sm" id="btnIndAlertCenter" onclick="if(typeof toggleAlertCenter==='function') toggleAlertCenter();" title="打开统一告警中心与桌面通知">🔔 告警中心</button>
                             <button type="button" class="btn-sm active" id="btnTogglePriceAlert" onclick="togglePriceAlertSystem()">🔔 触价提醒:开</button>
@@ -2389,8 +2390,8 @@
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js?v=20261212-v105"></script>
     <script src="./js/rolling-nav-15m.js"></script>
-    <script src="./js/reversal-123.js?v=20261231-v155"></script>
-    <script src="./js/wyckoff-stages.js?v=20261231-v154"></script>
+    <script src="./js/reversal-123.js?v=20261231-v157"></script>
+    <script src="./js/wyckoff-stages.js?v=20261231-v157"></script>
     <script src="./js/discipline-journal.js?v=20261231-v154"></script>
     <script src="./js/whale-radar.js"></script>
     <script src="./js/chart-pro-tools.js?v=20261230-v137"></script>
@@ -3724,19 +3725,24 @@ export default {
 
         function drawThreeStagePullbackOverlay(ctx, isDark, plotW, canvasH) {
             if (!showThreeStagePullback || typeof computeThreeStagePullback !== "function" || !Array.isArray(lwLastDataCache) || lwLastDataCache.length < 30) return;
+            const dMode = typeof window.getSignalDensityMode === "function" ? window.getSignalDensityMode() : "recent";
+            if (dMode === "hidden") return;
             const res = computeThreeStagePullback(lwLastDataCache, { pivotLen: 6, cooldown: 8 });
             if (!res || !Array.isArray(res.markers) || !res.markers.length) return;
             ctx.save();
-            ctx.font = "700 10.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
+            ctx.globalAlpha = 0.92;
+            ctx.font = "700 8.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
             ctx.textBaseline = "middle";
-            const pillH = 18;
-            const padX = 6;
-            const triH = 4;
-            const gapFromBar = showRollingNav15m ? 28 : 8;
+            const pillH = 14;
+            const padX = 4.5;
+            const triH = 3;
+            const gapFromBar = showRollingNav15m ? 20 : 6;
             const placedBoxes = [];
+            const winBars = dMode === "minimal" ? 18 : 40;
 
             for (const m of res.markers) {
                 if (!isFinite(m.anchorPrice)) continue;
+                if (dMode !== "all" && typeof window.isTimestampInRecentWindow === "function" && !window.isTimestampInRecentWindow(m.time, winBars)) continue;
                 const x = timeToOverlayX(m.time);
                 const ay = priceToOverlayY(m.anchorPrice);
                 if (x === null || ay === null || x < 8 || x > plotW - 8) continue;
@@ -3907,13 +3913,14 @@ export default {
             }
         });
 
-        // v154: 历史信号密度分档 (all=全部 | recent=仅近40根 | minimal=极简近18根)
+        // v157: 历史信号密度分档 + 一键隐藏标签 (all=全部 | recent=仅近40根 | minimal=极简近18根 | hidden=隐藏全部标签)
         let signalDensityMode = (() => {
             try {
                 const v = localStorage.getItem("qt_signal_density_mode_v2");
-                return (v === "all" || v === "recent" || v === "minimal") ? v : "recent";
+                return (v === "all" || v === "recent" || v === "minimal" || v === "hidden") ? v : "recent";
             } catch (e) { return "recent"; }
         })();
+        let signalDensityPrevMode = signalDensityMode === "hidden" ? "recent" : signalDensityMode;
         window.getSignalDensityMode = function() { return signalDensityMode; };
         window.isTimestampInRecentWindow = function(ts, barCount) {
             const bars = Array.isArray(lwLastDataCache) ? lwLastDataCache : [];
@@ -3922,16 +3929,21 @@ export default {
             return Number(ts) >= Number(bars[cutIdx].time);
         };
         function syncSignalDensityBtnUI() {
-            const labels = { all: "🏷️ 标签:全部", recent: "🏷️ 标签:近40根", minimal: "🏷️ 标签:极简" };
+            const labels = { all: "🏷️ 标签:全部", recent: "🏷️ 标签:近40根", minimal: "🏷️ 标签:极简", hidden: "🏷️ 标签:已隐藏" };
             const btn = document.getElementById("btnSignalDensityMode");
             if (btn) {
                 btn.textContent = labels[signalDensityMode] || "🏷️ 标签:近40根";
-                btn.classList.toggle("active", signalDensityMode !== "all");
+                btn.classList.toggle("active", signalDensityMode !== "all" && signalDensityMode !== "hidden");
+            }
+            const hideBtn = document.getElementById("btnToggleHideSignalLabels");
+            if (hideBtn) {
+                const isHidden = signalDensityMode === "hidden";
+                hideBtn.textContent = isHidden ? "👁️ 显示标签" : "🙈 隐藏标签";
+                hideBtn.classList.toggle("active", isHidden);
             }
         }
-        window.cycleSignalDensityMode = function() {
-            const order = ["recent", "minimal", "all"];
-            const next = order[(order.indexOf(signalDensityMode) + 1) % order.length];
+        function applySignalDensityMode(next, toastMsg) {
+            if (next !== "hidden") signalDensityPrevMode = next;
             signalDensityMode = next;
             try { localStorage.setItem("qt_signal_density_mode_v2", next); } catch (e) {}
             syncSignalDensityBtnUI();
@@ -3940,14 +3952,31 @@ export default {
                 try { lwCandleSeries.setMarkers(filtered); } catch (e) {}
             }
             if (typeof renderDrawOverlay === "function") renderDrawOverlay();
+            if (toastMsg && typeof showToast === "function") showToast(toastMsg, "info");
+        }
+        window.cycleSignalDensityMode = function() {
+            if (signalDensityMode === "hidden") {
+                applySignalDensityMode(signalDensityPrevMode || "recent", "已恢复盘面信号标签");
+                return;
+            }
+            const order = ["recent", "minimal", "all"];
+            const next = order[(order.indexOf(signalDensityMode) + 1) % order.length];
             const tips = { all: "已切换为【全部标签】", recent: "已淡化历史：仅保留近 40 根 K 线信号", minimal: "已切换为【极简模式】：仅保留近 18 根 K 线信号" };
-            if (typeof showToast === "function") showToast(tips[next], "info");
+            applySignalDensityMode(next, tips[next]);
+        };
+        window.toggleHideAllSignalLabels = function() {
+            if (signalDensityMode === "hidden") {
+                applySignalDensityMode(signalDensityPrevMode || "recent", "已恢复显示盘面信号标签");
+            } else {
+                signalDensityPrevMode = signalDensityMode;
+                applySignalDensityMode("hidden", "已隐藏全部盘面信号标签（保留K线、均线与支撑阻力区）");
+            }
         };
         setTimeout(syncSignalDensityBtnUI, 0);
 
         function buildMergedChartMarkers(baseMarkers, enriched) {
             lwLastBaseMarkersCache = Array.isArray(baseMarkers) ? baseMarkers.slice() : [];
-            if (isCleanChartView) return [];
+            if (isCleanChartView || signalDensityMode === "hidden") return [];
             let list = lwLastBaseMarkersCache.slice();
             if (signalDensityMode !== "all") {
                 const winBars = signalDensityMode === "minimal" ? 18 : 40;
@@ -4011,19 +4040,20 @@ export default {
             }
 
             // 1B. 在 Canvas 上绘制 TradingView 风格圆角彩色胶囊信号标签（带小三角指针与防重叠避让）
-            const visibleNavMarkers = Array.isArray(nav.markers)
-                ? (signalDensityMode === "all"
+            const visibleNavMarkers = (signalDensityMode === "hidden" || !Array.isArray(nav.markers))
+                ? []
+                : (signalDensityMode === "all"
                     ? nav.markers
-                    : nav.markers.filter(m => window.isTimestampInRecentWindow(m.time, signalDensityMode === "minimal" ? 18 : 40)))
-                : [];
+                    : nav.markers.filter(m => window.isTimestampInRecentWindow(m.time, signalDensityMode === "minimal" ? 18 : 40)));
             if (visibleNavMarkers.length) {
                 ctx.save();
-                ctx.font = "700 10.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
+                ctx.globalAlpha = 0.92;
+                ctx.font = "700 8.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
                 ctx.textBaseline = "middle";
-                const pillH = 18;
-                const padX = 6;
-                const triH = 4;
-                const gapFromBar = 7;
+                const pillH = 14;
+                const padX = 4.5;
+                const triH = 3;
+                const gapFromBar = 5;
                 const placedBoxes = [];
 
                 const getPillStyle = (m) => {
