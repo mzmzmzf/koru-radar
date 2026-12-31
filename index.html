@@ -265,9 +265,6 @@
                     <button type="button" class="om-circle-btn" id="btnOmCircleDiscipline" onclick="if(typeof toggleDisciplineDrawer==='function') toggleDisciplineDrawer();" title="展开/收起战备纪律与复盘抽屉 (快捷键: Alt+R)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
                     </button>
-                    <button type="button" class="om-circle-btn active" id="btnOmCircleDensity" onclick="if(typeof cycleSignalDensityMode==='function') cycleSignalDensityMode();" title="历史信号标签密度：当前仅保留近40根（点击切换：近40根 → 极简 → 全部）">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-                    </button>
                     <button type="button" class="om-circle-btn" id="btnOmCircleMtf" onclick="if(typeof toggleMtfMatrix==='function') toggleMtfMatrix();" title="多周期共振扫描矩阵 (5m / 15m / 1h / 4h / 1d)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
                     </button>
@@ -3926,20 +3923,10 @@ export default {
         };
         function syncSignalDensityBtnUI() {
             const labels = { all: "🏷️ 标签:全部", recent: "🏷️ 标签:近40根", minimal: "🏷️ 标签:极简" };
-            const titles = {
-                recent: "历史信号标签密度：当前仅保留近40根（点击切换：近40根 → 极简 → 全部）",
-                minimal: "历史信号标签密度：当前极简仅保留近18根（点击切换：极简 → 全部 → 近40根）",
-                all: "历史信号标签密度：当前显示全部历史标签（点击切换：全部 → 近40根 → 极简）"
-            };
             const btn = document.getElementById("btnSignalDensityMode");
             if (btn) {
                 btn.textContent = labels[signalDensityMode] || "🏷️ 标签:近40根";
                 btn.classList.toggle("active", signalDensityMode !== "all");
-            }
-            const topBtn = document.getElementById("btnOmCircleDensity");
-            if (topBtn) {
-                topBtn.classList.toggle("active", signalDensityMode !== "all");
-                topBtn.title = titles[signalDensityMode] || titles.recent;
             }
         }
         window.cycleSignalDensityMode = function() {
@@ -3952,7 +3939,7 @@ export default {
                 const filtered = buildMergedChartMarkers(lwLastBaseMarkersCache, lwLastDataCache);
                 try { lwCandleSeries.setMarkers(filtered); } catch (e) {}
             }
-            if (typeof renderCustomDrawOverlay === "function") renderCustomDrawOverlay();
+            if (typeof renderDrawOverlay === "function") renderDrawOverlay();
             const tips = { all: "已切换为【全部标签】", recent: "已淡化历史：仅保留近 40 根 K 线信号", minimal: "已切换为【极简模式】：仅保留近 18 根 K 线信号" };
             if (typeof showToast === "function") showToast(tips[next], "info");
         };
