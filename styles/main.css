@@ -5066,20 +5066,31 @@ body.light-theme .ind-scope-tag.scope-sub {
     background: rgba(30, 41, 59, 0.72);
     color: #cbd5e1;
 }
-.mtf-summary-pill.bull {
+.mtf-summary-pill.bull,
+.mtf-summary-pill.tone-emerald {
     color: #34d399;
-    border-color: rgba(16, 185, 129, 0.45);
-    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(16, 185, 129, 0.48);
+    background: rgba(16, 185, 129, 0.16);
 }
-.mtf-summary-pill.bear {
+.mtf-summary-pill.tone-cyan {
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.45);
+    background: rgba(56, 189, 248, 0.14);
+}
+.mtf-summary-pill.bear,
+.mtf-summary-pill.tone-red {
     color: #fb7185;
-    border-color: rgba(244, 63, 94, 0.45);
-    background: rgba(244, 63, 94, 0.14);
+    border-color: rgba(244, 63, 94, 0.48);
+    background: rgba(244, 63, 94, 0.16);
 }
-.mtf-summary-pill.neutral {
+.mtf-summary-pill.neutral,
+.mtf-summary-pill.tone-amber {
     color: #fbbf24;
-    border-color: rgba(245, 158, 11, 0.4);
-    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.44);
+    background: rgba(245, 158, 11, 0.14);
+}
+.mtf-summary-pill.tone-muted {
+    color: #94a3b8;
 }
 .mtf-actions {
     display: flex;
@@ -5152,20 +5163,28 @@ body.light-theme .ind-scope-tag.scope-sub {
 .mtf-cell.active {
     box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.55);
 }
-.mtf-cell.tone-bull {
+.mtf-cell.tone-bull,
+.mtf-cell.tone-emerald {
     color: #34d399;
-    background: rgba(16, 185, 129, 0.14);
-    border-color: rgba(16, 185, 129, 0.34);
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.38);
 }
-.mtf-cell.tone-bear {
+.mtf-cell.tone-cyan {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.13);
+    border-color: rgba(56, 189, 248, 0.34);
+}
+.mtf-cell.tone-bear,
+.mtf-cell.tone-red {
     color: #fb7185;
-    background: rgba(244, 63, 94, 0.14);
-    border-color: rgba(244, 63, 94, 0.34);
+    background: rgba(244, 63, 94, 0.16);
+    border-color: rgba(244, 63, 94, 0.38);
 }
-.mtf-cell.tone-warn {
+.mtf-cell.tone-warn,
+.mtf-cell.tone-amber {
     color: #fbbf24;
-    background: rgba(245, 158, 11, 0.14);
-    border-color: rgba(245, 158, 11, 0.34);
+    background: rgba(245, 158, 11, 0.15);
+    border-color: rgba(245, 158, 11, 0.36);
 }
 .mtf-cell.tone-muted {
     color: #94a3b8;

@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261231-v154">
+    <link rel="stylesheet" href="./styles/main.css?v=20261231-v155">
 </head>
 <body>
 
@@ -264,6 +264,9 @@
                     </button>
                     <button type="button" class="om-circle-btn" id="btnOmCircleDiscipline" onclick="if(typeof toggleDisciplineDrawer==='function') toggleDisciplineDrawer();" title="展开/收起战备纪律与复盘抽屉 (快捷键: Alt+R)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
+                    </button>
+                    <button type="button" class="om-circle-btn active" id="btnOmCircleDensity" onclick="if(typeof cycleSignalDensityMode==='function') cycleSignalDensityMode();" title="历史信号标签密度：当前仅保留近40根（点击切换：近40根 → 极简 → 全部）">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
                     </button>
                     <button type="button" class="om-circle-btn" id="btnOmCircleMtf" onclick="if(typeof toggleMtfMatrix==='function') toggleMtfMatrix();" title="多周期共振扫描矩阵 (5m / 15m / 1h / 4h / 1d)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
@@ -2389,7 +2392,7 @@
     <script src="./js/key-levels.js"></script>
     <script src="./js/pyramid-hub.js?v=20261212-v105"></script>
     <script src="./js/rolling-nav-15m.js"></script>
-    <script src="./js/reversal-123.js?v=20261231-v148"></script>
+    <script src="./js/reversal-123.js?v=20261231-v155"></script>
     <script src="./js/wyckoff-stages.js?v=20261231-v154"></script>
     <script src="./js/discipline-journal.js?v=20261231-v154"></script>
     <script src="./js/whale-radar.js"></script>
@@ -3910,9 +3913,9 @@ export default {
         // v154: 历史信号密度分档 (all=全部 | recent=仅近40根 | minimal=极简近18根)
         let signalDensityMode = (() => {
             try {
-                const v = localStorage.getItem("qt_signal_density_mode_v1");
-                return (v === "recent" || v === "minimal") ? v : "all";
-            } catch (e) { return "all"; }
+                const v = localStorage.getItem("qt_signal_density_mode_v2");
+                return (v === "all" || v === "recent" || v === "minimal") ? v : "recent";
+            } catch (e) { return "recent"; }
         })();
         window.getSignalDensityMode = function() { return signalDensityMode; };
         window.isTimestampInRecentWindow = function(ts, barCount) {
@@ -3922,17 +3925,28 @@ export default {
             return Number(ts) >= Number(bars[cutIdx].time);
         };
         function syncSignalDensityBtnUI() {
-            const btn = document.getElementById("btnSignalDensityMode");
-            if (!btn) return;
             const labels = { all: "🏷️ 标签:全部", recent: "🏷️ 标签:近40根", minimal: "🏷️ 标签:极简" };
-            btn.textContent = labels[signalDensityMode] || "🏷️ 标签:全部";
-            btn.classList.toggle("active", signalDensityMode !== "all");
+            const titles = {
+                recent: "历史信号标签密度：当前仅保留近40根（点击切换：近40根 → 极简 → 全部）",
+                minimal: "历史信号标签密度：当前极简仅保留近18根（点击切换：极简 → 全部 → 近40根）",
+                all: "历史信号标签密度：当前显示全部历史标签（点击切换：全部 → 近40根 → 极简）"
+            };
+            const btn = document.getElementById("btnSignalDensityMode");
+            if (btn) {
+                btn.textContent = labels[signalDensityMode] || "🏷️ 标签:近40根";
+                btn.classList.toggle("active", signalDensityMode !== "all");
+            }
+            const topBtn = document.getElementById("btnOmCircleDensity");
+            if (topBtn) {
+                topBtn.classList.toggle("active", signalDensityMode !== "all");
+                topBtn.title = titles[signalDensityMode] || titles.recent;
+            }
         }
         window.cycleSignalDensityMode = function() {
-            const order = ["all", "recent", "minimal"];
+            const order = ["recent", "minimal", "all"];
             const next = order[(order.indexOf(signalDensityMode) + 1) % order.length];
             signalDensityMode = next;
-            try { localStorage.setItem("qt_signal_density_mode_v1", next); } catch (e) {}
+            try { localStorage.setItem("qt_signal_density_mode_v2", next); } catch (e) {}
             syncSignalDensityBtnUI();
             if (lwCandleSeries && typeof lwCandleSeries.setMarkers === "function") {
                 const filtered = buildMergedChartMarkers(lwLastBaseMarkersCache, lwLastDataCache);

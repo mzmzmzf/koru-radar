@@ -720,8 +720,15 @@
             }
         }
 
+        // v155: 接入全局信号密度分档，自动淡化/过滤早期已结束的 1-2-3 颈线与反转胶囊
+        const densityMode = typeof window.getSignalDensityMode === "function" ? window.getSignalDensityMode() : "all";
+        const densityWinBars = densityMode === "minimal" ? 18 : 40;
+
         // 3. 绘制 1-2-3 自动颈线横线（加粗高亮 + 彩色胶囊标签 + L1/L2 醒目点位徽章）
         for (const nl of snap.necklines) {
+            if (densityMode !== "all" && (nl.status === "BROKEN" || nl.status === "FAILED") && typeof window.isTimestampInRecentWindow === "function" && !window.isTimestampInRecentWindow(nl.endTime || nl.h1Time, densityWinBars)) {
+                continue;
+            }
             const x1 = timeToOverlayX(nl.h1Time);
             const x2 = timeToOverlayX(nl.endTime);
             const y = priceToOverlayY(nl.h1Price);
@@ -839,6 +846,9 @@
             const placedBoxes = [];
 
             for (const m of snap.breakoutMarkers) {
+                if (densityMode !== "all" && typeof window.isTimestampInRecentWindow === "function" && !window.isTimestampInRecentWindow(m.time, densityWinBars)) {
+                    continue;
+                }
                 const x = timeToOverlayX(m.time);
                 const ay = priceToOverlayY(m.anchorPrice);
                 if (x === null || ay === null || x < 10 || x > plotW - 10) continue;
