@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261231-v152">
+    <link rel="stylesheet" href="./styles/main.css?v=20261231-v153">
 </head>
 <body>
 
@@ -8923,7 +8923,7 @@ export default {
                     if (symObj.market === "US") {
                         if (titleEl) { titleEl.textContent = `⚠️ ${symObj.label} 无合约持仓量(OI)`; titleEl.style.color = "var(--neon-amber)"; }
                         if (valEl) valEl.textContent = "美股/ETF 为现货资产，仅加密货币永续合约具备持仓量 OI";
-                        if (ctrlEl) ctrlEl.innerHTML = `<button type="button" class="btn-sm" onclick="toggleNetposSubchart()" style="padding:1px 7px; font-size:10px;">收起本栏 ✕</button>`;
+                        if (ctrlEl) ctrlEl.innerHTML = `<button type="button" class="btn-sm" onclick="toggleNetposSubchart()" title="关闭合约持仓副图" style="padding:1px 5px; font-size:10px;">✕</button>`;
                         if (lwNetposChart) {
                             try { lwNetposChart.remove(); } catch (e) {}
                             lwNetposChart = null;
@@ -8935,7 +8935,7 @@ export default {
                         if (!npRows.length || !npRows.some(r => r.hasOi)) {
                             if (titleEl) { titleEl.textContent = `⚠️ ${symObj.label} 暂未拉取到历史 OI`; titleEl.style.color = "var(--neon-amber)"; }
                             if (valEl) valEl.textContent = "该合约暂未开放历史持仓序列";
-                            if (ctrlEl) ctrlEl.innerHTML = `<button type="button" class="btn-sm" onclick="toggleNetposSubchart()" style="padding:1px 7px; font-size:10px;">收起本栏 ✕</button>`;
+                            if (ctrlEl) ctrlEl.innerHTML = `<button type="button" class="btn-sm" onclick="toggleNetposSubchart()" title="关闭合约持仓副图" style="padding:1px 5px; font-size:10px;">✕</button>`;
                         } else if (lwNetposChart) {
                             lwNetposCache = npRows;
                             if (netposDisplayMode === "delta") {
@@ -8970,7 +8970,7 @@ export default {
                         if (lwMacdDeaSeries) lwMacdDeaSeries.setData(macdRows.map(r => ({ time: r.time, value: r.dea })));
                         const ctrlEl = document.getElementById("lwMacdControls");
                         if (ctrlEl && !ctrlEl.innerHTML) {
-                            ctrlEl.innerHTML = `<button type="button" class="btn-sm" onclick="toggleMacdSubchart()" style="padding:1px 7px; font-size:10px;">收起 ✕</button>`;
+                            ctrlEl.innerHTML = `<button type="button" class="btn-sm" onclick="toggleMacdSubchart()" title="关闭 MACD 副图" style="padding:1px 5px; font-size:10px;">✕</button>`;
                         }
                         if (macdRows.length > 0) updateMacdHudValues(macdRows[macdRows.length - 1]);
                     }
@@ -8990,7 +8990,7 @@ export default {
                         }
                         const ctrlEl = document.getElementById("lwObvCvdControls");
                         if (ctrlEl && !ctrlEl.innerHTML) {
-                            ctrlEl.innerHTML = `<button type="button" class="btn-sm" onclick="toggleObvCvdSubchart()" style="padding:1px 7px; font-size:10px;">收起 ✕</button>`;
+                            ctrlEl.innerHTML = `<button type="button" class="btn-sm" onclick="toggleObvCvdSubchart()" title="关闭 OBV+CVD 副图" style="padding:1px 5px; font-size:10px;">✕</button>`;
                         }
                         if (ocRows.length > 0) updateObvCvdHudValues(ocRows[ocRows.length - 1]);
                     }
@@ -9000,7 +9000,7 @@ export default {
                     if (!lwOiHistChart) initOiHistSubChartInstance();
                     const ctrlEl = document.getElementById("lwOiHistControls");
                     if (ctrlEl && !ctrlEl.innerHTML) {
-                        ctrlEl.innerHTML = `<button type="button" class="btn-sm" onclick="toggleOiHistSubchart()" style="padding:1px 7px; font-size:10px;">收起 ✕</button>`;
+                        ctrlEl.innerHTML = `<button type="button" class="btn-sm" onclick="toggleOiHistSubchart()" title="关闭币本位 OI 副图" style="padding:1px 5px; font-size:10px;">✕</button>`;
                     }
                     const titleEl = document.getElementById("lwOiHistTitle");
                     const valEl = document.getElementById("lwOiHistValues");
