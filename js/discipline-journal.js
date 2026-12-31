@@ -550,6 +550,25 @@
         ev.target.value = "";
     };
 
+    window.appendDisciplineJournalNote = function (text, openDrawer = true) {
+        const clean = String(text || "").trim();
+        if (!clean) return false;
+        const sym = getActiveSymbolLabel();
+        state.notes.unshift({
+            id: "dj_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+            timeStr: getBeijingTimeStr(),
+            stageId: state.stageId,
+            symbol: sym,
+            text: clean
+        });
+        state.notes = state.notes.slice(0, 100);
+        saveState();
+        if (openDrawer) isDrawerOpen = true;
+        renderAll();
+        notify("📝 已一键写入战备复盘日志");
+        return true;
+    };
+
     // 快捷键 Alt+R 呼出/收起右侧复盘抽屉，Esc 关闭
     document.addEventListener("keydown", (e) => {
         if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "r" || e.key === "R" || e.code === "KeyR")) {

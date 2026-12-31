@@ -493,8 +493,11 @@
             ctx.font = "800 10.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
             ctx.textBaseline = "middle";
 
+            const densityMode = typeof window.getSignalDensityMode === "function" ? window.getSignalDensityMode() : "all";
             for (const m of snap.markers) {
                 if (m.kind === "PULLBACK" && !cfg.showPullbacks) continue;
+                if (densityMode === "minimal" && m.kind !== "BREAKOUT" && m.kind !== "BREAKDOWN") continue;
+                if (densityMode !== "all" && typeof window.isTimestampInRecentWindow === "function" && !window.isTimestampInRecentWindow(m.time, densityMode === "minimal" ? 18 : 40)) continue;
                 const x = timeToOverlayX(m.time);
                 const ay = priceToOverlayY(m.anchorPrice);
                 if (x === null || ay === null || x < 8 || x > plotW - 8) continue;

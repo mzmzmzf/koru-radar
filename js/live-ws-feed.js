@@ -97,6 +97,14 @@
         if (typeof window.applyLiveWsTickToDualChart === "function" && activeSym) {
             window.applyLiveWsTickToDualChart(activeSym.id, bar);
         }
+        if (typeof window.evaluateAlertCenterTick === "function") {
+            const symKey = typeof window.getCurrentSymKey === "function" ? window.getCurrentSymKey() : (activeSym ? activeSym.id : "");
+            if (symKey) {
+                const chgEl = document.getElementById("omHeaderLiveChg");
+                const chgNum = chgEl ? parseFloat(String(chgEl.textContent || "").replace(/[^0-9.+-]/g, "")) : NaN;
+                window.evaluateAlertCenterTick(symKey, bar.close, chgNum);
+            }
+        }
     }
 
     function connectBinanceWs(symObj, interval) {

@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261231-v153">
+    <link rel="stylesheet" href="./styles/main.css?v=20261231-v154">
 </head>
 <body>
 
@@ -265,6 +265,13 @@
                     <button type="button" class="om-circle-btn" id="btnOmCircleDiscipline" onclick="if(typeof toggleDisciplineDrawer==='function') toggleDisciplineDrawer();" title="展开/收起战备纪律与复盘抽屉 (快捷键: Alt+R)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
                     </button>
+                    <button type="button" class="om-circle-btn" id="btnOmCircleMtf" onclick="if(typeof toggleMtfMatrix==='function') toggleMtfMatrix();" title="多周期共振扫描矩阵 (5m / 15m / 1h / 4h / 1d)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                    </button>
+                    <button type="button" class="om-circle-btn" id="btnOmCircleAlerts" onclick="if(typeof toggleAlertCenter==='function') toggleAlertCenter();" title="统一告警中心 (价格突破 / 涨跌幅 / 桌面通知)" style="position:relative;">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                        <span id="alertCenterCountBadge" class="ac-count-badge" style="display:none;"></span>
+                    </button>
                     <button type="button" class="om-circle-btn" id="btnTvBarReplay" onclick="if(typeof toggleBarReplayMode==='function') toggleBarReplayMode();" title="K 线历史回放推演模式 (快捷键: Alt+P)">
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>
                     </button>
@@ -417,6 +424,9 @@
                             <button type="button" class="btn-sm" id="btnTvCandleStyle" onclick="toggleTvCandleStyle()">🕯️ K线:红绿</button>
                             <button type="button" class="btn-sm" id="btnTvGrid" onclick="toggleTvGrid()">⊞ 网格:关</button>
                             <button type="button" class="btn-sm active" id="btnTvLog" onclick="toggleTvLog()">LOG</button>
+                            <button type="button" class="btn-sm" id="btnSignalDensityMode" onclick="cycleSignalDensityMode()" title="切换历史信号标签密度：全部 → 仅近40根 → 极简(近18根)">🏷️ 标签:全部</button>
+                            <button type="button" class="btn-sm" id="btnIndMtfMatrix" onclick="if(typeof toggleMtfMatrix==='function') toggleMtfMatrix();" title="展开/收起多周期共振扫描矩阵">📡 多周期矩阵</button>
+                            <button type="button" class="btn-sm" id="btnIndAlertCenter" onclick="if(typeof toggleAlertCenter==='function') toggleAlertCenter();" title="打开统一告警中心与桌面通知">🔔 告警中心</button>
                             <button type="button" class="btn-sm active" id="btnTogglePriceAlert" onclick="togglePriceAlertSystem()">🔔 触价提醒:开</button>
                             <button type="button" class="btn-sm" id="btnToggleHeightBar" onclick="toggleHeightControlBar()">📐 调高度</button>
                             <button type="button" class="btn-sm" onclick="captureChartSnapshot('copy')">📷 复制快照</button>
@@ -605,6 +615,8 @@
                     <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
                         <input type="number" id="customHLineInput" step="any" placeholder="输入水平线价..." class="form-input" style="width:94px; padding:3px 7px; font-size:11px;" onkeydown="if(event.key==='Enter'){event.preventDefault(); addCustomHLineFromInput();}">
                         <button type="button" class="btn-sm" onclick="addCustomHLineFromInput()" style="border-color:var(--neon-cyan); color:var(--neon-cyan);">+ 线</button>
+                        <button type="button" class="btn-sm" id="btnPosBoxToQuickDock" onclick="sendSelectedPosBoxToQuickDock()" style="display:none; border-color:var(--neon-green); color:var(--neon-green);" title="将选中多空盈亏尺的入场价/止损价一键填入算仓浮窗">🧮 带入算仓</button>
+                        <button type="button" class="btn-sm" id="btnPosBoxToJournal" onclick="sendSelectedPosBoxToJournal()" style="display:none; border-color:var(--neon-purple); color:var(--neon-purple);" title="将选中多空盈亏尺的入场/止损/止盈与盈亏比一键写入战备复盘日志">📝 写入复盘</button>
                         <button type="button" class="btn-sm" id="btnToggleVisibilityPanel" onclick="toggleDrawingVisibilityPanel()" style="display:none; border-color:var(--neon-cyan); color:var(--neon-cyan);">👁️ 可见范围</button>
                         <button type="button" class="btn-sm" id="btnToggleLockShape" onclick="toggleSelectedShapeLock()" style="display:none; border-color:var(--neon-amber); color:var(--neon-amber);">🔒 锁定位置</button>
                         <button type="button" class="btn-sm" id="btnDeleteSelectedDraw" onclick="deleteSelectedDrawing()" style="display:none; border-color:var(--neon-red); color:var(--neon-red);">🗑️ 删除</button>
@@ -675,6 +687,7 @@
                             </button>
                             <div id="mobileChartHudPopover" class="mobile-chart-hud-popover"></div>
                         </div>
+                        <div id="lwCrosshairDataStrip" class="lw-crosshair-data-strip" aria-hidden="true"></div>
                         <div id="lwChartContainer" style="width:100%; height:100%;"></div>
                         <canvas id="lwDrawOverlay" style="position:absolute; inset:0; width:100%; height:100%; z-index:6; pointer-events:none;"></canvas>
                         <div id="lwPriceCountdownBadge" class="lw-price-countdown-badge">
@@ -2377,15 +2390,17 @@
     <script src="./js/pyramid-hub.js?v=20261212-v105"></script>
     <script src="./js/rolling-nav-15m.js"></script>
     <script src="./js/reversal-123.js?v=20261231-v148"></script>
-    <script src="./js/wyckoff-stages.js?v=20261231-v148"></script>
-    <script src="./js/discipline-journal.js?v=20261212-v113"></script>
+    <script src="./js/wyckoff-stages.js?v=20261231-v154"></script>
+    <script src="./js/discipline-journal.js?v=20261231-v154"></script>
     <script src="./js/whale-radar.js"></script>
     <script src="./js/chart-pro-tools.js?v=20261230-v137"></script>
     <script src="./js/dual-chart-split.js?v=20261231-v144"></script>
-    <script src="./js/classic-indicators.js?v=20261231-v140"></script>
+    <script src="./js/classic-indicators.js?v=20261231-v154"></script>
     <script src="./js/pro-workspace-p1.js?v=20261231-v140"></script>
     <script src="./js/bar-replay.js?v=20261231-v141"></script>
-    <script src="./js/live-ws-feed.js?v=20261231-v146"></script>
+    <script src="./js/live-ws-feed.js?v=20261231-v154"></script>
+    <script src="./js/mtf-matrix.js?v=20261231-v154"></script>
+    <script src="./js/alert-center.js?v=20261231-v154"></script>
     <script>
         const LEGACY_WORKERS_DEV_URL = "https://quant-relay.zhefeng0513.workers.dev";
         const LW_CDN_SOURCES = [
@@ -3892,10 +3907,51 @@ export default {
             }
         });
 
+        // v154: 历史信号密度分档 (all=全部 | recent=仅近40根 | minimal=极简近18根)
+        let signalDensityMode = (() => {
+            try {
+                const v = localStorage.getItem("qt_signal_density_mode_v1");
+                return (v === "recent" || v === "minimal") ? v : "all";
+            } catch (e) { return "all"; }
+        })();
+        window.getSignalDensityMode = function() { return signalDensityMode; };
+        window.isTimestampInRecentWindow = function(ts, barCount) {
+            const bars = Array.isArray(lwLastDataCache) ? lwLastDataCache : [];
+            if (!bars.length || !ts) return true;
+            const cutIdx = Math.max(0, bars.length - Math.max(1, Number(barCount) || 40));
+            return Number(ts) >= Number(bars[cutIdx].time);
+        };
+        function syncSignalDensityBtnUI() {
+            const btn = document.getElementById("btnSignalDensityMode");
+            if (!btn) return;
+            const labels = { all: "🏷️ 标签:全部", recent: "🏷️ 标签:近40根", minimal: "🏷️ 标签:极简" };
+            btn.textContent = labels[signalDensityMode] || "🏷️ 标签:全部";
+            btn.classList.toggle("active", signalDensityMode !== "all");
+        }
+        window.cycleSignalDensityMode = function() {
+            const order = ["all", "recent", "minimal"];
+            const next = order[(order.indexOf(signalDensityMode) + 1) % order.length];
+            signalDensityMode = next;
+            try { localStorage.setItem("qt_signal_density_mode_v1", next); } catch (e) {}
+            syncSignalDensityBtnUI();
+            if (lwCandleSeries && typeof lwCandleSeries.setMarkers === "function") {
+                const filtered = buildMergedChartMarkers(lwLastBaseMarkersCache, lwLastDataCache);
+                try { lwCandleSeries.setMarkers(filtered); } catch (e) {}
+            }
+            if (typeof renderCustomDrawOverlay === "function") renderCustomDrawOverlay();
+            const tips = { all: "已切换为【全部标签】", recent: "已淡化历史：仅保留近 40 根 K 线信号", minimal: "已切换为【极简模式】：仅保留近 18 根 K 线信号" };
+            if (typeof showToast === "function") showToast(tips[next], "info");
+        };
+        setTimeout(syncSignalDensityBtnUI, 0);
+
         function buildMergedChartMarkers(baseMarkers, enriched) {
             lwLastBaseMarkersCache = Array.isArray(baseMarkers) ? baseMarkers.slice() : [];
             if (isCleanChartView) return [];
-            const list = lwLastBaseMarkersCache.slice();
+            let list = lwLastBaseMarkersCache.slice();
+            if (signalDensityMode !== "all") {
+                const winBars = signalDensityMode === "minimal" ? 18 : 40;
+                list = list.filter(m => window.isTimestampInRecentWindow(m.time, winBars));
+            }
             if (!showRollingNav15m || typeof compute15mRollingNavigator !== "function" || !Array.isArray(enriched) || enriched.length < 25) {
                 lwLastRollingNavSnapshot = null;
                 return list;
@@ -3954,7 +4010,12 @@ export default {
             }
 
             // 1B. 在 Canvas 上绘制 TradingView 风格圆角彩色胶囊信号标签（带小三角指针与防重叠避让）
-            if (Array.isArray(nav.markers) && nav.markers.length) {
+            const visibleNavMarkers = Array.isArray(nav.markers)
+                ? (signalDensityMode === "all"
+                    ? nav.markers
+                    : nav.markers.filter(m => window.isTimestampInRecentWindow(m.time, signalDensityMode === "minimal" ? 18 : 40)))
+                : [];
+            if (visibleNavMarkers.length) {
                 ctx.save();
                 ctx.font = "700 10.5px -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif";
                 ctx.textBaseline = "middle";
@@ -3996,7 +4057,7 @@ export default {
                     return { bg: isDark ? "#475569" : "#475569", fg: "#f8fafc", border: "rgba(148,163,184,0.4)" };
                 };
 
-                for (const m of nav.markers) {
+                for (const m of visibleNavMarkers) {
                     if (!isFinite(m.anchorPrice)) continue;
                     const x = timeToOverlayX(m.time);
                     const ay = priceToOverlayY(m.anchorPrice);
@@ -5162,6 +5223,12 @@ export default {
             if (clearTfBtn) clearTfBtn.style.display = visibleCount > 0 ? "inline-block" : "none";
             if (clearAllBtn) clearAllBtn.style.display = hiddenOtherTfCount > 0 ? "inline-block" : "none";
 
+            const isPosBoxSel = !!(activeEditShape && (activeEditShape.type === "longpos" || activeEditShape.type === "shortpos"));
+            const qdBtn = document.getElementById("btnPosBoxToQuickDock");
+            const jnBtn = document.getElementById("btnPosBoxToJournal");
+            if (qdBtn) qdBtn.style.display = isPosBoxSel ? "inline-block" : "none";
+            if (jnBtn) jnBtn.style.display = isPosBoxSel ? "inline-block" : "none";
+
             if (visBtn) {
                 if (activeAny) {
                     const summary = formatVisibleTfsSummary(activeAny.item.visibleTfs);
@@ -5634,14 +5701,121 @@ export default {
 
         let isSyncingCrosshair = false;
 
+        // v154: 多空盈亏尺 → 一键带入算仓浮窗 & 一键写入复盘日志
+        window.sendSelectedPosBoxToQuickDock = function() {
+            const shape = typeof getActiveEditShape === "function" ? getActiveEditShape() : null;
+            if (!shape || (shape.type !== "longpos" && shape.type !== "shortpos")) {
+                if (typeof showToast === "function") showToast("请先在图表上点击选中一个多空盈亏尺", "warning");
+                return;
+            }
+            const entry = Number(shape.p1?.price);
+            const sl = Number(shape.slPrice);
+            const tp = Number(shape.tpPrice);
+            if (!isFinite(entry) || !isFinite(sl) || entry <= 0 || sl <= 0) {
+                if (typeof showToast === "function") showToast("该盈亏尺缺少有效入场价或止损价", "warning");
+                return;
+            }
+            const dec = entry >= 1000 ? 1 : (entry >= 10 ? 2 : 4);
+            if (typeof toggleChartQuickDock === "function") toggleChartQuickDock(true);
+            if (typeof switchQuickDockMode === "function") switchQuickDockMode("PYRAMID");
+            const p1El = document.getElementById("qdP1");
+            const sl0El = document.getElementById("qdSl0");
+            const p2El = document.getElementById("qdP2");
+            const p3El = document.getElementById("qdP3");
+            const newSlEl = document.getElementById("qdNewSl");
+            if (p1El) p1El.value = entry.toFixed(dec);
+            if (sl0El) sl0El.value = sl.toFixed(dec);
+            if (isFinite(tp) && tp > 0) {
+                const span = tp - entry;
+                if (p2El) p2El.value = (entry + span * 0.45).toFixed(dec);
+                if (p3El) p3El.value = tp.toFixed(dec);
+                if (newSlEl) newSlEl.value = entry.toFixed(dec);
+            }
+            if (typeof onQuickDockInputChange === "function") onQuickDockInputChange();
+            const sideLbl = shape.type === "longpos" ? "做多" : "做空";
+            if (typeof showToast === "function") showToast(`已将【${sideLbl}盈亏尺】入场 ${entry.toFixed(dec)} / 止损 ${sl.toFixed(dec)} 带入算仓`, "success");
+        };
+
+        window.sendSelectedPosBoxToJournal = function() {
+            const shape = typeof getActiveEditShape === "function" ? getActiveEditShape() : null;
+            if (!shape || (shape.type !== "longpos" && shape.type !== "shortpos")) {
+                if (typeof showToast === "function") showToast("请先在图表上点击选中一个多空盈亏尺", "warning");
+                return;
+            }
+            const entry = Number(shape.p1?.price);
+            const sl = Number(shape.slPrice);
+            const tp = Number(shape.tpPrice);
+            if (!isFinite(entry) || !isFinite(sl) || entry <= 0) return;
+            const dec = entry >= 1000 ? 1 : (entry >= 10 ? 2 : 4);
+            const symKey = typeof getCurrentSymKey === "function" ? getCurrentSymKey() : (typeof tvSymbol !== "undefined" ? tvSymbol : "BTC");
+            const tf = typeof tvInterval !== "undefined" ? tvInterval : "1h";
+            const sideLbl = shape.type === "longpos" ? "做多 (LONG)" : "做空 (SHORT)";
+            const riskAbs = Math.abs(entry - sl);
+            const rewardAbs = isFinite(tp) ? Math.abs(tp - entry) : 0;
+            const rr = riskAbs > 0 && rewardAbs > 0 ? (rewardAbs / riskAbs).toFixed(2) : "--";
+            const riskPct = ((riskAbs / entry) * 100).toFixed(2);
+            const rewardPct = isFinite(tp) ? ((rewardAbs / entry) * 100).toFixed(2) : "--";
+            const nowStr = new Date().toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+            const line = `[${nowStr}] ${symKey} (${tf}) ${sideLbl} 计划 | 入场 ${entry.toFixed(dec)} | 止损 ${sl.toFixed(dec)} (-${riskPct}%) | 目标 ${isFinite(tp) ? tp.toFixed(dec) : "--"} (+${rewardPct}%) | 盈亏比 1:${rr}`;
+            if (typeof window.appendDisciplineJournalNote === "function") {
+                window.appendDisciplineJournalNote(line, true);
+                if (typeof showToast === "function") showToast("交易计划已写入战备复盘日志", "success");
+            } else if (typeof showToast === "function") {
+                showToast("复盘日志模块未就绪", "warning");
+            }
+        };
+
+        // v154: 十字光标悬停全维读数条
+        function hideCrosshairDataStrip() {
+            const el = document.getElementById("lwCrosshairDataStrip");
+            if (el) el.classList.remove("visible");
+        }
+
+        function updateCrosshairDataStrip(time, mainFound, npFound, ocFound, oiFound) {
+            const el = document.getElementById("lwCrosshairDataStrip");
+            if (!el) return;
+            if (!mainFound) { el.classList.remove("visible"); return; }
+            const dec = mainFound.close >= 1000 ? 1 : (mainFound.close >= 10 ? 2 : 4);
+            const chgPct = mainFound.open > 0 ? ((mainFound.close - mainFound.open) / mainFound.open) * 100 : 0;
+            const chgCls = chgPct >= 0 ? "cds-up" : "cds-dn";
+            const parts = [];
+            parts.push(`<span class="cds-item">收 <b class="${chgCls}">${mainFound.close.toFixed(dec)}</b> <span class="${chgCls}">(${chgPct >= 0 ? "+" : ""}${chgPct.toFixed(2)}%)</span></span>`);
+            if (npFound && isFinite(npFound.netDelta)) {
+                const nd = npFound.netDelta;
+                const ndStr = Math.abs(nd) >= 1000 ? (nd / 1000).toFixed(1) + "K" : nd.toFixed(0);
+                parts.push(`<span class="cds-item">净差 <b class="${nd >= 0 ? "cds-up" : "cds-dn"}">${nd >= 0 ? "+" : ""}${ndStr}</b></span>`);
+            }
+            if (ocFound && isFinite(ocFound.normOsc)) {
+                const v = ocFound.normOsc;
+                parts.push(`<span class="cds-item">资金 <b class="${v >= 0 ? "cds-up" : "cds-dn"}">${v >= 0 ? "+" : ""}${v.toFixed(1)}</b></span>`);
+            }
+            if (oiFound && oiFound.oiCoins !== null && isFinite(oiFound.oiCoins)) {
+                const oiStr = oiFound.oiCoins >= 1000 ? (oiFound.oiCoins / 1000).toFixed(1) + "K" : oiFound.oiCoins.toFixed(0);
+                parts.push(`<span class="cds-item">OI <b>${oiStr}</b></span>`);
+            }
+            if (typeof window.getRsiValueAtTime === "function") {
+                const rsiVal = window.getRsiValueAtTime(time);
+                if (rsiVal !== null && isFinite(rsiVal)) {
+                    const rCls = rsiVal >= 70 ? "cds-dn" : (rsiVal <= 30 ? "cds-up" : "");
+                    parts.push(`<span class="cds-item">RSI <b class="${rCls}">${rsiVal.toFixed(1)}</b></span>`);
+                }
+            }
+            el.innerHTML = parts.join('<span class="cds-sep">·</span>');
+            el.classList.add("visible");
+        }
+
         function restoreAllChartHudsAndCrosshairs(sourceChart = null) {
             hideCrosshairTimePill();
+            hideCrosshairDataStrip();
             if (lwLastDataCache.length) updateLwHudText(lwLastDataCache[lwLastDataCache.length - 1]);
             if (lwCvdCache.length) updateCvdHudValues(lwCvdCache[lwCvdCache.length - 1]);
             if (lwNetposCache.length) updateNetposHudValues(lwNetposCache[lwNetposCache.length - 1]);
             if (lwMacdCache.length) updateMacdHudValues(lwMacdCache[lwMacdCache.length - 1]);
             if (lwObvCvdCache.length) updateObvCvdHudValues(lwObvCvdCache[lwObvCvdCache.length - 1]);
             if (lwOiHistCache.length) updateOiHistHudValues(lwOiHistCache[lwOiHistCache.length - 1]);
+            if (typeof window.syncRsiSubchartCrosshair === "function") {
+                try { window.syncRsiSubchartCrosshair(sourceChart, null); } catch (e) {}
+            }
             if (isSyncingCrosshair) return;
             isSyncingCrosshair = true;
             try {
@@ -5714,6 +5888,10 @@ export default {
                         try { lwOiHistChart.setCrosshairPosition(oiFound.oiCoins, time, lwOiHistLineSeries); } catch (e) {}
                     }
                 }
+                if (typeof window.syncRsiSubchartCrosshair === "function") {
+                    try { window.syncRsiSubchartCrosshair(sourceChart, time); } catch (e) {}
+                }
+                updateCrosshairDataStrip(time, mainFound, npFound, ocFound, oiFound);
             } finally {
                 isSyncingCrosshair = false;
             }

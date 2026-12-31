@@ -205,6 +205,38 @@
         if (rsiChart) { try { rsiChart.remove(); } catch (_) {} rsiChart = null; rsiLineSeries = null; }
     };
 
+    window.getRsiValueAtTime = function (time) {
+        if (time && lastRsiMap.has(time)) return lastRsiMap.get(time);
+        return null;
+    };
+
+    window.syncRsiSubchartCrosshair = function (sourceChart, time) {
+        if (!rsiChart || !rsiLineSeries) return;
+        const valEl = document.getElementById("lwRsiValues");
+        if (!time) {
+            if (typeof rsiChart.clearCrosshairPosition === "function") {
+                try { rsiChart.clearCrosshairPosition(); } catch (_) {}
+            }
+            const vals = Array.from(lastRsiMap.values());
+            if (valEl && vals.length) {
+                const v = vals[vals.length - 1];
+                const col = v >= 70 ? "#ef4444" : (v <= 30 ? "#10b981" : "#c084fc");
+                valEl.innerHTML = `<span style="color:${col}; font-weight:800;">RSI(14): ${v.toFixed(1)}</span>`;
+            }
+            return;
+        }
+        if (lastRsiMap.has(time)) {
+            const v = lastRsiMap.get(time);
+            if (valEl) {
+                const col = v >= 70 ? "#ef4444" : (v <= 30 ? "#10b981" : "#c084fc");
+                valEl.innerHTML = `<span style="color:${col}; font-weight:800;">RSI(14): ${v.toFixed(1)}</span>`;
+            }
+            if (sourceChart !== rsiChart && typeof rsiChart.setCrosshairPosition === "function") {
+                try { rsiChart.setCrosshairPosition(v, time, rsiLineSeries); } catch (_) {}
+            }
+        }
+    };
+
     window.attachClassicIndicatorsToChart = function (chart) {
         if (!chart || typeof chart.addLineSeries !== "function") return;
         vwapSeries = chart.addLineSeries({
