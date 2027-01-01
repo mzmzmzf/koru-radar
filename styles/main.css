@@ -5507,3 +5507,124 @@ body.light-theme .ind-scope-tag.scope-sub {
         flex-wrap: nowrap !important;
     }
 }
+
+/* =========================================================================
+   v163: 止损 vs 强平先后红灯校验 + 迷你价位梯子 (Risk Price Ladder)
+   ========================================================================= */
+.risk-price-ladder {
+    margin-top: 9px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    font-size: 11px;
+    line-height: 1.45;
+}
+.risk-price-ladder.is-danger {
+    background: rgba(239, 68, 68, 0.11);
+    border-color: rgba(239, 68, 68, 0.55);
+}
+.risk-price-ladder.is-warn {
+    background: rgba(245, 158, 11, 0.10);
+    border-color: rgba(245, 158, 11, 0.45);
+}
+.rpl-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+}
+.rpl-title {
+    font-weight: 700;
+    color: var(--text-main);
+    font-size: 11px;
+}
+.rpl-pill {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+}
+.rpl-pill.tone-ok {
+    background: rgba(16, 185, 129, 0.15);
+    color: var(--neon-emerald);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.rpl-pill.tone-warn {
+    background: rgba(245, 158, 11, 0.16);
+    color: var(--neon-amber);
+    border: 1px solid rgba(245, 158, 11, 0.4);
+}
+.rpl-pill.tone-danger {
+    background: rgba(239, 68, 68, 0.2);
+    color: var(--neon-red);
+    border: 1px solid rgba(239, 68, 68, 0.5);
+}
+.rpl-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.rpl-row {
+    display: grid;
+    grid-template-columns: 10px 1fr auto 56px;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    font-variant-numeric: tabular-nums;
+}
+.rpl-row.is-entry {
+    background: rgba(148, 163, 184, 0.10);
+    font-weight: 700;
+}
+.rpl-row.is-liq-alert {
+    background: rgba(239, 68, 68, 0.14);
+}
+.rpl-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+}
+.rpl-label {
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.rpl-row.is-entry .rpl-label,
+.rpl-row.is-liq-alert .rpl-label {
+    color: var(--text-main);
+}
+.rpl-price {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-weight: 700;
+    color: var(--text-main);
+    text-align: right;
+}
+.rpl-pct {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 10.5px;
+    text-align: right;
+    color: var(--text-muted);
+}
+.rpl-foot {
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px dashed var(--border-color);
+    font-size: 10.5px;
+    color: var(--text-muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.rpl-foot b {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+

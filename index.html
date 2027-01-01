@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles/main.css?v=20261231-v160">
+    <link rel="stylesheet" href="./styles/main.css?v=20270101-v163">
 </head>
 <body>
 
@@ -2095,6 +2095,7 @@
                 <span style="color:#cbd5e1;">战术保本推进触发位 (+1R)</span>
                 <b id="resBreakeven" style="color:var(--neon-amber);">--</b>
             </div>
+            <div id="btcLadderPriceLadder"></div>
             <div id="btcLadderTrailBox" style="margin-top:8px; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.1);"></div>
         </div>
 
@@ -2218,6 +2219,7 @@
                     <span>打穿新止损最坏情况净锁定盈亏</span>
                     <b id="btcPyrWorstNet" style="color:var(--neon-emerald);">--</b>
                 </div>
+                <div id="btcPyrPriceLadder"></div>
             </div>
 
             <div id="btcPyrTrailBox"></div>
@@ -2800,7 +2802,14 @@
                 setTxt("qdAvgOut", document.getElementById("btcPyrAvgVal")?.textContent || "--");
                 setTxt("qdBepOut", document.getElementById("btcPyrNewBep")?.textContent || "--");
                 setTxt("qdCushionOut", document.getElementById("btcPyrPullbackPct")?.textContent || "--");
-                setTxt("qdLiqOut", document.getElementById("btcPyrLiqPrice")?.textContent || "--");
+                const srcLiqEl = document.getElementById("btcPyrLiqPrice");
+                const qdLiqEl = document.getElementById("qdLiqOut");
+                if (qdLiqEl) {
+                    const isDanger = srcLiqEl && srcLiqEl.dataset.liqDanger === "1";
+                    const baseTxt = srcLiqEl?.textContent || "--";
+                    qdLiqEl.textContent = isDanger ? `💥 ${baseTxt}` : baseTxt;
+                    qdLiqEl.style.color = srcLiqEl?.style?.color || "";
+                }
                 setTxt("qdWorstOut", document.getElementById("btcPyrWorstNet")?.textContent || "--");
             } else {
                 setTxt("qdAvgOut", document.getElementById("koruPyrBlendedVal")?.textContent || "--");
@@ -12898,10 +12907,90 @@ export default {
 
             const breakevenPrice = currentSide === 'LONG' ? (avgPrice + deltaLoss) : (avgPrice - deltaLoss);
             document.getElementById("resBreakeven").textContent = `达到 ${breakevenPrice.toFixed(1)} USDT 时止损推至 ${avgPrice.toFixed(1)}`;
+            renderRiskPriceLadder("btcLadderPriceLadder", {
+                side: currentSide,
+                entryPrice: avgPrice,
+                slPrice: sl,
+                liqPrice,
+                leverage: lev,
+                rows: [
+                    { label: "🎯 第一目标 TP1", price: tp, color: "#10b981" },
+                    { label: "🛡️ +1R 保本触发", price: breakevenPrice, color: "#f59e0b" },
+                    { label: "📍 倒金字塔均价", price: avgPrice, color: "#38bdf8", isEntry: true },
+                    { label: "🛑 结构止损 SL", price: sl, color: "#fb923c" },
+                    { label: `💥 预估强平 (${lev}x)`, price: liqPrice, color: "#ef4444", isLiq: true }
+                ]
+            });
             if (p1 > 0 || sl > 0) {
                 savePositionFormState("quant_btc_ladder_form", ["btcEquity", "btcRiskPct", "btcSlPrice", "btcTpPrice", "btcLadderLeverage", "tier1Price", "tier2Price", "tier3Price"], false);
             }
             if (typeof window.refreshBtcOrderGuard === "function") window.refreshBtcOrderGuard();
+        }
+
+        function renderRiskPriceLadder(containerId, cfg) {
+            const el = document.getElementById(containerId);
+            if (!el) return;
+            if (!cfg || !isFinite(cfg.entryPrice) || cfg.entryPrice <= 0) {
+                el.innerHTML = "";
+                return;
+            }
+            const { side, entryPrice, slPrice, liqPrice, leverage, rows } = cfg;
+            const isLong = side === "LONG";
+            const validRows = (Array.isArray(rows) ? rows : [])
+                .filter(r => r && isFinite(r.price) && r.price > 0)
+                .sort((a, b) => b.price - a.price);
+            if (!validRows.length) {
+                el.innerHTML = "";
+                return;
+            }
+            const hasSl = isFinite(slPrice) && slPrice > 0;
+            const hasLiq = isFinite(liqPrice) && liqPrice > 0;
+            const slBeyondLiq = hasSl && hasLiq && (isLong ? slPrice <= liqPrice : slPrice >= liqPrice);
+            const slToLiqPts = (hasSl && hasLiq) ? (isLong ? (slPrice - liqPrice) : (liqPrice - slPrice)) : null;
+            const slToLiqPct = slToLiqPts !== null ? (slToLiqPts / entryPrice) * 100 : null;
+            const isTight = !slBeyondLiq && slToLiqPct !== null && slToLiqPct < 1.5;
+            const slDistRatio = hasSl ? Math.abs(entryPrice - slPrice) / entryPrice : 0;
+            const maxSafeLev = slDistRatio > 0 ? Math.max(1, Math.floor(1 / (slDistRatio + 0.01))) : null;
+
+            const stateCls = slBeyondLiq ? "is-danger" : (isTight ? "is-warn" : "");
+            const pillCls = slBeyondLiq ? "tone-danger" : (isTight ? "tone-warn" : "tone-ok");
+            const pillTxt = slBeyondLiq
+                ? "💥 先强平后止损（止损无效）"
+                : (isTight ? `⚠️ 强平贴近止损（仅余 ${slToLiqPct.toFixed(2)}%）` : `✅ 先止损后强平（缓冲 +${slToLiqPct !== null ? slToLiqPct.toFixed(2) : "--"}%）`);
+
+            const rowsHtml = validRows.map(r => {
+                const diffPct = ((r.price - entryPrice) / entryPrice) * 100;
+                const pctStr = r.isEntry ? "基准" : `${diffPct >= 0 ? "+" : ""}${diffPct.toFixed(2)}%`;
+                const pctCol = r.isEntry ? "var(--text-muted)" : (diffPct >= 0 ? "var(--neon-emerald)" : "var(--neon-red)");
+                const rowCls = [r.isEntry ? "is-entry" : "", (r.isLiq && (slBeyondLiq || isTight)) ? "is-liq-alert" : ""].filter(Boolean).join(" ");
+                return `<div class="rpl-row ${rowCls}">
+                    <span class="rpl-dot" style="background:${r.color || "#94a3b8"};"></span>
+                    <span class="rpl-label">${r.label}</span>
+                    <span class="rpl-price">${r.price.toFixed(1)}</span>
+                    <span class="rpl-pct" style="color:${pctCol};">${pctStr}</span>
+                </div>`;
+            }).join("");
+
+            let footLeft = "";
+            if (slBeyondLiq) {
+                footLeft = `<span style="color:var(--neon-red);">强平比止损早 <b>${Math.abs(slToLiqPts).toFixed(1)}</b> 点（${Math.abs(slToLiqPct).toFixed(2)}%），止损轮不到成交</span>`;
+            } else if (isTight) {
+                footLeft = `<span style="color:var(--neon-amber);">止损距强平仅 <b>${slToLiqPts.toFixed(1)}</b> 点，剧烈插针易滑点穿仓</span>`;
+            } else if (slToLiqPts !== null) {
+                footLeft = `<span>止损在强平前 <b>${slToLiqPts.toFixed(1)}</b> 点触发（安全）</span>`;
+            }
+            const footRight = maxSafeLev
+                ? `<span>建议杠杆 <b style="color:${leverage > maxSafeLev ? "var(--neon-red)" : "var(--neon-emerald)"};">≤ ${maxSafeLev}x</b></span>`
+                : "";
+
+            el.innerHTML = `<div class="risk-price-ladder ${stateCls}">
+                <div class="rpl-head">
+                    <span class="rpl-title">🪜 价位梯子（高 → 低）</span>
+                    <span class="rpl-pill ${pillCls}">${pillTxt}</span>
+                </div>
+                <div class="rpl-rows">${rowsHtml}</div>
+                ${(footLeft || footRight) ? `<div class="rpl-foot">${footLeft}${footRight}</div>` : ""}
+            </div>`;
         }
 
         function savePositionFormState(storageKey, ids, cleared) {
@@ -12970,6 +13059,7 @@ export default {
                 rrBadge.textContent = "已清空参数";
                 rrBadge.className = "rr-badge";
             }
+            renderRiskPriceLadder("btcLadderPriceLadder", null);
             if (!silent) showToast("🧹 已清空 BTC 倒金字塔挂单参数（并暂停自动追踪）");
         }
 
@@ -13116,7 +13206,23 @@ export default {
             if (liqEl) {
                 liqEl.textContent = liqPrice2 > 0 ? `${liqPrice2.toFixed(1)} USDT (距现价 ${liqDistPct2.toFixed(1)}%)` : "--";
                 liqEl.style.color = slBeyondLiq2 ? "var(--neon-red)" : (liqDistPct2 < 5 ? "var(--neon-amber)" : "var(--text-main)");
+                liqEl.dataset.liqDanger = slBeyondLiq2 ? "1" : "0";
             }
+            renderRiskPriceLadder("btcPyrPriceLadder", {
+                side: btcPyramidSide,
+                entryPrice: avg2,
+                slPrice: newSl > 0 ? newSl : sl0,
+                liqPrice: liqPrice2,
+                leverage,
+                rows: [
+                    { label: "③ 尾仓加速 P3", price: p3, color: "#10b981" },
+                    { label: "② 首滚加仓 P2", price: p2, color: "#f59e0b" },
+                    { label: "📍 2步合并均价", price: avg2, color: "#38bdf8", isEntry: true },
+                    { label: "⚖️ 2步真实 BEP", price: bep2, color: "#a855f7" },
+                    { label: newSl > 0 ? "🛑 滚仓新止损" : "🛑 初始止损 SL0", price: newSl > 0 ? newSl : sl0, color: "#fb923c" },
+                    { label: `💥 2步强平 (${leverage}x)`, price: liqPrice2, color: "#ef4444", isLiq: true }
+                ]
+            });
             if (marginEl) {
                 marginEl.textContent = `$${Math.round(notional2).toLocaleString()} / 占本金 $${Math.round(marginUsed2).toLocaleString()} (${marginRatioPct2.toFixed(1)}%)`;
                 marginEl.style.color = marginRatioPct2 > 80 ? "var(--neon-red)" : "var(--neon-cyan)";
@@ -13217,6 +13323,7 @@ export default {
                 vBar.style.background = "var(--bg-subtle)";
                 vBar.textContent = "已清空 BTC 手动滚仓参数，可重新输入或点击“🧲 吸附EMA与现价”。";
             }
+            renderRiskPriceLadder("btcPyrPriceLadder", null);
             if (Array.isArray(customHorizontalLines["BTC"])) {
                 customHorizontalLines["BTC"] = customHorizontalLines["BTC"].filter(h => !String(h.id || "").startsWith("hl_pyr_btc_"));
                 saveCustomHLinesToStorage();
