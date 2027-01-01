@@ -6495,7 +6495,6 @@ export default {
                 }
             }
 
-            const effectivePreserveViewport = preserveViewport || usedInstantSnapshot;
             let shouldBackfillOkx = false;
 
             try {
@@ -6601,12 +6600,12 @@ export default {
                 const prevCache = Array.isArray(lwLastDataCache) ? lwLastDataCache : [];
                 const prevLastTime = prevCache.length >= 2 ? prevCache[prevCache.length - 1].time : null;
                 const newLastTime = enriched.length >= 2 ? enriched[enriched.length - 1].time : null;
-                const canSameBarUpdate = effectivePreserveViewport
+                const sameSeriesStart = prevCache.length >= 2 && enriched.length >= 2 && prevCache[0].time === enriched[0].time;
+                const canSameBarUpdate = preserveViewport
+                    && sameSeriesStart
                     && prevCache.length === enriched.length
-                    && prevCache.length >= 2
-                    && prevCache[0].time === enriched[0].time
                     && prevLastTime === newLastTime;
-                const tailOverlapIdx = (effectivePreserveViewport && !canSameBarUpdate && prevLastTime !== null && newLastTime !== null && newLastTime > prevLastTime)
+                const tailOverlapIdx = (preserveViewport && sameSeriesStart && !canSameBarUpdate && prevLastTime !== null && newLastTime !== null && newLastTime > prevLastTime)
                     ? enriched.findIndex(x => x.time === prevLastTime)
                     : -1;
                 const canTailAppendUpdate = tailOverlapIdx >= 1 && tailOverlapIdx >= enriched.length - 4;
@@ -6642,7 +6641,7 @@ export default {
                     }
                 } else {
                     let savedRange = null;
-                    if (effectivePreserveViewport) {
+                    if (preserveViewport) {
                         try { savedRange = lwChart.timeScale().getVisibleLogicalRange(); } catch (e) {}
                     }
 
