@@ -322,8 +322,9 @@
         const isFirst = m.qty <= 0;
         const isLong = pos.side !== "SHORT";
         const newQty = m.qty + addQty;
+        const roundTripFee = m.zeroFee ? 0 : 0.002;
         const newAvg = newQty > 0 ? ((m.avg * m.qty + addPrice * addQty) / newQty) : 0;
-        const newBep = newAvg > 0 ? newAvg * (isLong ? 1.002 : 0.998) : 0;
+        const newBep = newAvg > 0 ? newAvg * (isLong ? (1 + roundTripFee) : (1 - roundTripFee)) : 0;
         const effSl = newSl > 0 ? newSl : (pos.currentSl || 0);
         const refPx = liveP > 0 ? liveP : addPrice;
         const lev = Math.max(1, Number(pos.leverage) || 10);
@@ -332,7 +333,7 @@
         const cushionBep = (refPx > 0 && newBep > 0) ? ((isLong ? (refPx - newBep) : (newBep - refPx)) / refPx) * 100 : 0;
         const cushionSl = (refPx > 0 && effSl > 0) ? ((isLong ? (refPx - effSl) : (effSl - refPx)) / refPx) * 100 : 0;
         const worstNet = (effSl > 0 && newQty > 0)
-            ? (m.realizedPnl + (isLong ? (effSl - newAvg) : (newAvg - effSl)) * newQty - (newAvg * newQty * 0.002))
+            ? (m.realizedPnl + (isLong ? (effSl - newAvg) : (newAvg - effSl)) * newQty - (newAvg * newQty * roundTripFee))
             : 0;
 
         const warnings = [];
@@ -409,7 +410,7 @@
             if (typeof window.renderRiskPriceLadder === "function") {
                 const rows = [
                     { label: sim.isFirst ? "拟开仓价" : "新合成均价", price: sim.newAvg, color: "#a855f7", isEntry: true },
-                    { label: "新真实 BEP", price: sim.newBep, color: "#f59e0b" }
+                    { label: m.zeroFee ? "新真实 BEP (0费)" : "新真实 BEP", price: sim.newBep, color: "#f59e0b" }
                 ];
                 if (liveP > 0) rows.push({ label: "当前现价", price: liveP, color: "#38bdf8" });
                 if (sim.effSl > 0) rows.push({ label: "新移动止损 SL", price: sim.effSl, color: "#ef4444" });
@@ -430,14 +431,16 @@
                 return;
             }
             const cut = Math.min(m.qty, qty);
-            const estPnl = (m.isLong ? (px - m.avg) : (m.avg - px)) * cut - px * cut * 0.001;
+            const oneWayFee = m.zeroFee ? 0 : 0.001;
+            const estPnl = (m.isLong ? (px - m.avg) : (m.avg - px)) * cut - px * cut * oneWayFee;
             box.innerHTML = `<div style="font-family:monospace; font-size:11px;">预计减仓 <b>${cut} ${sym}</b>，本笔落袋 <b style="color:${estPnl >= 0 ? '#34d399' : '#f87171'};">${estPnl >= 0 ? '+$' : '-$'}${Math.abs(estPnl).toFixed(1)}</b>，剩余持仓 <b>${(m.qty - cut).toFixed(4)} ${sym}</b>。</div>`;
         } else if (activeActionTab === "SL") {
             if (m.qty <= 0 || newSl <= 0) {
                 box.innerHTML = `<div style="color:var(--text-muted); font-size:11px;">输入新的移动止损位，校验打穿止损后的最坏净锁盈与单向不回退纪律。</div>`;
                 return;
             }
-            const worst = m.realizedPnl + (m.isLong ? (newSl - m.avg) : (m.avg - newSl)) * m.qty - m.avg * m.qty * 0.002;
+            const roundTripFee = m.zeroFee ? 0 : 0.002;
+            const worst = m.realizedPnl + (m.isLong ? (newSl - m.avg) : (m.avg - newSl)) * m.qty - m.avg * m.qty * roundTripFee;
             const refPx = liveP > 0 ? liveP : m.avg;
             const buf = ((m.isLong ? (refPx - newSl) : (newSl - refPx)) / refPx) * 100;
             const loosened = pos.currentSl > 0 && (m.isLong ? (newSl < pos.currentSl) : (newSl > pos.currentSl));
@@ -468,7 +471,8 @@
                 box.innerHTML = `<div style="color:var(--text-muted); font-size:11px;">输入最终平仓价，结清当前 ${sym} 滚仓周期并计入复盘胜率统计。</div>`;
                 return;
             }
-            const finalPnl = m.realizedPnl + (m.isLong ? (px - m.avg) : (m.avg - px)) * m.qty - px * m.qty * 0.001;
+            const oneWayFee = m.zeroFee ? 0 : 0.001;
+            const finalPnl = m.realizedPnl + (m.isLong ? (px - m.avg) : (m.avg - px)) * m.qty - px * m.qty * oneWayFee;
             const rMult = pos.initialRiskUsd > 0 ? finalPnl / pos.initialRiskUsd : 0;
             box.innerHTML = `<div style="font-family:monospace; font-size:11px;">全部平仓 <b>${m.qty.toFixed(4)} ${sym}</b> @ <b>${px.toFixed(dec)}</b> · 本轮净盈亏 <b style="color:${finalPnl >= 0 ? '#34d399' : '#f87171'};">${finalPnl >= 0 ? '+$' : '-$'}${Math.abs(finalPnl).toFixed(1)} (${rMult >= 0 ? '+' : ''}${rMult.toFixed(2)}R)</b></div>`;
         }
@@ -553,7 +557,8 @@
                 if (typeof showToast === "function") showToast("当前无持仓或未填平仓价");
                 return;
             }
-            const netPnl = m.realizedPnl + (m.isLong ? (px - m.avg) : (m.avg - px)) * m.qty - px * m.qty * 0.001;
+            const oneWayFee = m.zeroFee ? 0 : 0.001;
+            const netPnl = m.realizedPnl + (m.isLong ? (px - m.avg) : (m.avg - px)) * m.qty - px * m.qty * oneWayFee;
             const rMult = pos.initialRiskUsd > 0 ? netPnl / pos.initialRiskUsd : 0;
             hubState.closedTrades.unshift({
                 id: "ct_" + Date.now(),

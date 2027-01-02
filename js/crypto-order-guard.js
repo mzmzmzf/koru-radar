@@ -55,6 +55,28 @@
         if (typeof showToast === "function") showToast(msg);
     }
 
+    function buildLiqOrderAlertHtml(side, avgPrice, slPrice, leverage) {
+        const lev = Math.max(1, Number(leverage) || 1);
+        if (!Number.isFinite(avgPrice) || avgPrice <= 0 || !Number.isFinite(slPrice) || slPrice <= 0 || lev <= 1) return "";
+        const isLong = side === "LONG";
+        const liq = Math.max(0, isLong ? avgPrice * (1 - 1 / lev + 0.005) : avgPrice * (1 + 1 / lev - 0.005));
+        if (!Number.isFinite(liq) || liq <= 0) return "";
+        const slBeyondLiq = isLong ? (slPrice <= liq) : (slPrice >= liq);
+        const slToLiqPts = isLong ? (slPrice - liq) : (liq - slPrice);
+        const slToLiqPct = (slToLiqPts / avgPrice) * 100;
+        const isTight = !slBeyondLiq && slToLiqPct < 1.5;
+        const slDistRatio = Math.abs(avgPrice - slPrice) / avgPrice;
+        const maxSafeLev = slDistRatio > 0 ? Math.max(1, Math.floor(1 / (slDistRatio + 0.01))) : 1;
+
+        if (slBeyondLiq) {
+            return `<div style="margin-top:6px; padding:6px 9px; border-radius:6px; background:rgba(239,68,68,0.14); border:1px solid var(--neon-red); border-left:4px solid var(--neon-red); font-size:11px; line-height:1.45;"><div style="font-weight:800; color:var(--neon-red);">🚨 红灯拦截：先强平后止损（止损无效！）</div><div style="color:var(--text-main); margin-top:2px;">按 <b style="font-family:monospace;">${lev}x</b> 估算强平 <b style="font-family:monospace; color:var(--neon-red);">${fmtPx(liq)}</b> 比止损 <b style="font-family:monospace;">${fmtPx(slPrice)}</b> 更早触发（早 <b>${Math.abs(slToLiqPts).toFixed(1)}</b> 点 / ${Math.abs(slToLiqPct).toFixed(2)}%），止损轮不到成交；请将杠杆降至 <b style="color:var(--neon-emerald);">≤ ${maxSafeLev}x</b> 或收紧止损。</div></div>`;
+        }
+        if (isTight) {
+            return `<div style="margin-top:6px; padding:5px 8px; border-radius:6px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.45); border-left:3px solid var(--neon-amber); font-size:10.5px; color:var(--text-main);">⚠️ <b>强平贴近止损</b>：${lev}x 强平 <b style="font-family:monospace;">${fmtPx(liq)}</b> 距止损仅 <b>${slToLiqPts.toFixed(1)}</b> 点（${slToLiqPct.toFixed(2)}%），插针易滑点穿仓，建议杠杆 <b style="color:var(--neon-amber);">≤ ${maxSafeLev}x</b>。</div>`;
+        }
+        return `<div style="margin-top:6px; padding:4px 8px; border-radius:6px; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.3); font-size:10.5px; color:var(--text-main);">✅ <b>先止损后强平校验通过</b>：${lev}x 强平 <b style="font-family:monospace;">${fmtPx(liq)}</b> · 缓冲 <b style="color:var(--neon-emerald);">+${slToLiqPct.toFixed(2)}%</b>（安全杠杆 ≤ ${maxSafeLev}x）</div>`;
+    }
+
     function getLiveFngScore() {
         if (typeof latestFngData !== "undefined" && latestFngData && Number.isFinite(Number(latestFngData.value))) {
             return Number(latestFngData.value);
@@ -172,6 +194,7 @@
         const p1 = parseFloat(document.getElementById("tier1Price")?.value) || 0;
         const p2 = parseFloat(document.getElementById("tier2Price")?.value) || 0;
         const p3 = parseFloat(document.getElementById("tier3Price")?.value) || 0;
+        const ladderLev = parseFloat(document.getElementById("btcLadderLeverage")?.value) || 10;
         const riskAmount = equity * (riskPct / 100);
 
         const avgPrice = (p1 * 0.2) + (p2 * 0.3) + (p3 * 0.5);
@@ -212,6 +235,7 @@
                             <b style="font-family:monospace; color:var(--neon-emerald);">推至${swingWord} ${fmtPx(lockStop)}（锁 +$${lockedUsd.toFixed(0)}）</b>
                         </div>
                     </div>
+                    ${buildLiqOrderAlertHtml(side, avgPrice, sl, ladderLev)}
                     <div style="font-size:10px; color:var(--text-muted); margin-top:5px;">
                         🔒 单向不回退纪律：${isLong ? "做多锁利线只升不降" : "做空锁利线只降不升"}，严禁将已收紧止损往回拉。
                     </div>
@@ -264,6 +288,7 @@
         const p2 = parseFloat(document.getElementById("btcPyrP2")?.value) || 0;
         const p3 = parseFloat(document.getElementById("btcPyrP3")?.value) || 0;
         const newSl = parseFloat(document.getElementById("btcPyrNewSl")?.value) || 0;
+        const pyrLev = parseFloat(document.getElementById("btcPyrLeverage")?.value) || 10;
         const equity = parseFloat(document.getElementById("btcPyrEquity")?.value) || 10000;
         const riskPct = parseFloat(document.getElementById("btcPyrRiskPct")?.value) || 2.0;
         const riskUsd = equity * (riskPct / 100);
@@ -449,6 +474,7 @@
                             <b style="font-family:monospace; color:var(--neon-emerald);">锁利参考 ${isLong ? "≥" : "≤"} ${fmtPx(trailFinal)}（均价演进 ${fmtPx(p1)}→${fmtPx(avg2)}→${fmtPx(avg3)}）</b>
                         </div>
                     </div>
+                    ${buildLiqOrderAlertHtml(side, livePavg, newSl > 0 ? newSl : sl0, pyrLev)}
                     ${ratchetBanner}
                 </div>
             `;

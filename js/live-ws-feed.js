@@ -17,15 +17,22 @@
         "240": "4H", "D": "1Dutc", "3D": "3Dutc", "W": "1Wutc", "M": "1Mutc"
     };
 
+    const WS_STALE_TIMEOUT_MS = 45000;
+    const WS_OKX_PONG_TIMEOUT_MS = 10000;
+    const WS_WATCHDOG_INTERVAL_MS = 10000;
+
     let ws = null;
     let activeKey = "";
     let activeSym = null;
     let activeInterval = "";
     let activeProvider = "";
     let pingTimer = null;
+    let watchdogTimer = null;
     let reconnectTimer = null;
     let reconnectAttempt = 0;
     let lastTickTs = 0;
+    let lastActivityTs = 0;
+    let okxPingSentTs = 0;
     let tickCount = 0;
     let manualClosed = false;
 
@@ -50,10 +57,39 @@
             clearInterval(pingTimer);
             pingTimer = null;
         }
+        if (watchdogTimer) {
+            clearInterval(watchdogTimer);
+            watchdogTimer = null;
+        }
         if (reconnectTimer) {
             clearTimeout(reconnectTimer);
             reconnectTimer = null;
         }
+        okxPingSentTs = 0;
+    }
+
+    function startWatchdog(sock, isOkx) {
+        if (watchdogTimer) {
+            clearInterval(watchdogTimer);
+            watchdogTimer = null;
+        }
+        lastActivityTs = Date.now();
+        okxPingSentTs = 0;
+        watchdogTimer = setInterval(() => {
+            if (ws !== sock || manualClosed || document.hidden) return;
+            if (sock.readyState !== WebSocket.OPEN) return;
+            const now = Date.now();
+            const pongTimedOut = isOkx && okxPingSentTs > 0 && (now - okxPingSentTs) > WS_OKX_PONG_TIMEOUT_MS;
+            const dataStale = lastActivityTs > 0 && (now - lastActivityTs) > WS_STALE_TIMEOUT_MS;
+            if (pongTimedOut || dataStale) {
+                if (isOkx && OKX_WS_HOSTS.length >= 2) {
+                    okxWsHostIdx = (okxWsHostIdx + 1) % OKX_WS_HOSTS.length;
+                }
+                setWsBadge("connecting", `${activeProvider} ${pongTimedOut ? "心跳超时" : "静默超时"}·自愈重连`);
+                closeSocketQuietly();
+                scheduleReconnect();
+            }
+        }, WS_WATCHDOG_INTERVAL_MS);
     }
 
     function closeSocketQuietly() {
@@ -123,9 +159,11 @@
                 if (ws !== sock) return;
                 reconnectAttempt = 0;
                 setWsBadge("live", activeProvider);
+                startWatchdog(sock, false);
             };
             sock.onmessage = (evt) => {
                 if (ws !== sock) return;
+                lastActivityTs = Date.now();
                 try {
                     const msg = JSON.parse(evt.data);
                     const k = msg && msg.k;
@@ -190,14 +228,20 @@
                     }));
                 } catch (_) {}
                 setWsBadge("live", activeProvider);
+                startWatchdog(sock, true);
                 pingTimer = setInterval(() => {
                     if (ws === sock && sock.readyState === WebSocket.OPEN) {
-                        try { sock.send("ping"); } catch (_) {}
+                        try {
+                            okxPingSentTs = Date.now();
+                            sock.send("ping");
+                        } catch (_) {}
                     }
                 }, 22000);
             };
             sock.onmessage = (evt) => {
                 if (ws !== sock) return;
+                lastActivityTs = Date.now();
+                okxPingSentTs = 0;
                 if (evt.data === "pong") return;
                 try {
                     const msg = JSON.parse(evt.data);
@@ -292,7 +336,8 @@
 
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden && activeSym && activeInterval) {
-            if (!ws || ws.readyState !== WebSocket.OPEN) {
+            const isStale = lastActivityTs > 0 && (Date.now() - lastActivityTs) > WS_STALE_TIMEOUT_MS;
+            if (!ws || ws.readyState !== WebSocket.OPEN || isStale) {
                 reconnectAttempt = 0;
                 connectCurrentStream(true);
             }
