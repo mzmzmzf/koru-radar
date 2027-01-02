@@ -11,7 +11,7 @@
         activeSubtab: "data",
         asset: "btc",          // 'btc' | 'eth'
         range: "3M",           // '1M' | '3M' | '6M' | 'ALL'
-        chartMode: "combo",    // 'combo' (柱+累计线) | 'bar' (纯日净流柱) | 'line' (纯累计折线)
+        chartMode: "price",    // 'price' (柱+币价线) | 'combo' (柱+累计线) | 'bar' (纯日净流柱) | 'line' (纯累计折线)
         zoomed: false,
         loadedStatic: false,
         syncing: false,
@@ -19,6 +19,7 @@
         ethRows: [],
         btcIssuers: ["IBIT", "FBTC", "BITB", "ARKB", "BTCO", "EZBC", "BRRR", "HODL", "BTCW", "GBTC", "BTC"],
         ethIssuers: ["ETHA", "FETH", "ETHW", "CETH", "ETHV", "QETH", "EZET", "ETHE", "ETH"],
+        priceMap: { btc: {}, eth: {} },
         stableRows: [],
         stableBreakdown: null,
         onchain: null,
@@ -508,6 +509,48 @@
         };
     }
 
+    async function fetchSpotPriceOverlay(asset) {
+        const sym = asset === "eth" ? "ETHUSDT" : "BTCUSDT";
+        const urls = [
+            `https://data-api.binance.vision/api/v3/klines?symbol=${sym}&interval=1d&limit=1000`,
+            `https://api.binance.com/api/v3/klines?symbol=${sym}&interval=1d&limit=1000`
+        ];
+        for (const url of urls) {
+            try {
+                let rows = null;
+                if (typeof smartFetchJson === "function") {
+                    try {
+                        const r = await smartFetchJson(url, { timeoutMs: 7000 });
+                        if (r && Array.isArray(r.data)) rows = r.data;
+                    } catch (_) {}
+                }
+                if (!rows) {
+                    const resp = await fetch(url);
+                    if (resp.ok) rows = await resp.json();
+                }
+                if (Array.isArray(rows) && rows.length >= 20) {
+                    const map = {};
+                    rows.forEach(k => {
+                        const ts = Number(k[0]);
+                        const closePx = Number(k[4]);
+                        if (Number.isFinite(ts) && Number.isFinite(closePx) && closePx > 0) {
+                            const iso = new Date(ts).toISOString().slice(0, 10);
+                            map[iso] = closePx;
+                        }
+                    });
+                    state.priceMap[asset] = map;
+                    return;
+                }
+            } catch (_) {}
+        }
+    }
+
+    function fmtAxisPrice(px) {
+        if (!Number.isFinite(px) || px <= 0) return "--";
+        if (px >= 10000) return `$${(px / 1000).toFixed(1)}K`;
+        return `$${Math.round(px).toLocaleString("en-US")}`;
+    }
+
     function sliceByRange(rows, range) {
         if (!rows || !rows.length) return [];
         if (range === "ALL") return rows;
@@ -524,7 +567,7 @@
         const zoomed = state.zoomed;
         const W = zoomed ? 920 : 760;
         const H = zoomed ? 380 : 225;
-        const padL = 54, padR = 54, padT = 20, padB = 28;
+        const padL = 54, padR = 56, padT = 20, padB = 28;
         const plotW = W - padL - padR;
         const plotH = H - padT - padB;
         const midY = padT + plotH * 0.56;
@@ -535,6 +578,13 @@
         const maxCum = Math.max(...cums);
         const cumSpan = Math.max(10, maxCum - minCum);
 
+        const pxMap = state.priceMap[state.asset] || {};
+        const matchedPrices = slice.map(r => Number(pxMap[r.date])).filter(v => Number.isFinite(v) && v > 0);
+        const usePriceLine = state.chartMode === "price" && matchedPrices.length >= 2;
+        const minPx = usePriceLine ? Math.min(...matchedPrices) : 0;
+        const maxPx = usePriceLine ? Math.max(...matchedPrices) : 1;
+        const pxSpan = Math.max(1, maxPx - minPx);
+
         const step = plotW / Math.max(1, slice.length - 1);
         const barW = Math.max(2, Math.min(14, (plotW / slice.length) * 0.66));
 
@@ -544,13 +594,17 @@
         gridHtml += `<text x="${padL - 6}" y="${(midY + 3).toFixed(1)}" text-anchor="end" fill="var(--text-muted)" font-size="10">0</text>`;
         gridHtml += `<text x="${padL - 6}" y="${(H - padB).toFixed(1)}" text-anchor="end" fill="var(--text-muted)" font-size="10">-${fmtUsdM(maxBar, false)}</text>`;
 
-        if (state.chartMode !== "bar") {
+        if (usePriceLine) {
+            gridHtml += `<text x="${W - padR + 6}" y="${(padT + 4).toFixed(1)}" text-anchor="start" fill="#f59e0b" font-size="10">${fmtAxisPrice(maxPx)}</text>`;
+            gridHtml += `<text x="${W - padR + 6}" y="${(H - padB).toFixed(1)}" text-anchor="start" fill="#f59e0b" font-size="10">${fmtAxisPrice(minPx)}</text>`;
+        } else if (state.chartMode !== "bar") {
             gridHtml += `<text x="${W - padR + 6}" y="${(padT + 4).toFixed(1)}" text-anchor="start" fill="#38bdf8" font-size="10">${fmtUsdM(maxCum, false)}</text>`;
             gridHtml += `<text x="${W - padR + 6}" y="${(H - padB).toFixed(1)}" text-anchor="start" fill="#38bdf8" font-size="10">${fmtUsdM(minCum, false)}</text>`;
         }
 
         let barsHtml = "";
         const linePts = [];
+        const pricePts = [];
         let hitHtml = "";
 
         slice.forEach((r, i) => {
@@ -567,6 +621,13 @@
             }
             const cy = padT + (1 - (r.cum - minCum) / cumSpan) * (plotH - 6);
             linePts.push(`${x.toFixed(1)},${cy.toFixed(1)}`);
+            if (usePriceLine) {
+                const px = Number(pxMap[r.date]);
+                if (Number.isFinite(px) && px > 0) {
+                    const py = padT + (1 - (px - minPx) / pxSpan) * (plotH - 6);
+                    pricePts.push(`${x.toFixed(1)},${py.toFixed(1)}`);
+                }
+            }
 
             const hitW = Math.max(4, step);
             hitHtml += `<rect x="${(x - hitW / 2).toFixed(1)}" y="${padT}" width="${hitW.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair;" onmouseenter="cryptoEtfHoverIdx(${i})"/>`;
@@ -580,9 +641,11 @@
             xLabels += `<text x="${tx.toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="var(--text-muted)" font-size="10">${slice[idx].date.slice(5)}</text>`;
         }
 
-        const lineHtml = state.chartMode !== "bar"
-            ? `<polyline points="${linePts.join(" ")}" fill="none" stroke="#38bdf8" stroke-width="${zoomed ? 2.4 : 2}" stroke-linejoin="round"/>`
-            : "";
+        const lineHtml = usePriceLine
+            ? `<polyline points="${pricePts.join(" ")}" fill="none" stroke="#f59e0b" stroke-width="${zoomed ? 2.4 : 2}" stroke-linejoin="round"/>`
+            : (state.chartMode !== "bar"
+                ? `<polyline points="${linePts.join(" ")}" fill="none" stroke="#38bdf8" stroke-width="${zoomed ? 2.4 : 2}" stroke-linejoin="round"/>`
+                : "");
 
         let crosshairHtml = "";
         const hi = state.hoverIdx >= 0 && state.hoverIdx < slice.length ? state.hoverIdx : (slice.length - 1);
@@ -627,12 +690,17 @@
         }
         const col = isPending ? "var(--neon-amber)" : (r.total >= 0 ? "#10b981" : "#ef4444");
         const flowText = isPending ? "待公布 (Farside 盘后更新)" : fmtUsdM(r.total);
+        const dayPx = Number((state.priceMap[state.asset] || {})[r.date]);
+        const pxBadge = Number.isFinite(dayPx) && dayPx > 0
+            ? `<span style="margin-left:10px; color:#f59e0b;">${state.asset.toUpperCase()}: $${Math.round(dayPx).toLocaleString("en-US")}</span>`
+            : "";
         return `
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:11.5px; font-family:monospace;">
                 <div>
                     <span style="color:var(--text-muted);">📅 ${esc(r.date)}</span>
                     <span style="margin-left:10px; font-weight:800; color:${col};">日净流: ${flowText}</span>
                     <span style="margin-left:10px; color:#38bdf8;">累计: ${fmtUsdM(r.cum, false)}</span>
+                    ${pxBadge}
                 </div>
                 <div style="font-size:11px; color:var(--text-muted);">${topIssuers || prevSettledHtml || "主发行商拆解待同步"}</div>
             </div>
@@ -667,6 +735,97 @@
         }
         const ibit5 = last5.reduce((s, r) => s + (Number(r.byIssuer?.IBIT ?? r.byIssuer?.ETHA) || 0), 0);
         return { last, pendingDate, sum5, sum20, streak: streak * dir, ibit5 };
+    }
+
+    function renderIssuerBreakdownTable(rows) {
+        if (!rows || !rows.length) return "";
+        let settled = rows;
+        if (rows.length >= 2 && isPendingEtfRow(rows[rows.length - 1])) {
+            settled = rows.slice(0, -1);
+        }
+        if (!settled.length) return "";
+        const isBtc = state.asset === "btc";
+        const defs = isBtc ? [
+            { code: "IBIT", keys: ["IBIT"], name: "贝莱德", fee: "0.25%", badgeBg: "#1e293b" },
+            { code: "FBTC", keys: ["FBTC"], name: "富达", fee: "0.25%", badgeBg: "#166534" },
+            { code: "BITB", keys: ["BITB"], name: "Bitwise", fee: "0.20%", badgeBg: "#1d4ed8" },
+            { code: "TBIT", keys: ["TBIT", "ARKB"], name: "21Shares (原ARKB)", fee: "0.21%", badgeBg: "#5b21b6" },
+            { code: "GBTC", keys: ["GBTC"], name: "灰度", fee: "1.50%", badgeBg: "#475569" }
+        ] : [
+            { code: "ETHA", keys: ["ETHA"], name: "贝莱德", fee: "0.25%", badgeBg: "#1e293b" },
+            { code: "FETH", keys: ["FETH"], name: "富达", fee: "0.25%", badgeBg: "#166534" },
+            { code: "ETHW", keys: ["ETHW"], name: "Bitwise", fee: "0.20%", badgeBg: "#1d4ed8" },
+            { code: "ETH",  keys: ["ETH"],  name: "灰度 Mini", fee: "0.15%", badgeBg: "#0f766e" },
+            { code: "ETHE", keys: ["ETHE"], name: "灰度", fee: "2.50%", badgeBg: "#475569" }
+        ];
+        const readIssuerVal = (row, keys) => {
+            const m = row && row.byIssuer ? row.byIssuer : {};
+            let sum = 0;
+            let found = false;
+            for (const k of keys) {
+                const n = Number(m[k]);
+                if (Number.isFinite(n)) { sum += n; found = true; }
+            }
+            return found ? sum : 0;
+        };
+        const last14 = settled.slice(-14);
+        const last5 = settled.slice(-5);
+        const last30 = settled.slice(-30);
+        const latestRow = settled[settled.length - 1];
+        const rowsHtml = defs.map(d => {
+            const v1 = readIssuerVal(latestRow, d.keys);
+            const v5 = last5.reduce((s, r) => s + readIssuerVal(r, d.keys), 0);
+            const v30 = last30.reduce((s, r) => s + readIssuerVal(r, d.keys), 0);
+            const arr14 = last14.map(r => readIssuerVal(r, d.keys));
+            const maxAbs = Math.max(20, ...arr14.map(v => Math.abs(v)));
+            const barsSvg = arr14.map((v, i) => {
+                const x = i * 7 + 1;
+                const h = Math.max(1.5, (Math.abs(v) / maxAbs) * 11);
+                const y = v >= 0 ? (13 - h) : 13;
+                const fill = Math.abs(v) < 0.05 ? "rgba(148,163,184,0.35)" : (v > 0 ? "#10b981" : "#ef4444");
+                return `<rect x="${x}" y="${y.toFixed(1)}" width="5" height="${h.toFixed(1)}" rx="1" fill="${fill}"/>`;
+            }).join("");
+            const fmtCell = (v) => {
+                const col = Math.abs(v) < 0.05 ? "var(--text-muted)" : (v > 0 ? "#10b981" : "#ef4444");
+                return `<span style="color:${col}; font-family:monospace; font-weight:700;">${Math.abs(v) < 0.05 ? "$0.0M" : fmtUsdM(v)}</span>`;
+            };
+            return `
+                <tr style="border-top:1px solid rgba(148,163,184,0.12);">
+                    <td style="padding:6px 6px; white-space:nowrap;">
+                        <span style="display:inline-block; min-width:36px; text-align:center; font-size:10px; font-weight:800; color:#f8fafc; background:${d.badgeBg}; border-radius:4px; padding:1px 4px; margin-right:6px;">${esc(d.code)}</span>
+                        <span style="font-size:11px; color:var(--text-muted);">${esc(d.name)}</span>
+                    </td>
+                    <td style="padding:6px 4px; font-family:monospace; font-size:11px; color:var(--text-muted);">${esc(d.fee)}</td>
+                    <td style="padding:6px 4px;"><svg viewBox="0 0 100 26" style="width:98px; height:24px; display:block;"><line x1="0" y1="13" x2="100" y2="13" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>${barsSvg}</svg></td>
+                    <td style="padding:6px 6px; text-align:right; font-size:11.5px; white-space:nowrap;">${fmtCell(v1)}</td>
+                    <td style="padding:6px 6px; text-align:right; font-size:11.5px; white-space:nowrap;">${fmtCell(v5)}</td>
+                    <td style="padding:6px 6px; text-align:right; font-size:11.5px; white-space:nowrap;">${fmtCell(v30)}</td>
+                </tr>
+            `;
+        }).join("");
+        return `
+            <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:10px; padding:10px 12px; margin-top:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                    <span style="font-size:12px; font-weight:800; color:var(--text-main);">🏛️ ${isBtc ? "BTC" : "ETH"} 主力机构资金明细（近 14 日趋势 · 单日 / 5D / 30D）</span>
+                    <span style="font-size:10.5px; color:var(--text-muted);">结算日 ${esc(latestRow.date)} · 抓 30D 流出转 5D 翻绿拐点</span>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:11.5px;">
+                        <thead>
+                            <tr style="color:var(--text-muted); font-size:10.5px; text-align:left;">
+                                <th style="padding:4px 6px; font-weight:600;">基金 / 机构</th>
+                                <th style="padding:4px 4px; font-weight:600;">年费率</th>
+                                <th style="padding:4px 4px; font-weight:600;">近 14 日趋势</th>
+                                <th style="padding:4px 6px; text-align:right; font-weight:600;">单日净流</th>
+                                <th style="padding:4px 6px; text-align:right; font-weight:600;">近 5 日</th>
+                                <th style="padding:4px 6px; text-align:right; font-weight:600;">近 30 日</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                </div>
+            </div>
+        `;
     }
 
     function renderStablecoinCard() {
@@ -1092,7 +1251,8 @@
                     <button type="button" class="btn-sm" style="${btnStyle(state.range === "6M")}" onclick="setCryptoEtfRange('6M')">半年(6M)</button>
                     <button type="button" class="btn-sm" style="${btnStyle(state.range === "ALL")}" onclick="setCryptoEtfRange('ALL')">全部</button>
                     <span style="width:1px; height:16px; background:var(--border-color); margin:0 2px;"></span>
-                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "combo")}" onclick="setCryptoEtfMode('combo')">📊 双轨叠加</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "price")}" onclick="setCryptoEtfMode('price')">💰 柱+币价</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "combo")}" onclick="setCryptoEtfMode('combo')">📊 柱+累计</button>
                     <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "bar")}" onclick="setCryptoEtfMode('bar')">📶 柱状</button>
                     <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "line")}" onclick="setCryptoEtfMode('line')">📈 累计折线</button>
                     <label class="btn-sm" style="cursor:pointer; border-color:var(--neon-emerald); color:#34d399; margin:0;">
@@ -1147,6 +1307,7 @@
                 </div>
             </div>
 
+            ${renderIssuerBreakdownTable(rows)}
             ${renderStablecoinCard()}
             ${renderOnchainTier1Card()}
             ${renderCexReservesCard()}
@@ -1400,6 +1561,8 @@
             await Promise.all([
                 fetchLiveEtfHotMerge("btc", force),
                 fetchLiveEtfHotMerge("eth", force),
+                fetchSpotPriceOverlay("btc"),
+                fetchSpotPriceOverlay("eth"),
                 fetchLiveStablecoins(),
                 fetchLiveStablecoinBreakdown(),
                 fetchLiveCoinbasePremium(),

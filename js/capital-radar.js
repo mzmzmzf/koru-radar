@@ -140,7 +140,7 @@
             fetchJson("fapi.binance.com", "/fapi/v1/premiumIndex", { symbol: "BTCUSDT" }, 6000),
             fetchJson("fapi.binance.com", "/futures/data/globalLongShortAccountRatio", { symbol: "BTCUSDT", period: "1h", limit: "2" }, 6000),
             fetchJson("fapi.binance.com", "/futures/data/topLongShortPositionRatio", { symbol: "BTCUSDT", period: "1h", limit: "2" }, 6000),
-            fetchJson("api.alternative.me", "/fng/", { limit: "2" }, 6000)
+            fetchJson("api.alternative.me", "/fng/", { limit: "31" }, 6500)
         ]);
 
         // 严格对齐 CoinGlass 口径：同毫秒 Coinbase BTC-USD 现货 vs 币安 BTC/USDT 现货（绝不用永续 markPrice）
@@ -190,14 +190,22 @@
             if (Number.isFinite(r)) whaleLsRatio = r;
         }
 
-        let fngVal = null, fngClass = "", fngDelta = null;
+        let fngVal = null, fngClass = "", fngDelta = null, fngPrev1 = null, fngPrev7 = null, fngPrev30 = null, fngSeries30 = [];
         if (fngRes && Array.isArray(fngRes.data) && fngRes.data.length) {
             fngVal = Number(fngRes.data[0].value);
             fngClass = String(fngRes.data[0].value_classification || "");
             if (fngRes.data[1]) {
                 const prev = Number(fngRes.data[1].value);
-                if (Number.isFinite(fngVal) && Number.isFinite(prev)) fngDelta = fngVal - prev;
+                if (Number.isFinite(prev)) {
+                    fngPrev1 = prev;
+                    if (Number.isFinite(fngVal)) fngDelta = fngVal - prev;
+                }
             }
+            const row7 = fngRes.data[Math.min(7, fngRes.data.length - 1)];
+            if (row7 && Number.isFinite(Number(row7.value))) fngPrev7 = Number(row7.value);
+            const row30 = fngRes.data[fngRes.data.length - 1];
+            if (row30 && Number.isFinite(Number(row30.value))) fngPrev30 = Number(row30.value);
+            fngSeries30 = fngRes.data.slice(0, 30).map(r => Number(r.value)).filter(Number.isFinite).reverse();
         }
 
         return {
@@ -213,7 +221,11 @@
             whaleLsRatio,
             fngVal,
             fngClass,
-            fngDelta
+            fngDelta,
+            fngPrev1,
+            fngPrev7,
+            fngPrev30,
+            fngSeries30
         };
     }
 
@@ -411,6 +423,34 @@
         const fngHint = Number.isFinite(fngVal)
             ? (fngVal <= 20 ? "极度恐慌区（左侧观察，但须等资金流+结构确认）" : (fngVal >= 75 ? "极度贪婪区（警惕派发）" : "中性情绪区间"))
             : "等待拉取";
+        const fngCompareStr = (Number.isFinite(deriv.fngPrev1) || Number.isFinite(deriv.fngPrev7) || Number.isFinite(deriv.fngPrev30))
+            ? `昨日 ${Number.isFinite(deriv.fngPrev1) ? deriv.fngPrev1 : "--"} · 上周 ${Number.isFinite(deriv.fngPrev7) ? deriv.fngPrev7 : "--"} · 上月 ${Number.isFinite(deriv.fngPrev30) ? deriv.fngPrev30 : "--"}`
+            : "";
+        let fngSparkHtml = "";
+        if (Array.isArray(deriv.fngSeries30) && deriv.fngSeries30.length >= 4) {
+            const arr = deriv.fngSeries30;
+            const minV = Math.min(10, ...arr);
+            const maxV = Math.max(40, ...arr);
+            const span = Math.max(10, maxV - minV);
+            const pts = arr.map((v, idx) => {
+                const x = 3 + (idx / Math.max(1, arr.length - 1)) * 214;
+                const y = 24 - ((v - minV) / span) * 20;
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+            }).join(" ");
+            const lastPt = pts.split(" ").pop().split(",");
+            fngSparkHtml = `
+                <div style="margin-top:5px;">
+                    <div style="display:flex; justify-content:space-between; font-size:9.5px; color:var(--text-muted); margin-bottom:2px;">
+                        <span>近 30 天情绪走势</span>
+                        <span>${esc(fngCompareStr)}</span>
+                    </div>
+                    <svg viewBox="0 0 220 28" style="width:100%; height:26px; display:block;">
+                        <polyline points="${pts}" fill="none" stroke="${fngColor}" stroke-width="1.8" stroke-linejoin="round"/>
+                        <circle cx="${lastPt[0]}" cy="${lastPt[1]}" r="2.6" fill="${fngColor}"/>
+                    </svg>
+                </div>
+            `;
+        }
 
         const volR = spot.volRatioPct;
         const volColor = Number.isFinite(volR) ? (volR <= 65 ? "#10b981" : (volR >= 130 ? "#f59e0b" : "var(--text-main)")) : "var(--text-main)";
@@ -496,6 +536,7 @@
                             <span style="font-size:11.5px; font-weight:700; color:${fngColor};">${esc(deriv.fngClass || "--")}</span>
                             <span style="font-size:10.5px; color:var(--text-muted);">(${esc(fngDeltaStr)})</span>
                         </div>
+                        ${fngSparkHtml || (fngCompareStr ? `<div style="font-size:10px; color:var(--text-muted); margin-top:3px;">${esc(fngCompareStr)}</div>` : "")}
                         <div style="font-size:10.5px; color:var(--text-muted); margin-top:3px;">${esc(fngHint)}</div>
                     </div>
 

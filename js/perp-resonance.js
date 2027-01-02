@@ -45,16 +45,25 @@
         }
     }
 
-    async function fetchGetJson(url, timeoutMs) {
+    async function fetchGetJson(url, timeoutMs, allowCorsFallback) {
         const ms = timeoutMs || 8500;
         if (typeof window.smartFetchJson === 'function') {
             try {
-                return await window.smartFetchJson(url, { timeoutMs: ms });
+                const res = await window.smartFetchJson(url, { timeoutMs: ms });
+                if (res && res.data !== undefined && res.data !== null) return res.data;
             } catch (_) {
                 // fallback to direct fetch
             }
         }
-        return await fetchJsonDirect(url, { method: 'GET', timeoutMs: ms });
+        try {
+            return await fetchJsonDirect(url, { method: 'GET', timeoutMs: ms });
+        } catch (err) {
+            if (allowCorsFallback) {
+                const proxyUrl = 'https://corsproxy.io/?url=' + encodeURIComponent(url);
+                return await fetchJsonDirect(proxyUrl, { method: 'GET', timeoutMs: ms });
+            }
+            throw err;
+        }
     }
 
     async function fetchPostJson(url, payload, timeoutMs) {
@@ -67,6 +76,7 @@
     }
 
     function toNum(v) {
+        if (v === null || v === undefined || v === '') return null;
         const n = Number(v);
         return Number.isFinite(n) ? n : null;
     }
@@ -147,13 +157,14 @@
     }
 
     async function fetchBybit(sym) {
-        const res = await fetchGetJson(buildUrl('api.bybit.com', `/v5/market/tickers?category=linear&symbol=${sym}USDT`));
+        const res = await fetchGetJson(buildUrl('api.bybit.com', `/v5/market/tickers?category=linear&symbol=${sym}USDT`), 8500, true);
         const row = res && res.result && Array.isArray(res.result.list) ? res.result.list[0] : null;
         if (!row) throw new Error('empty');
         const funding8h = toNum(row.fundingRate);
         const markPx = toNum(row.markPrice) || toNum(row.lastPrice);
         const oiUsd = toNum(row.openInterestValue) ?? (toNum(row.openInterest) !== null && markPx !== null ? toNum(row.openInterest) * markPx : null);
         const vol24hUsd = toNum(row.turnover24h);
+        if (funding8h === null && oiUsd === null && vol24hUsd === null) throw new Error('empty');
         return {
             id: 'bybit',
             funding8h,
@@ -193,7 +204,7 @@
     }
 
     async function fetchBitget(sym) {
-        const res = await fetchGetJson(buildUrl('api.bitget.com', `/api/v2/mix/market/ticker?symbol=${sym}USDT&productType=USDT-FUTURES`));
+        const res = await fetchGetJson(buildUrl('api.bitget.com', `/api/v2/mix/market/ticker?symbol=${sym}USDT&productType=USDT-FUTURES`), 8500, true);
         const row = res && Array.isArray(res.data) ? res.data[0] : (res && res.data && !Array.isArray(res.data) ? res.data : null);
         if (!row) throw new Error('empty');
         const funding8h = toNum(row.fundingRate);
@@ -201,6 +212,7 @@
         const holdingAmt = toNum(row.holdingAmount) ?? toNum(row.openInterest);
         const oiUsd = holdingAmt !== null && lastPx !== null ? holdingAmt * lastPx : null;
         const vol24hUsd = toNum(row.usdtVolume) ?? toNum(row.quoteVolume);
+        if (funding8h === null && oiUsd === null && vol24hUsd === null) throw new Error('empty');
         return {
             id: 'bitget',
             funding8h,
@@ -216,8 +228,8 @@
     async function fetchGate(sym) {
         const contract = `${sym}_USDT`;
         const [tkRes, ctRes] = await Promise.allSettled([
-            fetchGetJson(buildUrl('api.gateio.ws', `/api/v4/futures/usdt/tickers?contract=${contract}`)),
-            fetchGetJson(buildUrl('api.gateio.ws', `/api/v4/futures/usdt/contracts/${contract}`))
+            fetchGetJson(buildUrl('api.gateio.ws', `/api/v4/futures/usdt/tickers?contract=${contract}`), 8500, true),
+            fetchGetJson(buildUrl('api.gateio.ws', `/api/v4/futures/usdt/contracts/${contract}`), 8500, true)
         ]);
         const tkArr = tkRes.status === 'fulfilled' ? tkRes.value : null;
         const tk = Array.isArray(tkArr) ? tkArr[0] : tkArr;
@@ -230,6 +242,7 @@
         const quanto = toNum(ct && ct.quanto_multiplier) ?? (GATE_QUANTO_FALLBACK[sym] || 1);
         const oiUsd = posSize !== null && markPx !== null ? posSize * quanto * markPx : null;
         const vol24hUsd = toNum(tk && tk.volume_24h_settle) ?? toNum(tk && tk.volume_24h_quote);
+        if (funding8h === null && oiUsd === null && vol24hUsd === null) throw new Error('empty');
         return {
             id: 'gate',
             funding8h,
@@ -280,7 +293,7 @@
     async function fetchTop100Breadth() {
         // Primary: CoinLore Top 100
         try {
-            const res = await fetchGetJson(buildUrl('api.coinlore.net', '/api/tickers/?start=0&limit=100'), 9000);
+            const res = await fetchGetJson(buildUrl('api.coinlore.net', '/api/tickers/?start=0&limit=100'), 9000, true);
             const rows = res && Array.isArray(res.data) ? res.data : [];
             if (rows.length >= 50) {
                 let up = 0, down = 0, flat = 0;
