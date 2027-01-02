@@ -1035,13 +1035,15 @@
                     <span class="badge" id="macroOverviewVerdict" style="color:var(--neon-emerald); border-color:var(--neon-emerald);">正在扫描宏观指标...</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                    <button type="button" class="btn-sm" onclick="if(typeof refreshAutomatedMacroIntel==='function') refreshAutomatedMacroIntel(true); if(typeof fetchLiveVixIndex==='function') fetchLiveVixIndex(true); renderMacroOverviewPanel();" style="border-color:var(--neon-cyan); color:var(--neon-cyan);">🔄 刷新汇总</button>
+                    <button type="button" class="btn-sm" onclick="if(typeof refreshAutomatedMacroIntel==='function') refreshAutomatedMacroIntel(true); if(typeof fetchLiveVixIndex==='function') fetchLiveVixIndex(true); if(typeof refreshPerpResonanceMatrix==='function') refreshPerpResonanceMatrix(true); renderMacroOverviewPanel();" style="border-color:var(--neon-cyan); color:var(--neon-cyan);">🔄 刷新汇总</button>
                     <button type="button" class="btn-sm" onclick="toggleMacroCalendarDrawer(true)" style="border-color:var(--neon-amber); color:var(--neon-amber);">⏱️ 宏观核弹日历</button>
                     <button type="button" class="btn-sm" onclick="openCircuitBreakerMarket('BOTH')" style="border-color:rgba(239,68,68,0.5); color:#f87171;">🚨 双市场四红线</button>
                 </div>
             </div>
             <div id="macroKpiGrid" class="macro-kpi-grid"></div>
         </div>
+
+        <div class="card" id="perpResonanceCard" style="border-top: 3px solid var(--neon-cyan);"></div>
 
         <div class="card" id="crossMarketNewsRadarCard" style="border-top: 3px solid var(--neon-cyan);"></div>
 
@@ -2404,6 +2406,7 @@
     <script src="./js/live-ws-feed.js?v=20270103-v165"></script>
     <script src="./js/mtf-matrix.js?v=20261231-v154"></script>
     <script src="./js/alert-center.js?v=20261231-v154"></script>
+    <script src="./js/perp-resonance.js?v=20270103-v169"></script>
     <script>
         const LEGACY_WORKERS_DEV_URL = "https://quant-relay.zhefeng0513.workers.dev";
         const LW_CDN_SOURCES = [
