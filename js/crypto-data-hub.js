@@ -1567,7 +1567,8 @@
                 fetchLiveStablecoinBreakdown(),
                 fetchLiveCoinbasePremium(),
                 fetchLiveOnchainNetwork(),
-                fetchDerivCompare()
+                fetchDerivCompare(),
+                typeof window.refreshPerpResonanceMatrix === "function" ? window.refreshPerpResonanceMatrix(force) : Promise.resolve()
             ]);
         } finally {
             state.syncing = false;

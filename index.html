@@ -1035,15 +1035,13 @@
                     <span class="badge" id="macroOverviewVerdict" style="color:var(--neon-emerald); border-color:var(--neon-emerald);">正在扫描宏观指标...</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                    <button type="button" class="btn-sm" onclick="if(typeof refreshAutomatedMacroIntel==='function') refreshAutomatedMacroIntel(true); if(typeof fetchLiveVixIndex==='function') fetchLiveVixIndex(true); if(typeof refreshPerpResonanceMatrix==='function') refreshPerpResonanceMatrix(true); renderMacroOverviewPanel();" style="border-color:var(--neon-cyan); color:var(--neon-cyan);">🔄 刷新汇总</button>
+                    <button type="button" class="btn-sm" onclick="if(typeof refreshAutomatedMacroIntel==='function') refreshAutomatedMacroIntel(true); if(typeof fetchLiveVixIndex==='function') fetchLiveVixIndex(true); renderMacroOverviewPanel();" style="border-color:var(--neon-cyan); color:var(--neon-cyan);">🔄 刷新汇总</button>
                     <button type="button" class="btn-sm" onclick="toggleMacroCalendarDrawer(true)" style="border-color:var(--neon-amber); color:var(--neon-amber);">⏱️ 宏观核弹日历</button>
                     <button type="button" class="btn-sm" onclick="openCircuitBreakerMarket('BOTH')" style="border-color:rgba(239,68,68,0.5); color:#f87171;">🚨 双市场四红线</button>
                 </div>
             </div>
             <div id="macroKpiGrid" class="macro-kpi-grid"></div>
         </div>
-
-        <div class="card" id="perpResonanceCard" style="border-top: 3px solid var(--neon-cyan);"></div>
 
         <div class="card" id="crossMarketNewsRadarCard" style="border-top: 3px solid var(--neon-cyan);"></div>
 
@@ -1914,6 +1912,7 @@
 
         <div class="crypto-subview" data-crypto-subview="data">
             <div id="cryptoDataHubWrap"></div>
+            <div class="card" id="perpResonanceCard" style="border-top: 3px solid var(--neon-cyan); margin-top:10px;"></div>
         </div>
 
         <div class="crypto-subview" data-crypto-subview="radar" style="display:none;">
@@ -2385,7 +2384,7 @@
     <script src="./js/chart-verdict.js?v=20261216-v125"></script>
     <script src="./js/kospi-flow.js?v=20261213-v118"></script>
     <script src="./js/btc-turn-radar.js?v=20261217-v129"></script>
-    <script src="./js/crypto-data-hub.js?v=20270103-v170"></script>
+    <script src="./js/crypto-data-hub.js?v=20270103-v171"></script>
     <script src="./js/crypto-order-guard.js?v=20270103-v165"></script>
     <script src="./js/pyramid-blueprint.js?v=20261212-v105"></script>
     <script src="./js/main-chart-cvd-oi.js?v=20270103-v166"></script>
