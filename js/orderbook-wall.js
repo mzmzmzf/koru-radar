@@ -9,6 +9,13 @@
         ZEC: { step: { low: 0.5, mid: 1, high: 2 }, threshold: 100000, presets: [50000, 100000, 250000, 500000, 1000000] }
     };
 
+    const DRAW_LINES_KEY = "quant_ob_wall_draw_lines_v1";
+    let savedDrawLines = true;
+    try {
+        const rawDraw = localStorage.getItem(DRAW_LINES_KEY);
+        if (rawDraw === "0") savedDrawLines = false;
+    } catch (_) {}
+
     const state = {
         isOpen: false,
         asset: "BTC",          // 'BTC' | 'ETH' | 'ZEC'
@@ -16,7 +23,7 @@
         exchanges: { bn: true, cb: true, okx: true },
         precision: "mid",      // 'low' | 'mid' | 'high'
         thresholdUsd: 2000000,
-        drawLines: true,
+        drawLines: savedDrawLines,
         isLoading: false,
         lastUpdated: 0,
         midPrice: 0,
@@ -110,7 +117,17 @@
         if (typeof lwCandleSeries === "undefined" || !lwCandleSeries) return;
 
         const chartAsset = detectChartBaseAsset();
-        if (chartAsset !== state.asset) return;
+        if (!chartAsset || !DEFAULT_CFG[chartAsset]) return;
+        if (chartAsset !== state.asset) {
+            if (state.isOpen || state.askWalls.length > 0 || state.bidWalls.length > 0) {
+                state.asset = chartAsset;
+                state.thresholdUsd = DEFAULT_CFG[chartAsset].threshold;
+                state.askWalls = [];
+                state.bidWalls = [];
+                if (!state.isLoading) fetchOrderbookWalls();
+            }
+            return;
+        }
 
         attachedSeriesRef = lwCandleSeries;
         const prefix = state.mode === "spot" ? "现" : (state.mode === "perp" ? "合" : "聚");
@@ -122,8 +139,11 @@
             const deltaTag = w.deltaPct !== null && Math.abs(w.deltaPct) >= 10
                 ? (w.deltaPct > 0 ? " ↑" : " ↓")
                 : "";
+            const distTag = Number.isFinite(w.distPct)
+                ? ` (${w.distPct >= 0 ? "+" : ""}${w.distPct.toFixed(2)}%)`
+                : "";
             const ageStr = w.ageMs >= 60000 ? ` · ${fmtAge(w.ageMs)}` : "";
-            const title = `${prefix}${isBid ? "买" : "卖"} ${fmtUsdShort(w.usd)}${ageStr}${deltaTag}`;
+            const title = `${prefix}${isBid ? "买" : "卖"} ${fmtUsdShort(w.usd)}${distTag}${ageStr}${deltaTag}`;
             try {
                 const pl = lwCandleSeries.createPriceLine({
                     price: w.price,
@@ -324,6 +344,24 @@
         const tsStr = state.lastUpdated
             ? new Date(state.lastUpdated).toTimeString().slice(0, 8)
             : "--:--:--";
+        const nearestAsk = state.askWalls.length
+            ? state.askWalls.reduce((best, cur) => (cur.price < best.price ? cur : best), state.askWalls[0])
+            : null;
+        const nearestBid = state.bidWalls.length
+            ? state.bidWalls.reduce((best, cur) => (cur.price > best.price ? cur : best), state.bidWalls[0])
+            : null;
+        const nearestBarHtml = (nearestAsk || nearestBid)
+            ? `<div style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px; margin-bottom:8px; font-size:10.5px; font-family:monospace;">
+                <button type="button" ${nearestAsk ? `onclick="focusOrderbookWallPrice(${nearestAsk.price}, 'ask', '${fmtUsdShort(nearestAsk.usd)}')"` : "disabled"} style="text-align:left; padding:5px 7px; border-radius:6px; border:1px solid rgba(244,63,94,0.32); background:rgba(244,63,94,0.08); color:var(--text-main); cursor:pointer;">
+                    <div style="font-size:9.5px; color:#fb7185;">🔴 最近卖墙</div>
+                    <div><b>${nearestAsk ? fmtWallPrice(nearestAsk.price, state.asset) : '--'}</b> ${nearestAsk ? `(+${nearestAsk.distPct.toFixed(2)}%)` : ''}</div>
+                </button>
+                <button type="button" ${nearestBid ? `onclick="focusOrderbookWallPrice(${nearestBid.price}, 'bid', '${fmtUsdShort(nearestBid.usd)}')"` : "disabled"} style="text-align:left; padding:5px 7px; border-radius:6px; border:1px solid rgba(6,182,212,0.32); background:rgba(6,182,212,0.08); color:var(--text-main); cursor:pointer;">
+                    <div style="font-size:9.5px; color:#22d3ee;">🟢 最近买墙</div>
+                    <div><b>${nearestBid ? fmtWallPrice(nearestBid.price, state.asset) : '--'}</b> ${nearestBid ? `(${nearestBid.distPct.toFixed(2)}%)` : ''}</div>
+                </button>
+            </div>`
+            : "";
 
         body.innerHTML = `
             <div class="ob-wall-imbalance">
@@ -335,6 +373,7 @@
                     <div class="ob-wall-imb-bid" style="width:${bidPct.toFixed(1)}%;"></div>
                 </div>
             </div>
+            ${nearestBarHtml}
 
             <div class="ob-wall-section">
                 <div class="ob-wall-sec-head is-ask">
@@ -413,8 +452,8 @@
                         </select>
                     </label>
                     <label class="ob-line-toggle">
-                        <input type="checkbox" id="obWallDrawToggle" checked onchange="toggleOrderbookWallLines(this.checked)" />
-                        <span>K线画线</span>
+                        <input type="checkbox" id="obWallDrawToggle" ${state.drawLines ? "checked" : ""} onchange="toggleOrderbookWallLines(this.checked)" />
+                        <span>K线常驻画线</span>
                     </label>
                 </div>
             </div>
@@ -427,11 +466,19 @@
 
     function startPolling() {
         stopPolling();
+        const intervalMs = state.isOpen ? 8000 : 20000;
         pollTimer = setInterval(() => {
-            if (state.isOpen && document.visibilityState === "visible") {
+            if (document.visibilityState !== "visible") return;
+            if (state.isOpen) {
                 fetchOrderbookWalls();
+            } else if (state.drawLines) {
+                const vc = document.getElementById("view-chart");
+                const inChart = !vc || vc.classList.contains("active");
+                if (inChart && detectChartBaseAsset() === state.asset) {
+                    fetchOrderbookWalls();
+                }
             }
-        }, 8000);
+        }, intervalMs);
     }
 
     function stopPolling() {
@@ -446,9 +493,10 @@
         const panel = document.getElementById("obWallPanel");
         const btn = document.getElementById("btnChartOrderbookWall");
         if (!panel) return;
+        const wasOpen = state.isOpen;
         state.isOpen = typeof forceState === "boolean" ? forceState : !state.isOpen;
         panel.style.display = state.isOpen ? "flex" : "none";
-        if (btn) btn.classList.toggle("active", state.isOpen);
+        if (btn) btn.classList.toggle("active", state.isOpen || (state.drawLines && (state.askWalls.length > 0 || state.bidWalls.length > 0)));
 
         if (state.isOpen) {
             const detected = detectChartBaseAsset();
@@ -457,6 +505,12 @@
             }
             fetchOrderbookWalls();
             startPolling();
+        } else if (state.drawLines) {
+            syncChartWallLines();
+            startPolling();
+            if (wasOpen && typeof showToast === "function") {
+                showToast("🧱 面板已收起，K线厚墙投影保持常驻（取消勾选可关闭）");
+            }
         } else {
             clearChartWallLines();
             stopPolling();
@@ -511,7 +565,14 @@
 
     window.toggleOrderbookWallLines = function (checked) {
         state.drawLines = Boolean(checked);
+        try { localStorage.setItem(DRAW_LINES_KEY, state.drawLines ? "1" : "0"); } catch (_) {}
         syncChartWallLines();
+        if (!state.isOpen) {
+            if (state.drawLines) startPolling();
+            else stopPolling();
+            const btn = document.getElementById("btnChartOrderbookWall");
+            if (btn) btn.classList.toggle("active", state.drawLines && (state.askWalls.length > 0 || state.bidWalls.length > 0));
+        }
     };
 
     window.refreshOrderbookWallNow = function () {

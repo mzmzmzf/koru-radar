@@ -460,6 +460,9 @@
             <button type="button" class="lw-ctx-item" data-act="hline">📏 在 ${pStr} 画水平线</button>
             <button type="button" class="lw-ctx-item" data-act="alert">🔔 在 ${pStr} 设触价提醒</button>
             <div class="lw-ctx-sep"></div>
+            <button type="button" class="lw-ctx-item" data-act="set_sl">🛑 设为开单/滚仓止损 SL (${pStr})</button>
+            <button type="button" class="lw-ctx-item" data-act="set_tp">🎯 设为目标止盈 TP (${pStr})</button>
+            <div class="lw-ctx-sep"></div>
             <button type="button" class="lw-ctx-item" data-act="longpos">📈 在此放多头盈亏比尺</button>
             <button type="button" class="lw-ctx-item" data-act="shortpos">📉 在此放空头盈亏比尺</button>
             <button type="button" class="lw-ctx-item" data-act="text">🏷️ 在此处添加文字标注</button>
@@ -488,6 +491,33 @@
                     }
                     if (typeof addCustomHLineValue === "function") addCustomHLineValue(ctxMenuPoint.price, true);
                     if (typeof showToast === "function") showToast(`🔔 已在 ${pStr} 设触价提醒水平线`);
+                } else if (act === "set_sl") {
+                    const slTargets = [];
+                    const elBtcSl = document.getElementById("btcSlPrice");
+                    if (elBtcSl) { elBtcSl.value = pStr; slTargets.push("开单计算器"); }
+                    const elPyrNewSl = document.getElementById("btcPyrNewSl");
+                    if (elPyrNewSl) { elPyrNewSl.value = pStr; slTargets.push("滚仓新SL"); }
+                    const elPyrSl0 = document.getElementById("btcPyrSl0");
+                    if (elPyrSl0 && !String(elPyrSl0.value || "").trim()) { elPyrSl0.value = pStr; }
+                    const elHubSl = document.getElementById("phActNewSl");
+                    if (elHubSl) { elHubSl.value = pStr; slTargets.push("滚仓沙盒"); }
+                    if (typeof calculateBtcLadder === "function") calculateBtcLadder();
+                    if (typeof calculateBtcPyramid === "function") calculateBtcPyramid();
+                    if (typeof window.pyrHubEvaluatePreview === "function") window.pyrHubEvaluatePreview();
+                    if (typeof window.refreshBtcOrderGuard === "function") window.refreshBtcOrderGuard();
+                    if (typeof renderAllLwPriceLines === "function") renderAllLwPriceLines();
+                    if (typeof showToast === "function") {
+                        showToast(`🛑 已将 ${pStr} 回填为止损 SL（${slTargets.join(" / ") || "主图联动"}）`);
+                    }
+                } else if (act === "set_tp") {
+                    const elBtcTp = document.getElementById("btcTpPrice");
+                    if (elBtcTp) elBtcTp.value = pStr;
+                    if (typeof calculateBtcLadder === "function") calculateBtcLadder();
+                    if (typeof window.refreshBtcOrderGuard === "function") window.refreshBtcOrderGuard();
+                    if (typeof renderAllLwPriceLines === "function") renderAllLwPriceLines();
+                    if (typeof showToast === "function") {
+                        showToast(`🎯 已将 ${pStr} 回填为目标止盈 TP（开单计算器 + 主图联动）`);
+                    }
                 } else if (act === "longpos") {
                     window.createPositionBoxAtPoint("longpos", ctxMenuPoint);
                 } else if (act === "shortpos") {

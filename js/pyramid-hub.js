@@ -751,11 +751,115 @@
                 const violList = closed.filter(x => x.hadViolation);
                 const cleanWr = cleanList.length ? ((cleanList.filter(x => x.netPnl > 0).length / cleanList.length) * 100).toFixed(0) + "%" : "--";
                 const violWr = violList.length ? ((violList.filter(x => x.netPnl > 0).length / violList.length) * 100).toFixed(0) + "%" : "--";
+
+                // 累计 R 资金曲线（按时间正序）
+                const chrono = closed.slice().reverse();
+                let cumR = 0;
+                let peakR = 0;
+                let maxDdR = 0;
+                const rPoints = [0];
+                chrono.forEach(t => {
+                    cumR += (Number(t.rMultiple) || 0);
+                    rPoints.push(cumR);
+                    if (cumR > peakR) peakR = cumR;
+                    const dd = peakR - cumR;
+                    if (dd > maxDdR) maxDdR = dd;
+                });
+                const svgW = 320;
+                const svgH = 76;
+                const padL = 8;
+                const padR = 8;
+                const padT = 8;
+                const padB = 10;
+                const plotW = svgW - padL - padR;
+                const plotH = svgH - padT - padB;
+                let minY = Math.min(0, ...rPoints);
+                let maxY = Math.max(0, ...rPoints);
+                if (maxY - minY < 0.5) {
+                    minY -= 0.5;
+                    maxY += 0.5;
+                }
+                const toX = (i) => padL + (rPoints.length > 1 ? (i / (rPoints.length - 1)) * plotW : plotW);
+                const toY = (v) => padT + ((maxY - v) / (maxY - minY)) * plotH;
+                const yZero = toY(0);
+                const linePts = rPoints.map((v, i) => `${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(" ");
+                const lastX = toX(rPoints.length - 1).toFixed(1);
+                const lastY = toY(rPoints[rPoints.length - 1]).toFixed(1);
+                const areaPts = `${padL.toFixed(1)},${yZero.toFixed(1)} ${linePts} ${lastX},${yZero.toFixed(1)}`;
+                const curveCol = cumR >= 0 ? "#10b981" : "#ef4444";
+                const curveFill = cumR >= 0 ? "rgba(16,185,129,0.16)" : "rgba(239,68,68,0.16)";
+
+                // 多空 & 纪律成本对比
+                const longList = closed.filter(x => x.side !== "SHORT");
+                const shortList = closed.filter(x => x.side === "SHORT");
+                const calcGroup = (arr) => {
+                    const cnt = arr.length;
+                    const w = arr.filter(x => x.netPnl > 0).length;
+                    const wr = cnt ? Math.round((w / cnt) * 100) + "%" : "--";
+                    const pnl = arr.reduce((a, b) => a + (Number(b.netPnl) || 0), 0);
+                    const r = arr.reduce((a, b) => a + (Number(b.rMultiple) || 0), 0);
+                    return { cnt, wr, pnl, r };
+                };
+                const gLong = calcGroup(longList);
+                const gShort = calcGroup(shortList);
+                const gClean = calcGroup(cleanList);
+                const gViol = calcGroup(violList);
+                const maxDiscAbs = Math.max(Math.abs(gClean.r), Math.abs(gViol.r), 0.5);
+                const fmtSignedUsd = (v) => `${v >= 0 ? "+$" : "-$"}${Math.abs(v).toFixed(1)}`;
+                const fmtSignedR = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}R`;
+                const barW = (rVal) => Math.max(8, Math.min(100, Math.round((Math.abs(rVal) / maxDiscAbs) * 100)));
+
                 statsEl.innerHTML = `
                     <div class="kpi-mini-box" style="padding:6px 8px;"><div class="kpi-mini-label">总平仓 / 胜率</div><div class="kpi-mini-val" style="font-size:13px;">${closed.length}笔 · ${((wins / closed.length) * 100).toFixed(0)}%</div></div>
                     <div class="kpi-mini-box" style="padding:6px 8px;"><div class="kpi-mini-label">累计净盈亏</div><div class="kpi-mini-val" style="font-size:13px; color:${totPnl >= 0 ? 'var(--neon-emerald)' : 'var(--neon-red)'};">${totPnl >= 0 ? '+$' : '-$'}${Math.abs(totPnl).toFixed(1)}</div></div>
                     <div class="kpi-mini-box" style="padding:6px 8px;"><div class="kpi-mini-label">累计 R 倍数</div><div class="kpi-mini-val" style="font-size:13px; color:${totR >= 0 ? 'var(--neon-emerald)' : 'var(--neon-red)'};">${totR >= 0 ? '+' : ''}${totR.toFixed(2)}R</div></div>
                     <div class="kpi-mini-box" style="padding:6px 8px;"><div class="kpi-mini-label">达标 vs 违规胜率</div><div class="kpi-mini-val" style="font-size:12px;">🟢${cleanWr} / 🚨${violWr}</div></div>
+                    <div style="grid-column:1/-1; padding:8px 10px; border-radius:8px; border:1px solid var(--border-color); background:rgba(15,23,42,0.28);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:10.5px; margin-bottom:4px; flex-wrap:wrap;">
+                            <span style="font-weight:700; color:var(--text-main);">📈 累计 R 资金曲线 (${closed.length}轮)</span>
+                            <span style="font-family:monospace; color:var(--text-muted);">当前 <b style="color:${curveCol};">${fmtSignedR(cumR)}</b> · 峰值 <b>+${peakR.toFixed(2)}R</b> · 回撤 <b style="color:#f87171;">-${maxDdR.toFixed(2)}R</b></span>
+                        </div>
+                        <svg viewBox="0 0 ${svgW} ${svgH}" width="100%" height="76" preserveAspectRatio="none" style="display:block; overflow:visible;">
+                            <line x1="${padL}" y1="${yZero.toFixed(1)}" x2="${svgW - padR}" y2="${yZero.toFixed(1)}" stroke="rgba(148,163,184,0.38)" stroke-width="1" stroke-dasharray="3,3" />
+                            <polygon points="${areaPts}" fill="${curveFill}" />
+                            <polyline points="${linePts}" fill="none" stroke="${curveCol}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+                            <circle cx="${lastX}" cy="${lastY}" r="3.2" fill="${curveCol}" stroke="#0f172a" stroke-width="1.2" />
+                        </svg>
+                        <div style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; margin-top:7px; padding-top:7px; border-top:1px dashed var(--border-color); font-size:10.5px;">
+                            <div style="display:flex; flex-direction:column; gap:4px;">
+                                <div style="color:var(--text-muted); font-weight:700;">⚔️ 多空战绩对比</div>
+                                <div style="display:flex; justify-content:space-between; font-family:monospace;">
+                                    <span>做多 (${gLong.cnt}笔 · ${gLong.wr})</span>
+                                    <b style="color:${gLong.r >= 0 ? 'var(--neon-emerald)' : 'var(--neon-red)'};">${fmtSignedR(gLong.r)}</b>
+                                </div>
+                                <div style="display:flex; justify-content:space-between; font-family:monospace;">
+                                    <span>做空 (${gShort.cnt}笔 · ${gShort.wr})</span>
+                                    <b style="color:${gShort.r >= 0 ? 'var(--neon-emerald)' : 'var(--neon-red)'};">${fmtSignedR(gShort.r)}</b>
+                                </div>
+                            </div>
+                            <div style="display:flex; flex-direction:column; gap:4px;">
+                                <div style="color:var(--text-muted); font-weight:700;">🛡️ 纪律成本对比</div>
+                                <div>
+                                    <div style="display:flex; justify-content:space-between; font-family:monospace;">
+                                        <span style="color:#34d399;">🟢 达标 (${gClean.cnt})</span>
+                                        <b style="color:${gClean.pnl >= 0 ? 'var(--neon-emerald)' : 'var(--neon-red)'};">${fmtSignedUsd(gClean.pnl)} (${fmtSignedR(gClean.r)})</b>
+                                    </div>
+                                    <div style="height:4px; border-radius:2px; background:rgba(148,163,184,0.16); margin-top:2px; overflow:hidden;">
+                                        <div style="height:100%; width:${gClean.cnt ? barW(gClean.r) : 0}%; background:${gClean.r >= 0 ? '#10b981' : '#ef4444'};"></div>
+                                    </div>
+                                </div>
+                                <div>
+                                    <div style="display:flex; justify-content:space-between; font-family:monospace;">
+                                        <span style="color:#f87171;">🚨 违规 (${gViol.cnt})</span>
+                                        <b style="color:${gViol.pnl >= 0 ? 'var(--neon-emerald)' : 'var(--neon-red)'};">${fmtSignedUsd(gViol.pnl)} (${fmtSignedR(gViol.r)})</b>
+                                    </div>
+                                    <div style="height:4px; border-radius:2px; background:rgba(148,163,184,0.16); margin-top:2px; overflow:hidden;">
+                                        <div style="height:100%; width:${gViol.cnt ? barW(gViol.r) : 0}%; background:${gViol.r >= 0 ? '#f59e0b' : '#ef4444'};"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 `;
             }
         }

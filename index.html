@@ -2376,7 +2376,7 @@
     <script src="./js/macro-calendar.js?v=20270103-v166"></script>
     <script src="./js/macro-intel.js?v=20261217-v129"></script>
     <script src="./js/daily-brief.js?v=20261212-v113"></script>
-    <script src="./js/orderbook-wall.js?v=20270103-v166"></script>
+    <script src="./js/orderbook-wall.js?v=20270103-v167"></script>
     <script src="./js/oi-subchart.js?v=20261209-v95"></script>
     <script src="./js/capital-radar.js?v=20261213-v117"></script>
     <script src="./js/options-expiry.js?v=20261209-v95"></script>
@@ -2390,13 +2390,13 @@
     <script src="./js/news-radar.js?v=20261213-v120"></script>
     <script src="./js/action-verdict.js?v=20261212-v114"></script>
     <script src="./js/key-levels.js?v=20270103-v166"></script>
-    <script src="./js/pyramid-hub.js?v=20270103-v165"></script>
+    <script src="./js/pyramid-hub.js?v=20270103-v167"></script>
     <script src="./js/rolling-nav-15m.js?v=20270103-v166"></script>
     <script src="./js/reversal-123.js?v=20261231-v158"></script>
     <script src="./js/wyckoff-stages.js?v=20261231-v158"></script>
     <script src="./js/discipline-journal.js?v=20261231-v154"></script>
     <script src="./js/whale-radar.js?v=20270103-v166"></script>
-    <script src="./js/chart-pro-tools.js?v=20270103-v166"></script>
+    <script src="./js/chart-pro-tools.js?v=20270103-v167"></script>
     <script src="./js/dual-chart-split.js?v=20270103-v166"></script>
     <script src="./js/classic-indicators.js?v=20270103-v166"></script>
     <script src="./js/pro-workspace-p1.js?v=20261231-v158"></script>
@@ -6913,6 +6913,7 @@ export default {
                 refreshWorkbenchKeyLevelsOnly();
             }
             renderDrawOverlay();
+            if (typeof window.syncChartWallLines === "function") window.syncChartWallLines();
         }
 
         function addCustomHLineValue(rawPrice, exitDrawMode = false) {
