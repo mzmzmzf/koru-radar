@@ -1233,45 +1233,6 @@
             : "";
 
         host.innerHTML = `
-            <div class="card" style="margin-bottom:10px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <span style="font-size:13.5px; font-weight:800; color:var(--text-main);">📊 ${isBtc ? "BTC" : "ETH"} 现货 ETF 历史净流走势 [${state.range}]</span>
-                        <span style="font-size:11.5px; color:#38bdf8; font-weight:700;">${curStats ? `累计净流: ${fmtUsdM(curStats.last.cum, false)} (${rows.length}个交易日)` : "同步中..."}</span>
-                    </div>
-                    <span style="font-size:10.5px; color:var(--text-muted);">${esc(srcLabel)}</span>
-                </div>
-
-                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
-                    <button type="button" class="btn-sm" style="${btnStyle(isBtc)}" onclick="setCryptoEtfAsset('btc')">₿ BTC 现货 ETF</button>
-                    <button type="button" class="btn-sm" style="${btnStyle(!isBtc)}" onclick="setCryptoEtfAsset('eth')">Ξ ETH 现货 ETF</button>
-                    <span style="width:1px; height:16px; background:var(--border-color); margin:0 2px;"></span>
-                    <button type="button" class="btn-sm" style="${btnStyle(state.range === "1M")}" onclick="setCryptoEtfRange('1M')">近1月</button>
-                    <button type="button" class="btn-sm" style="${btnStyle(state.range === "3M")}" onclick="setCryptoEtfRange('3M')">近3月</button>
-                    <button type="button" class="btn-sm" style="${btnStyle(state.range === "6M")}" onclick="setCryptoEtfRange('6M')">半年(6M)</button>
-                    <button type="button" class="btn-sm" style="${btnStyle(state.range === "ALL")}" onclick="setCryptoEtfRange('ALL')">全部</button>
-                    <span style="width:1px; height:16px; background:var(--border-color); margin:0 2px;"></span>
-                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "price")}" onclick="setCryptoEtfMode('price')">💰 柱+币价</button>
-                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "combo")}" onclick="setCryptoEtfMode('combo')">📊 柱+累计</button>
-                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "bar")}" onclick="setCryptoEtfMode('bar')">📶 柱状</button>
-                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "line")}" onclick="setCryptoEtfMode('line')">📈 累计折线</button>
-                    <label class="btn-sm" style="cursor:pointer; border-color:var(--neon-emerald); color:#34d399; margin:0;">
-                        📂 导入CSV
-                        <input type="file" accept=".csv,text/csv" style="display:none;" onchange="importCryptoEtfCsv(event)">
-                    </label>
-                    <button type="button" class="btn-sm" onclick="refreshCryptoDataHub(true)">${state.syncing ? "⏳ 同步中" : "🔄 刷新"}</button>
-                    <button type="button" class="btn-sm" onclick="toggleCryptoEtfZoom()" style="border-color:${state.zoomed ? "var(--neon-amber)" : "var(--neon-cyan)"}; color:${state.zoomed ? "#fbbf24" : "#67e8f9"};">${state.zoomed ? "🔍 还原视图" : "🔍 放大"}</button>
-                </div>
-
-                <div id="cryptoEtfHoverReadout" style="background:rgba(15,23,42,0.22); border:1px solid var(--border-color); border-radius:7px; padding:7px 10px; margin-bottom:8px;">
-                    ${buildHoverReadout(slice)}
-                </div>
-
-                <div style="background:rgba(15,23,42,0.16); border:1px solid var(--border-color); border-radius:8px; padding:8px;">
-                    ${renderEtfChartSvg(slice)}
-                </div>
-            </div>
-
             <div style="background:var(--bg-subtle); border:1px solid var(--border-color); border-left:3px solid ${radarBadge.color}; border-radius:10px; padding:10px 12px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -1311,6 +1272,45 @@
             ${renderStablecoinCard()}
             ${renderOnchainTier1Card()}
             ${renderCexReservesCard()}
+
+            <div class="card" style="margin-top:10px; margin-bottom:0;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span style="font-size:13.5px; font-weight:800; color:var(--text-main);">📊 ${isBtc ? "BTC" : "ETH"} 现货 ETF 历史净流走势 [${state.range}]</span>
+                        <span style="font-size:11.5px; color:#38bdf8; font-weight:700;">${curStats ? `累计净流: ${fmtUsdM(curStats.last.cum, false)} (${rows.length}个交易日)` : "同步中..."}</span>
+                    </div>
+                    <span style="font-size:10.5px; color:var(--text-muted);">${esc(srcLabel)}</span>
+                </div>
+
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+                    <button type="button" class="btn-sm" style="${btnStyle(isBtc)}" onclick="setCryptoEtfAsset('btc')">₿ BTC 现货 ETF</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(!isBtc)}" onclick="setCryptoEtfAsset('eth')">Ξ ETH 现货 ETF</button>
+                    <span style="width:1px; height:16px; background:var(--border-color); margin:0 2px;"></span>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.range === "1M")}" onclick="setCryptoEtfRange('1M')">近1月</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.range === "3M")}" onclick="setCryptoEtfRange('3M')">近3月</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.range === "6M")}" onclick="setCryptoEtfRange('6M')">半年(6M)</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.range === "ALL")}" onclick="setCryptoEtfRange('ALL')">全部</button>
+                    <span style="width:1px; height:16px; background:var(--border-color); margin:0 2px;"></span>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "price")}" onclick="setCryptoEtfMode('price')">💰 柱+币价</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "combo")}" onclick="setCryptoEtfMode('combo')">📊 柱+累计</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "bar")}" onclick="setCryptoEtfMode('bar')">📶 柱状</button>
+                    <button type="button" class="btn-sm" style="${btnStyle(state.chartMode === "line")}" onclick="setCryptoEtfMode('line')">📈 累计折线</button>
+                    <label class="btn-sm" style="cursor:pointer; border-color:var(--neon-emerald); color:#34d399; margin:0;">
+                        📂 导入CSV
+                        <input type="file" accept=".csv,text/csv" style="display:none;" onchange="importCryptoEtfCsv(event)">
+                    </label>
+                    <button type="button" class="btn-sm" onclick="refreshCryptoDataHub(true)">${state.syncing ? "⏳ 同步中" : "🔄 刷新"}</button>
+                    <button type="button" class="btn-sm" onclick="toggleCryptoEtfZoom()" style="border-color:${state.zoomed ? "var(--neon-amber)" : "var(--neon-cyan)"}; color:${state.zoomed ? "#fbbf24" : "#67e8f9"};">${state.zoomed ? "🔍 还原视图" : "🔍 放大"}</button>
+                </div>
+
+                <div id="cryptoEtfHoverReadout" style="background:rgba(15,23,42,0.22); border:1px solid var(--border-color); border-radius:7px; padding:7px 10px; margin-bottom:8px;">
+                    ${buildHoverReadout(slice)}
+                </div>
+
+                <div style="background:rgba(15,23,42,0.16); border:1px solid var(--border-color); border-radius:8px; padding:8px;">
+                    ${renderEtfChartSvg(slice)}
+                </div>
+            </div>
         `;
     }
 
