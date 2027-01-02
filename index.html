@@ -2390,7 +2390,7 @@
     <script src="./js/news-radar.js?v=20261213-v120"></script>
     <script src="./js/action-verdict.js?v=20261212-v114"></script>
     <script src="./js/key-levels.js"></script>
-    <script src="./js/pyramid-hub.js?v=20261212-v105"></script>
+    <script src="./js/pyramid-hub.js?v=20270103-v164"></script>
     <script src="./js/rolling-nav-15m.js"></script>
     <script src="./js/reversal-123.js?v=20261231-v158"></script>
     <script src="./js/wyckoff-stages.js?v=20261231-v158"></script>
@@ -2401,7 +2401,7 @@
     <script src="./js/classic-indicators.js?v=20261231-v158"></script>
     <script src="./js/pro-workspace-p1.js?v=20261231-v158"></script>
     <script src="./js/bar-replay.js?v=20261231-v141"></script>
-    <script src="./js/live-ws-feed.js?v=20261231-v154"></script>
+    <script src="./js/live-ws-feed.js?v=20270103-v164"></script>
     <script src="./js/mtf-matrix.js?v=20261231-v154"></script>
     <script src="./js/alert-center.js?v=20261231-v154"></script>
     <script>
@@ -2714,6 +2714,30 @@
                         wlSidebarQuoteMap[item.id] = { price: p, chgPct: chg, ts: Date.now() };
                     }
                 } else if (item.market === "US") {
+                    const tk = String(item.ticker || "").toUpperCase();
+                    const emCandidates = [];
+                    if (item.emSecId) emCandidates.push(item.emSecId);
+                    if (typeof resolveEastmoneyUsSecId === "function") {
+                        const resolved = await resolveEastmoneyUsSecId(tk).catch(() => "");
+                        if (resolved && !emCandidates.includes(resolved)) emCandidates.push(resolved);
+                    }
+                    [`105.${tk}`, `107.${tk}`, `106.${tk}`].forEach(c => { if (!emCandidates.includes(c)) emCandidates.push(c); });
+                    for (const secid of emCandidates) {
+                        const emUrl = "https://" + "push2.eastmoney.com" + `/api/qt/stock/get?secid=${encodeURIComponent(secid)}&fields=f43,f60,f170&fltt=2`;
+                        const emRes = typeof fetchJsonWithTimeout === "function"
+                            ? await fetchJsonWithTimeout(emUrl, 3500).catch(() => null)
+                            : (await smartFetchJson(emUrl, { timeoutMs: 3500 }).catch(() => null))?.data;
+                        const qd = emRes?.data;
+                        const p = Number(qd?.f43);
+                        const prev = Number(qd?.f60);
+                        const chgRaw = Number(qd?.f170);
+                        if (isFinite(p) && p > 0) {
+                            const chg = isFinite(chgRaw) ? chgRaw : ((isFinite(prev) && prev > 0) ? ((p - prev) / prev) * 100 : null);
+                            item.emSecId = secid;
+                            wlSidebarQuoteMap[item.id] = { price: p, chgPct: chg, ts: Date.now() };
+                            return;
+                        }
+                    }
                     const res = await smartFetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(item.ticker)}?interval=1d&range=2d`, { timeoutMs: 6000 });
                     const meta = res?.data?.chart?.result?.[0]?.meta;
                     const p = Number(meta?.regularMarketPrice);
@@ -2734,7 +2758,42 @@
                 return force || !q || (now - q.ts) > 12000;
             });
             if (!staleItems.length) return;
-            await Promise.allSettled(staleItems.map(item => fetchSingleWatchlistQuote(item)));
+            const okxItems = staleItems.filter(item => item.market === "OKX");
+            const otherItems = staleItems.filter(item => item.market !== "OKX");
+            const tasks = otherItems.map(item => fetchSingleWatchlistQuote(item));
+            if (okxItems.length) {
+                tasks.push((async () => {
+                    const unmatched = [];
+                    try {
+                        const batchUrl = "https://" + "www.okx.com" + "/api/v5/market/tickers?instType=SWAP";
+                        const res = await smartFetchJson(batchUrl, { timeoutMs: 6500 });
+                        const rows = Array.isArray(res?.data?.data) ? res.data.data : [];
+                        const byInst = new Map();
+                        rows.forEach(r => {
+                            if (r?.instId) byInst.set(String(r.instId).toUpperCase(), r);
+                        });
+                        const tsNow = Date.now();
+                        okxItems.forEach(item => {
+                            const instId = String(item.okxInstId || `${item.ticker}-USDT-SWAP`).toUpperCase();
+                            const row = byInst.get(instId);
+                            const p = parseFloat(row?.last);
+                            const open24 = parseFloat(row?.open24h);
+                            if (isFinite(p) && p > 0) {
+                                const chg = (isFinite(open24) && open24 > 0) ? ((p - open24) / open24) * 100 : null;
+                                wlSidebarQuoteMap[item.id] = { price: p, chgPct: chg, ts: tsNow };
+                            } else {
+                                unmatched.push(item);
+                            }
+                        });
+                    } catch (_) {
+                        unmatched.push(...okxItems);
+                    }
+                    if (unmatched.length) {
+                        await Promise.allSettled(unmatched.map(item => fetchSingleWatchlistQuote(item)));
+                    }
+                })());
+            }
+            await Promise.allSettled(tasks);
             renderWatchlistSidebar();
         }
 
@@ -12935,6 +12994,7 @@ export default {
                 return;
             }
             const { side, entryPrice, slPrice, liqPrice, leverage, rows } = cfg;
+            const dec = (Number.isInteger(cfg.dec) && cfg.dec >= 0 && cfg.dec <= 6) ? cfg.dec : 1;
             const isLong = side === "LONG";
             const validRows = (Array.isArray(rows) ? rows : [])
                 .filter(r => r && isFinite(r.price) && r.price > 0)
@@ -12953,10 +13013,12 @@ export default {
             const maxSafeLev = slDistRatio > 0 ? Math.max(1, Math.floor(1 / (slDistRatio + 0.01))) : null;
 
             const stateCls = slBeyondLiq ? "is-danger" : (isTight ? "is-warn" : "");
-            const pillCls = slBeyondLiq ? "tone-danger" : (isTight ? "tone-warn" : "tone-ok");
-            const pillTxt = slBeyondLiq
-                ? "💥 先强平后止损（止损无效）"
-                : (isTight ? `⚠️ 强平贴近止损（仅余 ${slToLiqPct.toFixed(2)}%）` : `✅ 先止损后强平（缓冲 +${slToLiqPct !== null ? slToLiqPct.toFixed(2) : "--"}%）`);
+            const pillCls = slBeyondLiq ? "tone-danger" : ((isTight || !hasSl) ? "tone-warn" : "tone-ok");
+            const pillTxt = !hasSl
+                ? "⚠️ 未设止损（仅展示强平参考）"
+                : (slBeyondLiq
+                    ? "💥 先强平后止损（止损无效）"
+                    : (isTight ? `⚠️ 强平贴近止损（仅余 ${slToLiqPct.toFixed(2)}%）` : `✅ 先止损后强平（缓冲 +${slToLiqPct !== null ? slToLiqPct.toFixed(2) : "--"}%）`));
 
             const rowsHtml = validRows.map(r => {
                 const diffPct = ((r.price - entryPrice) / entryPrice) * 100;
@@ -12966,18 +13028,18 @@ export default {
                 return `<div class="rpl-row ${rowCls}">
                     <span class="rpl-dot" style="background:${r.color || "#94a3b8"};"></span>
                     <span class="rpl-label">${r.label}</span>
-                    <span class="rpl-price">${r.price.toFixed(1)}</span>
+                    <span class="rpl-price">${r.price.toFixed(dec)}</span>
                     <span class="rpl-pct" style="color:${pctCol};">${pctStr}</span>
                 </div>`;
             }).join("");
 
             let footLeft = "";
             if (slBeyondLiq) {
-                footLeft = `<span style="color:var(--neon-red);">强平比止损早 <b>${Math.abs(slToLiqPts).toFixed(1)}</b> 点（${Math.abs(slToLiqPct).toFixed(2)}%），止损轮不到成交</span>`;
+                footLeft = `<span style="color:var(--neon-red);">强平比止损早 <b>${Math.abs(slToLiqPts).toFixed(dec)}</b> 点（${Math.abs(slToLiqPct).toFixed(2)}%），止损轮不到成交</span>`;
             } else if (isTight) {
-                footLeft = `<span style="color:var(--neon-amber);">止损距强平仅 <b>${slToLiqPts.toFixed(1)}</b> 点，剧烈插针易滑点穿仓</span>`;
+                footLeft = `<span style="color:var(--neon-amber);">止损距强平仅 <b>${slToLiqPts.toFixed(dec)}</b> 点，剧烈插针易滑点穿仓</span>`;
             } else if (slToLiqPts !== null) {
-                footLeft = `<span>止损在强平前 <b>${slToLiqPts.toFixed(1)}</b> 点触发（安全）</span>`;
+                footLeft = `<span>止损在强平前 <b>${slToLiqPts.toFixed(dec)}</b> 点触发（安全）</span>`;
             }
             const footRight = maxSafeLev
                 ? `<span>建议杠杆 <b style="color:${leverage > maxSafeLev ? "var(--neon-red)" : "var(--neon-emerald)"};">≤ ${maxSafeLev}x</b></span>`
@@ -12992,6 +13054,7 @@ export default {
                 ${(footLeft || footRight) ? `<div class="rpl-foot">${footLeft}${footRight}</div>` : ""}
             </div>`;
         }
+        window.renderRiskPriceLadder = renderRiskPriceLadder;
 
         function savePositionFormState(storageKey, ids, cleared) {
             try {

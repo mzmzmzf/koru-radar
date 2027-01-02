@@ -4,8 +4,9 @@
 // =========================================================================
 (function () {
     const BN_WS_MARKET_BASE = "wss://fstream.binance.com/market";
-    const OKX_WS_HOST = "ws.okx.com";
+    const OKX_WS_HOSTS = ["ws.okx.com", "wsaws.okx.com"];
     const OKX_WS_BIZ_PATH = "/ws/v5/business";
+    let okxWsHostIdx = 0;
 
     const BN_INT_MAP = {
         "1": "1m", "5": "5m", "15": "15m", "60": "1h",
@@ -159,15 +160,28 @@
         const tk = String(symObj?.ticker || "BTC").toUpperCase();
         const instId = symObj?._resolvedOkxInstId || symObj?.okxInstId || `${tk}-USDT-SWAP`;
         const channel = `candle${barCode}`;
-        const url = "wss://" + OKX_WS_HOST + OKX_WS_BIZ_PATH;
-        activeProvider = `OKX ${instId} ${barCode}`;
+        const host = OKX_WS_HOSTS[okxWsHostIdx % OKX_WS_HOSTS.length];
+        const hostTag = host.startsWith("wsaws") ? "AWS备用" : "主节点";
+        const url = "wss://" + host + OKX_WS_BIZ_PATH;
+        activeProvider = `OKX·${hostTag} ${instId} ${barCode}`;
         setWsBadge("connecting", activeProvider);
+
+        let opened = false;
+        let hostRotated = false;
+        const rotateHostIfNeeded = () => {
+            if (hostRotated || OKX_WS_HOSTS.length < 2) return;
+            if (!opened || reconnectAttempt >= 1) {
+                hostRotated = true;
+                okxWsHostIdx = (okxWsHostIdx + 1) % OKX_WS_HOSTS.length;
+            }
+        };
 
         try {
             const sock = new WebSocket(url);
             ws = sock;
             sock.onopen = () => {
                 if (ws !== sock) return;
+                opened = true;
                 reconnectAttempt = 0;
                 try {
                     sock.send(JSON.stringify({
@@ -210,9 +224,11 @@
                 if (ws !== sock) return;
                 ws = null;
                 clearTimers();
+                rotateHostIfNeeded();
                 scheduleReconnect();
             };
         } catch (_) {
+            rotateHostIfNeeded();
             scheduleReconnect();
         }
     }

@@ -363,7 +363,8 @@
         }
         // 4. 强平线红灯
         if (effSl > 0 && newLiq > 0 && (isLong ? effSl <= newLiq : effSl >= newLiq)) {
-            warnings.push(`💥 止损超出强平线 (${newLiq.toFixed(1)})，会先爆仓后止损`);
+            const decLiq = priceDecFor(hubState.activeSymbol, newAvg || addPrice);
+            warnings.push(`💥 止损超出强平线 (${newLiq.toFixed(decLiq)})，会先爆仓后止损`);
         }
 
         return {
@@ -403,7 +404,26 @@
                     <div>新止损锁盈: <b style="color:${sim.worstNet >= 0 ? 'var(--neon-emerald)' : 'var(--neon-red)'};">${sim.effSl > 0 ? (sim.worstNet >= 0 ? '+$' : '-$') + Math.abs(sim.worstNet).toFixed(1) : '未设SL'}</b></div>
                 </div>
                 ${verdictHtml}
+                <div id="phPreviewPriceLadder" style="margin-top:6px;"></div>
             `;
+            if (typeof window.renderRiskPriceLadder === "function") {
+                const rows = [
+                    { label: sim.isFirst ? "拟开仓价" : "新合成均价", price: sim.newAvg, color: "#a855f7", isEntry: true },
+                    { label: "新真实 BEP", price: sim.newBep, color: "#f59e0b" }
+                ];
+                if (liveP > 0) rows.push({ label: "当前现价", price: liveP, color: "#38bdf8" });
+                if (sim.effSl > 0) rows.push({ label: "新移动止损 SL", price: sim.effSl, color: "#ef4444" });
+                if (sim.newLiq > 0) rows.push({ label: `预估强平 (${pos.leverage}x)`, price: sim.newLiq, color: "#fb7185", isLiq: true });
+                window.renderRiskPriceLadder("phPreviewPriceLadder", {
+                    side: pos.side,
+                    entryPrice: sim.newAvg,
+                    slPrice: sim.effSl,
+                    liqPrice: sim.newLiq,
+                    leverage: pos.leverage,
+                    dec,
+                    rows
+                });
+            }
         } else if (activeActionTab === "REDUCE") {
             if (m.qty <= 0 || px <= 0 || qty <= 0) {
                 box.innerHTML = `<div style="color:var(--text-muted); font-size:11px;">输入分批止盈价与减仓数量，系统自动核算本笔兑现利润与剩余持仓。</div>`;
@@ -424,7 +444,25 @@
             const ratchetWarn = loosened
                 ? `<div style="color:var(--neon-red); font-weight:800; margin-top:4px;">⛔ 单向不回退防呆拦截：${m.isLong ? "做多锁利线只升不降" : "做空锁利线只降不升"}！当前已收紧至 ${Number(pos.currentSl).toFixed(dec)}，严禁往回拉。</div>`
                 : `<div style="color:var(--neon-emerald); font-size:10.5px; margin-top:3px;">🔒 符合单向锁利纪律（${m.isLong ? "只升不降" : "只降不升"}）</div>`;
-            box.innerHTML = `<div style="font-family:monospace; font-size:11px;">移动止损至 <b>${newSl.toFixed(dec)}</b>（距现价缓冲 <b>${buf.toFixed(2)}%</b>）· 最坏净锁盈 <b style="color:${worst >= 0 ? 'var(--neon-emerald)' : 'var(--neon-red)'};">${worst >= 0 ? '+$' : '-$'}${Math.abs(worst).toFixed(1)}</b></div>${ratchetWarn}`;
+            box.innerHTML = `<div style="font-family:monospace; font-size:11px;">移动止损至 <b>${newSl.toFixed(dec)}</b>（距现价缓冲 <b>${buf.toFixed(2)}%</b>）· 最坏净锁盈 <b style="color:${worst >= 0 ? 'var(--neon-emerald)' : 'var(--neon-red)'};">${worst >= 0 ? '+$' : '-$'}${Math.abs(worst).toFixed(1)}</b></div>${ratchetWarn}<div id="phPreviewPriceLadder" style="margin-top:6px;"></div>`;
+            if (typeof window.renderRiskPriceLadder === "function") {
+                const rows = [
+                    { label: "当前均价", price: m.avg, color: "#a855f7", isEntry: true },
+                    { label: m.zeroFee ? "真实 BEP (0费)" : "真实 BEP", price: m.bep, color: "#f59e0b" }
+                ];
+                if (liveP > 0) rows.push({ label: "当前现价", price: liveP, color: "#38bdf8" });
+                rows.push({ label: "拟移止损 SL", price: newSl, color: "#ef4444" });
+                if (m.liq > 0) rows.push({ label: `预估强平 (${pos.leverage}x)`, price: m.liq, color: "#fb7185", isLiq: true });
+                window.renderRiskPriceLadder("phPreviewPriceLadder", {
+                    side: pos.side,
+                    entryPrice: m.avg,
+                    slPrice: newSl,
+                    liqPrice: m.liq,
+                    leverage: pos.leverage,
+                    dec,
+                    rows
+                });
+            }
         } else {
             if (m.qty <= 0 || px <= 0) {
                 box.innerHTML = `<div style="color:var(--text-muted); font-size:11px;">输入最终平仓价，结清当前 ${sym} 滚仓周期并计入复盘胜率统计。</div>`;
@@ -646,7 +684,26 @@
                 <div class="kpi-mini-box"><div class="kpi-mini-label">距 BEP 安全垫 (红线 ${pos.minCushionPct}%)</div><div class="kpi-mini-val" style="font-size:14px; color:${bufCol};">${m.qty > 0 ? m.cushionToBepPct.toFixed(2) + '%' : '--'}</div><div class="kpi-mini-sub">移动SL: ${m.sl > 0 ? m.sl.toFixed(dec) : '未设'} · 锁盈 ${m.sl > 0 && m.qty > 0 ? (m.worstNetAtSl >= 0 ? '+$' : '-$') + Math.abs(m.worstNetAtSl).toFixed(1) : '--'}</div></div>
                 <div class="kpi-mini-box"><div class="kpi-mini-label">综合浮盈 / 实时 R</div><div class="kpi-mini-val" style="font-size:14px; color:${pnlCol};">${m.qty > 0 ? (m.totalPnl >= 0 ? '+$' : '-$') + Math.abs(m.totalPnl).toFixed(1) : '--'}</div><div class="kpi-mini-sub">${m.qty > 0 ? (m.curR >= 0 ? '+' : '') + m.curR.toFixed(2) + 'R (基准1R=$' + pos.initialRiskUsd + ')' : '开底仓后实时跟踪'}</div></div>
                 ${disciplineStripHtml}
+                ${m.qty > 0 ? '<div id="phCurrentPosPriceLadder" style="grid-column:1/-1;"></div>' : ''}
             `;
+            if (m.qty > 0 && typeof window.renderRiskPriceLadder === "function") {
+                const rows = [
+                    { label: "真实均价", price: m.avg, color: "#a855f7", isEntry: true },
+                    { label: m.zeroFee ? "真实 BEP (0费)" : "真实 BEP", price: m.bep, color: "#f59e0b" }
+                ];
+                if (liveP > 0) rows.push({ label: "当前现价", price: liveP, color: "#38bdf8" });
+                if (m.sl > 0) rows.push({ label: "当前移动 SL", price: m.sl, color: "#ef4444" });
+                if (m.liq > 0) rows.push({ label: `预估强平 (${pos.leverage}x)`, price: m.liq, color: "#fb7185", isLiq: true });
+                window.renderRiskPriceLadder("phCurrentPosPriceLadder", {
+                    side: pos.side,
+                    entryPrice: m.avg,
+                    slPrice: m.sl,
+                    liqPrice: m.liq,
+                    leverage: pos.leverage,
+                    dec,
+                    rows
+                });
+            }
         }
 
         // 4. 逐笔成交明细
