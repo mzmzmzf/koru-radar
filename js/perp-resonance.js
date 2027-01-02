@@ -401,6 +401,20 @@
             };
         }
 
+        if (negCount >= Math.ceil(validFunding.length * 0.6) && oiWeighted8h !== null && oiWeighted8h < 0) {
+            return {
+                syncedCount,
+                totalOi,
+                totalVol,
+                oiWeighted8h,
+                badge: '🟢 偏空负费率占优',
+                tone: '#34d399',
+                bg: 'rgba(52,211,153,0.11)',
+                border: 'rgba(52,211,153,0.34)',
+                text: `${negCount}/${validFunding.length} 所转负（OI 加权 ${fmtRatePct(oiWeighted8h)}），空头情绪占优但尚未极端，支撑位谨慎追空、结合现货 CVD 观察。`
+            };
+        }
+
         if (posCount >= Math.ceil(validFunding.length * 0.6) && oiWeighted8h !== null && oiWeighted8h >= 0.00015) {
             return {
                 syncedCount,

@@ -533,7 +533,7 @@
             <div class="kpi-mini-box" style="border-top:2px solid ${domCol}; cursor:pointer;" onclick="toggleDomPlaybookModal(true)" title="点击查看 BTC.D × USDT.D 四象限实战打法对照表">
                 <div class="kpi-mini-label" style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
                     <span>🌐 BTC.D × USDT.D</span>
-                    <span style="font-size:9.5px; color:var(--neon-cyan); font-weight:700;">📖 4象限打法</span>
+                    <span style="font-size:9.5px; color:var(--neon-cyan); font-weight:700; white-space:nowrap; flex-shrink:0;">📖 4象限打法</span>
                 </div>
                 <div class="kpi-mini-val" style="color:${domCol}; font-size:14px;">BTC ${btcDomTxt} · U ${usdtDomTxt}</div>
                 <div class="kpi-mini-sub">${domQ.action} · 总市值 ${mcapTxt}${mcapChgTxt}</div>

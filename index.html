@@ -14,6 +14,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="./styles/main.css?v=20270101-v163">
+    <style>
+        .news-radar-scroll { scrollbar-width: thin; scrollbar-color: rgba(148,163,184,0.32) transparent; }
+        .news-radar-scroll::-webkit-scrollbar { width: 6px; }
+        .news-radar-scroll::-webkit-scrollbar-track { background: transparent; }
+        .news-radar-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.32); border-radius: 999px; }
+        .news-radar-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148,163,184,0.55); }
+    </style>
 </head>
 <body>
 
@@ -2377,7 +2384,7 @@
     <script src="./js/indicators.js?v=20261206-v91"></script>
     <script src="./js/pyramid-math.js?v=20270103-v166"></script>
     <script src="./js/macro-calendar.js?v=20270103-v166"></script>
-    <script src="./js/macro-intel.js?v=20270103-v168"></script>
+    <script src="./js/macro-intel.js?v=20270103-v174"></script>
     <script src="./js/daily-brief.js?v=20270103-v168"></script>
     <script src="./js/orderbook-wall.js?v=20270103-v167"></script>
     <script src="./js/oi-subchart.js?v=20261209-v95"></script>
@@ -2386,11 +2393,11 @@
     <script src="./js/chart-verdict.js?v=20261216-v125"></script>
     <script src="./js/kospi-flow.js?v=20261213-v118"></script>
     <script src="./js/btc-turn-radar.js?v=20261217-v129"></script>
-    <script src="./js/crypto-data-hub.js?v=20270103-v172"></script>
+    <script src="./js/crypto-data-hub.js?v=20270103-v174"></script>
     <script src="./js/crypto-order-guard.js?v=20270103-v165"></script>
     <script src="./js/pyramid-blueprint.js?v=20261212-v105"></script>
     <script src="./js/main-chart-cvd-oi.js?v=20270103-v166"></script>
-    <script src="./js/news-radar.js?v=20261213-v120"></script>
+    <script src="./js/news-radar.js?v=20270103-v174"></script>
     <script src="./js/action-verdict.js?v=20270103-v168"></script>
     <script src="./js/key-levels.js?v=20270103-v166"></script>
     <script src="./js/pyramid-hub.js?v=20270103-v167"></script>
@@ -2407,7 +2414,7 @@
     <script src="./js/live-ws-feed.js?v=20270103-v165"></script>
     <script src="./js/mtf-matrix.js?v=20261231-v154"></script>
     <script src="./js/alert-center.js?v=20261231-v154"></script>
-    <script src="./js/perp-resonance.js?v=20270103-v170"></script>
+    <script src="./js/perp-resonance.js?v=20270103-v174"></script>
     <script>
         const LEGACY_WORKERS_DEV_URL = "https://quant-relay.zhefeng0513.workers.dev";
         const LW_CDN_SOURCES = [
@@ -12840,9 +12847,9 @@ export default {
                     <div class="kpi-mini-val" style="color:${vixSafe ? 'var(--neon-cyan)' : 'var(--neon-amber)'};">${vix > 0 ? vix.toFixed(2) : '--'}</div>
                     <div class="kpi-mini-sub">${vix > 25 ? '🚨 波动剧烈 · 减杠杆' : (vix > 20 ? '⚠️ 情绪偏紧' : '🟢 常规波动区间')}</div>
                 </div>
-                <div class="kpi-mini-box" style="border-top:2px solid var(--neon-amber);">
+                <div class="kpi-mini-box" style="border-top:2px solid ${fngVal !== null && fngVal <= 25 ? 'var(--neon-red)' : (fngVal !== null && fngVal <= 45 ? 'var(--neon-amber)' : 'var(--neon-emerald)')};">
                     <div class="kpi-mini-label">🧭 加密恐慌贪婪指数</div>
-                    <div class="kpi-mini-val" style="color:${latestFngData?.color || fngInfo?.color || 'var(--text-main)'};">${fngVal !== null ? `${fngVal} (${fngLabel})` : '--'}</div>
+                    <div class="kpi-mini-val" style="color:${fngVal !== null ? (fngVal <= 25 ? 'var(--neon-red)' : (fngVal <= 45 ? 'var(--neon-amber)' : (fngVal >= 75 ? 'var(--neon-red)' : 'var(--neon-emerald)'))) : 'var(--text-main)'};">${fngVal !== null ? `${fngVal} (${fngLabel})` : '--'}</div>
                     <div class="kpi-mini-sub">极度恐慌防接飞刀 · 极度贪婪防清算 · Alternative.me</div>
                 </div>
                 <div class="kpi-mini-box" style="border-top:2px solid ${sentSafe ? 'var(--neon-emerald)' : 'var(--neon-red)'};">

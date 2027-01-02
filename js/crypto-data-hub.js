@@ -5,6 +5,21 @@
 
 (function () {
     const CSV_OVERRIDE_KEY = "quant_crypto_etf_csv_v1";
+    const PRICE_CACHE_KEY = "quant_crypto_etf_px_cache_v1";
+    const PRICE_CACHE_TTL_MS = 2 * 3600 * 1000;
+
+    function loadCachedPriceMap() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(PRICE_CACHE_KEY) || "null");
+            if (raw && raw.ts && (Date.now() - raw.ts) < PRICE_CACHE_TTL_MS && raw.map) {
+                return { btc: raw.map.btc || {}, eth: raw.map.eth || {} };
+            }
+        } catch (_) {}
+        return { btc: {}, eth: {} };
+    }
+    function saveCachedPriceMap(map) {
+        try { localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ ts: Date.now(), map })); } catch (_) {}
+    }
     const SUBTAB_STORAGE_KEY = "quant_crypto_subtab_v1";
 
     const state = {
@@ -19,7 +34,7 @@
         ethRows: [],
         btcIssuers: ["IBIT", "FBTC", "BITB", "ARKB", "BTCO", "EZBC", "BRRR", "HODL", "BTCW", "GBTC", "BTC"],
         ethIssuers: ["ETHA", "FETH", "ETHW", "CETH", "ETHV", "QETH", "EZET", "ETHE", "ETH"],
-        priceMap: { btc: {}, eth: {} },
+        priceMap: loadCachedPriceMap(),
         stableRows: [],
         stableBreakdown: null,
         onchain: null,
@@ -389,10 +404,11 @@
         const hrUrl = new URL("/api/v1/mining/hashrate/3d", mempoolBase).toString();
         const txVolUrl = new URL("/charts/estimated-transaction-volume?timespan=5days&format=json&cors=true", bcBase).toString();
         const minersRevUrl = new URL("/charts/miners-revenue?timespan=5days&format=json&cors=true", bcBase).toString();
-        const [fees, mp, hrData, txVolChart, minersRevChart, bcStats] = await Promise.all([
+        const [fees, mp, hrData, recentBlocks, txVolChart, minersRevChart, bcStats] = await Promise.all([
             getJson(mempoolBase + "/api/v1/fees/recommended"),
             getJson(mempoolBase + "/api/mempool"),
             getJson(hrUrl),
+            getJson(mempoolBase + "/api/v1/blocks"),
             getJson(txVolUrl),
             getJson(minersRevUrl),
             getJson(bcBase + "/stats?cors=true")
@@ -470,6 +486,13 @@
             next.minersRevUsdM = resolvedMinersM;
             updated = true;
         }
+        if (Array.isArray(recentBlocks) && recentBlocks.length >= 3) {
+            const avgTx = recentBlocks.reduce((s, b) => s + (Number(b && b.tx_count) || 0), 0) / recentBlocks.length;
+            if (avgTx > 100) {
+                next.estTxCount24h = Math.round(avgTx * 144);
+                updated = true;
+            }
+        }
         if (updated) {
             next.updatedAt = new Date().toISOString().slice(0, 10);
             state.onchain = next;
@@ -539,10 +562,41 @@
                         }
                     });
                     state.priceMap[asset] = map;
+                    saveCachedPriceMap(state.priceMap);
                     return;
                 }
             } catch (_) {}
         }
+        // OKX 日线自动兜底（避免币安偶发超时导致柱+币价退回累计线）
+        try {
+            const instId = asset === "eth" ? "ETH-USDT-SWAP" : "BTC-USDT-SWAP";
+            const okxUrl = `https://www.okx.com/api/v5/market/candles?instId=${instId}&bar=1Dutc&limit=300`;
+            let json = null;
+            if (typeof smartFetchJson === "function") {
+                try {
+                    const r = await smartFetchJson(okxUrl, { timeoutMs: 7000 });
+                    if (r && r.data) json = r.data;
+                } catch (_) {}
+            }
+            if (!json) {
+                const resp = await fetch(okxUrl);
+                if (resp.ok) json = await resp.json();
+            }
+            const okxRows = json && Array.isArray(json.data) ? json.data : [];
+            if (okxRows.length >= 20) {
+                const map = {};
+                okxRows.forEach(k => {
+                    const ts = Number(k[0]);
+                    const closePx = Number(k[4]);
+                    if (Number.isFinite(ts) && Number.isFinite(closePx) && closePx > 0) {
+                        const iso = new Date(ts).toISOString().slice(0, 10);
+                        map[iso] = closePx;
+                    }
+                });
+                state.priceMap[asset] = map;
+                saveCachedPriceMap(state.priceMap);
+            }
+        } catch (_) {}
     }
 
     function fmtAxisPrice(px) {
@@ -950,8 +1004,14 @@
         const hashEhs = (Number.isFinite(rawHash) && rawHash >= 100) ? rawHash : null;
         const rawSent = Number(oc.estBtcSent24h);
         const btcSent = (Number.isFinite(rawSent) && rawSent >= 5000) ? rawSent : null;
+        const rawTx24h = Number(oc.estTxCount24h);
+        const tx24h = (Number.isFinite(rawTx24h) && rawTx24h >= 10000) ? rawTx24h : null;
         const rawMiners = Number(oc.minersRevUsdM);
-        const minersM = (Number.isFinite(rawMiners) && rawMiners >= 1) ? rawMiners : null;
+        const liveBtcPx = Number(state.derivSnap?.btcPx) || Number(cb?.bnPx) || 0;
+        const minersM = (Number.isFinite(rawMiners) && rawMiners >= 1)
+            ? rawMiners
+            : (liveBtcPx > 10000 ? Math.round(((450 * liveBtcPx) / 1e6) * 10) / 10 : null);
+        const minersIsEst = !(Number.isFinite(rawMiners) && rawMiners >= 1) && minersM !== null;
 
         const cbBadge = cb
             ? (cb.pct >= 0.05
@@ -1000,14 +1060,14 @@
                         <div style="font-size:10px; color:var(--text-muted);">${mpCnt !== null ? `待确认 ${mpCnt.toLocaleString()} 笔 · ${feeBadge.txt}` : feeBadge.txt}</div>
                     </div>
                     <div style="background:rgba(15,23,42,0.14); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
-                        <div style="font-size:10px; color:var(--text-muted);">24H 链上真实转移量</div>
-                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:var(--neon-cyan);">${btcSent !== null ? `${btcSent.toLocaleString()} BTC` : "--"}</div>
-                        <div style="font-size:10px; color:var(--text-muted);">剔除找零后的真实链上结算</div>
+                        <div style="font-size:10px; color:var(--text-muted);">${btcSent !== null ? "24H 链上真实转移量" : "24H 链上估算结算笔数"}</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:var(--neon-cyan);">${btcSent !== null ? `${btcSent.toLocaleString()} BTC` : (tx24h !== null ? `${(tx24h / 10000).toFixed(1)}万 笔` : "--")}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">${btcSent !== null ? "剔除找零后的真实链上结算" : "mempool.space 近期出块均值估算"}</div>
                     </div>
                     <div style="background:rgba(15,23,42,0.14); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
                         <div style="font-size:10px; color:var(--text-muted);">全网算力 / 矿工24H收入</div>
                         <div style="font-size:15px; font-weight:800; font-family:monospace; color:var(--text-main);">${hashEhs !== null ? `${hashEhs} EH/s` : "--"}</div>
-                        <div style="font-size:10px; color:var(--text-muted);">${minersM !== null ? `矿工日产值 $${minersM.toFixed(1)}M` : "衡量矿工基本盘与抛压基线"}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">${minersM !== null ? `矿工日产值 ${minersIsEst ? "~" : ""}$${minersM.toFixed(1)}M${minersIsEst ? " (450 BTC/日)" : ""}` : "衡量矿工基本盘与抛压基线"}</div>
                     </div>
                 </div>
             </div>
@@ -1261,9 +1321,9 @@
                         <div style="font-size:10px; color:var(--text-muted);">机构风向标</div>
                     </div>
                     <div style="background:rgba(15,23,42,0.18); border:1px solid var(--border-color); border-radius:7px; padding:7px 9px;">
-                        <div style="font-size:10px; color:var(--text-muted);">ETH ETF (5D) · 轮动对照</div>
-                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:${ethStats && ethStats.sum5 >= 0 ? "#10b981" : "#ef4444"};">${ethStats ? fmtUsdM(ethStats.sum5) : "--"}</div>
-                        <div style="font-size:10px; color:var(--text-muted);">ETH/BTC ${state.derivSnap && state.derivSnap.ethBtc ? state.derivSnap.ethBtc.toFixed(5) : "--"}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">${ethStats ? "ETH ETF (5D) · 轮动对照" : "ETH 24H · 轮动对照"}</div>
+                        <div style="font-size:15px; font-weight:800; font-family:monospace; color:${ethStats ? (ethStats.sum5 >= 0 ? "#10b981" : "#ef4444") : (state.derivSnap && state.derivSnap.ethChg >= 0 ? "#10b981" : "#ef4444")};">${ethStats ? fmtUsdM(ethStats.sum5) : (state.derivSnap && state.derivSnap.ethChg !== null ? `${state.derivSnap.ethChg >= 0 ? "+" : ""}${state.derivSnap.ethChg.toFixed(2)}%` : "--")}</div>
+                        <div style="font-size:10px; color:var(--text-muted);">ETH/BTC ${state.derivSnap && state.derivSnap.ethBtc ? state.derivSnap.ethBtc.toFixed(5) : "--"}${ethStats ? "" : " · ETH ETF待更新"}</div>
                     </div>
                 </div>
             </div>

@@ -475,7 +475,7 @@
                 <button type="button" class="btn-sm" style="${pillStyle("crypto", false)}" onclick="setCrossNewsFilter('crypto')">₿ 加密核心催化</button>
                 <button type="button" class="btn-sm" style="${pillStyle("cross_risk", false)}" onclick="setCrossNewsFilter('cross_risk')">⚡ 跨市场突发风险</button>
             </div>
-            <div style="display:flex; flex-direction:column; gap:6px; max-height:440px; overflow-y:auto; padding-right:2px;">
+            <div class="news-radar-scroll" style="display:flex; flex-direction:column; gap:6px; max-height:440px; overflow-y:auto; padding-right:4px;">
                 ${rowsHtml || `<div style="font-size:11px; color:var(--text-muted); padding:10px;">该分类暂无最新快讯。</div>`}
             </div>
         `;
