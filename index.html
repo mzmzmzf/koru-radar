@@ -1028,6 +1028,9 @@
     <!-- ========================================================================= -->
     <main class="view-panel" id="view-macro">
         <div class="card" id="dailyActionVerdictCard" style="border-top: 3px solid var(--neon-emerald);"></div>
+
+        <div class="card" id="crossMarketNewsRadarCard" style="border-top: 3px solid var(--neon-cyan);"></div>
+
         <div class="card" style="border-top: 3px solid var(--neon-cyan);">
             <div class="card-title" style="flex-wrap:wrap; gap:8px;">
                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -1043,8 +1046,6 @@
             <div id="macroKpiGrid" class="macro-kpi-grid"></div>
         </div>
 
-        <div class="card" id="crossMarketNewsRadarCard" style="border-top: 3px solid var(--neon-cyan);"></div>
-
         <div class="card">
             <div class="card-title" style="flex-wrap:wrap; gap:6px;">
                 <span>⚡ 快速直达作战入口</span>
@@ -1052,6 +1053,7 @@
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button type="button" class="btn-sm" onclick="jumpToBtcChart(false)" style="padding:7px 12px; font-weight:700; border-color:var(--neon-emerald); color:#34d399;">📈 去 BTC 主图</button>
+                <button type="button" class="btn-sm" onclick="jumpToEwyChart()" style="padding:7px 12px; font-weight:700; border-color:#a78bfa; color:#c4b5fd;">📈 去 EWY 主图</button>
                 <button type="button" class="btn-sm" onclick="jumpToKoruChart()" style="padding:7px 12px; font-weight:700; border-color:var(--neon-cyan); color:var(--neon-cyan);">📈 去 KORU 主图</button>
                 <button type="button" class="btn-sm" onclick="switchMainTab('btc'); switchBtcOrderMode('PYRAMID');" style="padding:7px 12px; font-weight:700; border-color:var(--neon-amber); color:var(--neon-amber);">🚀 BTC 5:3:2 滚仓与鲸鱼</button>
                 <button type="button" class="btn-sm" onclick="switchMainTab('koru'); switchKoruSubTabById('fx');" style="padding:7px 12px; font-weight:700; color:var(--text-main);">💱 KORU 汇率与衍生品明细</button>
@@ -12768,6 +12770,17 @@ export default {
             if (subId === "overview" || subId === "analytics" || subId === "trench") {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
+        }
+
+        function jumpToEwyChart() {
+            if (typeof syncChartControlButtons === "function") syncChartControlButtons();
+            if (typeof selectWatchlistSymbol === "function") selectWatchlistSymbol("OKX:EWY");
+            switchMainTab("chart");
+            setTimeout(() => {
+                if (typeof renderAllLwPriceLines === "function") renderAllLwPriceLines();
+                if (typeof syncQuickDockUI === "function") syncQuickDockUI();
+            }, 120);
+            showToast("📈 已切换至 EWY K线主图");
         }
 
         function jumpToKoruChart() {
