@@ -428,7 +428,7 @@
     function startPolling() {
         stopPolling();
         pollTimer = setInterval(() => {
-            if (state.isOpen) {
+            if (state.isOpen && document.visibilityState === "visible") {
                 fetchOrderbookWalls();
             }
         }, 8000);

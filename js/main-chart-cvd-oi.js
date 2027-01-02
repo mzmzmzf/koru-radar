@@ -35,12 +35,28 @@
         return m[String(interval || "").trim()] || "1h";
     }
 
+    function sanitizeSeriesPoints(rows) {
+        if (!Array.isArray(rows) || !rows.length) return [];
+        const byTime = new Map();
+        for (let i = 0; i < rows.length; i++) {
+            const r = rows[i];
+            if (!r) continue;
+            const t = Number(r.time);
+            const v = Number(r.value);
+            if (!Number.isFinite(t) || !Number.isFinite(v)) continue;
+            byTime.set(t, v);
+        }
+        return Array.from(byTime.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map(([time, value]) => ({ time, value }));
+    }
+
     function projectSeriesToPriceEnvelope(rawRows, targetMin, targetMax) {
-        if (!Array.isArray(rawRows) || rawRows.length < 2) return [];
+        const clean = sanitizeSeriesPoints(rawRows);
+        if (clean.length < 2) return [];
         let vMin = Infinity, vMax = -Infinity;
-        for (let i = 0; i < rawRows.length; i++) {
-            const v = Number(rawRows[i].value);
-            if (!Number.isFinite(v)) continue;
+        for (let i = 0; i < clean.length; i++) {
+            const v = clean[i].value;
             if (v < vMin) vMin = v;
             if (v > vMax) vMax = v;
         }
@@ -48,11 +64,10 @@
         const vSpan = vMax - vMin;
         const tSpan = Math.max(1e-9, targetMax - targetMin);
         const tMid = (targetMin + targetMax) / 2;
-        return rawRows.map(r => {
-            const v = Number(r.value);
-            const norm = vSpan > 1e-12 ? ((v - vMin) / vSpan) : 0.5;
+        return clean.map(r => {
+            const norm = vSpan > 1e-12 ? ((r.value - vMin) / vSpan) : 0.5;
             return {
-                time: Number(r.time),
+                time: r.time,
                 value: vSpan > 1e-12 ? (targetMin + norm * tSpan) : tMid
             };
         });

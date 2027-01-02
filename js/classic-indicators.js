@@ -41,6 +41,22 @@
     let lastCandles = [];
     let lastRsiMap = new Map();
 
+    function sanitizeSeriesPoints(rows) {
+        if (!Array.isArray(rows) || !rows.length) return [];
+        const byTime = new Map();
+        for (let i = 0; i < rows.length; i++) {
+            const r = rows[i];
+            if (!r) continue;
+            const t = Number(r.time);
+            const v = Number(r.value);
+            if (!Number.isFinite(t) || !Number.isFinite(v)) continue;
+            byTime.set(t, v);
+        }
+        return Array.from(byTime.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map(([time, value]) => ({ time, value }));
+    }
+
     function calcEmaArr(vals, period) {
         const out = [];
         const k = 2 / (period + 1);
@@ -284,7 +300,7 @@
             if (s) {
                 try {
                     s.applyOptions({ title: `${cfg.type}${cfg.period}` });
-                    s.setData(candles.map((c, i) => arr[i] !== null ? { time: c.time, value: arr[i] } : null).filter(Boolean));
+                    s.setData(sanitizeSeriesPoints(candles.map((c, i) => arr[i] !== null ? { time: c.time, value: arr[i] } : null)));
                 } catch (_) {}
             }
             latestVals.push({ label: `${cfg.type}${cfg.period}`, val: arr[arr.length - 1] });
@@ -306,15 +322,15 @@
         const suppressed = !!window.isCleanChartView;
 
         if (vwapSeries) {
-            try { vwapSeries.setData((showVwap && !suppressed && lastCandles.length) ? computeVwap(lastCandles) : []); } catch (_) {}
+            try { vwapSeries.setData((showVwap && !suppressed && lastCandles.length) ? sanitizeSeriesPoints(computeVwap(lastCandles)) : []); } catch (_) {}
         }
         if (bollUpperSeries && bollMidSeries && bollLowerSeries) {
             if (showBoll && !suppressed && lastCandles.length >= 20) {
                 const b = computeBoll(lastCandles, 20, 2);
                 try {
-                    bollUpperSeries.setData(b.upper);
-                    bollMidSeries.setData(b.mid);
-                    bollLowerSeries.setData(b.lower);
+                    bollUpperSeries.setData(sanitizeSeriesPoints(b.upper));
+                    bollMidSeries.setData(sanitizeSeriesPoints(b.mid));
+                    bollLowerSeries.setData(sanitizeSeriesPoints(b.lower));
                 } catch (_) {}
             } else {
                 try {
@@ -336,7 +352,7 @@
                 rsiPane.style.height = "112px";
                 ensureRsiChart();
                 if (rsiChart && rsiLineSeries && lastCandles.length > 15) {
-                    const rsiRows = computeRsi(lastCandles, 14);
+                    const rsiRows = sanitizeSeriesPoints(computeRsi(lastCandles, 14));
                     lastRsiMap = new Map(rsiRows.map(r => [r.time, r.value]));
                     try {
                         rsiLineSeries.setData(rsiRows);

@@ -1075,7 +1075,19 @@
 
         if (isOpen) {
             window.refreshDualSplitChart(true);
-            refreshTimer = setInterval(() => window.refreshDualSplitChart(false), 18000);
+            refreshTimer = setInterval(() => {
+                if (document.visibilityState === "visible") {
+                    window.refreshDualSplitChart(false);
+                }
+            }, 18000);
+            if (!window.__dualSplitVisBound) {
+                window.__dualSplitVisBound = true;
+                document.addEventListener("visibilitychange", () => {
+                    if (document.visibilityState === "visible" && isOpen) {
+                        window.refreshDualSplitChart(false);
+                    }
+                });
+            }
             if (typeof showToast === "function") showToast("🪟 已开启双图分屏联动（点击左/右图可分别配置指标）");
         } else {
             if (typeof showToast === "function") showToast("已关闭双图分屏，恢复单图全宽");

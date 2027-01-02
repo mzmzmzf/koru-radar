@@ -2369,14 +2369,14 @@
     <div id="priceAlertToastStack" class="price-alert-toast-stack"></div>
     <div id="appToast">已成功复制完整实战挂单计划至剪贴板！</div>
 
-    <script src="./js/storage.js"></script>
+    <script src="./js/storage.js?v=20270103-v166"></script>
     <script src="./js/market-feed.js?v=20261231-v161"></script>
     <script src="./js/indicators.js?v=20261206-v91"></script>
-    <script src="./js/pyramid-math.js"></script>
-    <script src="./js/macro-calendar.js?v=20261215-v123"></script>
+    <script src="./js/pyramid-math.js?v=20270103-v166"></script>
+    <script src="./js/macro-calendar.js?v=20270103-v166"></script>
     <script src="./js/macro-intel.js?v=20261217-v129"></script>
     <script src="./js/daily-brief.js?v=20261212-v113"></script>
-    <script src="./js/orderbook-wall.js?v=20261213-v118"></script>
+    <script src="./js/orderbook-wall.js?v=20270103-v166"></script>
     <script src="./js/oi-subchart.js?v=20261209-v95"></script>
     <script src="./js/capital-radar.js?v=20261213-v117"></script>
     <script src="./js/options-expiry.js?v=20261209-v95"></script>
@@ -2386,19 +2386,19 @@
     <script src="./js/crypto-data-hub.js?v=20261217-v129"></script>
     <script src="./js/crypto-order-guard.js?v=20270103-v165"></script>
     <script src="./js/pyramid-blueprint.js?v=20261212-v105"></script>
-    <script src="./js/main-chart-cvd-oi.js?v=20261213-v118"></script>
+    <script src="./js/main-chart-cvd-oi.js?v=20270103-v166"></script>
     <script src="./js/news-radar.js?v=20261213-v120"></script>
     <script src="./js/action-verdict.js?v=20261212-v114"></script>
-    <script src="./js/key-levels.js"></script>
+    <script src="./js/key-levels.js?v=20270103-v166"></script>
     <script src="./js/pyramid-hub.js?v=20270103-v165"></script>
-    <script src="./js/rolling-nav-15m.js"></script>
+    <script src="./js/rolling-nav-15m.js?v=20270103-v166"></script>
     <script src="./js/reversal-123.js?v=20261231-v158"></script>
     <script src="./js/wyckoff-stages.js?v=20261231-v158"></script>
     <script src="./js/discipline-journal.js?v=20261231-v154"></script>
-    <script src="./js/whale-radar.js"></script>
-    <script src="./js/chart-pro-tools.js?v=20261230-v137"></script>
-    <script src="./js/dual-chart-split.js?v=20261231-v144"></script>
-    <script src="./js/classic-indicators.js?v=20261231-v158"></script>
+    <script src="./js/whale-radar.js?v=20270103-v166"></script>
+    <script src="./js/chart-pro-tools.js?v=20270103-v166"></script>
+    <script src="./js/dual-chart-split.js?v=20270103-v166"></script>
+    <script src="./js/classic-indicators.js?v=20270103-v166"></script>
     <script src="./js/pro-workspace-p1.js?v=20261231-v158"></script>
     <script src="./js/bar-replay.js?v=20261231-v141"></script>
     <script src="./js/live-ws-feed.js?v=20270103-v165"></script>
@@ -6102,8 +6102,15 @@ export default {
 
             lwChart.subscribeCrosshairMove((param) => {
                 if (!param || !param.time || !param.point) {
+                    window.__lwLastHoverPt = null;
                     restoreAllChartHudsAndCrosshairs(lwChart);
                     return;
+                }
+                if (lwCandleSeries && typeof lwCandleSeries.coordinateToPrice === "function") {
+                    const hoverPx = lwCandleSeries.coordinateToPrice(param.point.y);
+                    if (isFinite(hoverPx) && hoverPx > 0) {
+                        window.__lwLastHoverPt = { time: param.time, price: hoverPx };
+                    }
                 }
                 syncCrosshairAcrossCharts(lwChart, param.time);
             });
@@ -6220,7 +6227,18 @@ export default {
             }
 
             if (ohlcEl) {
-                const barChg = bar.open > 0 ? (((bar.close - bar.open) / bar.open) * 100).toFixed(2) : "0.00";
+                const barChgNum = bar.open > 0 ? ((bar.close - bar.open) / bar.open) * 100 : 0;
+                const barChg = barChgNum.toFixed(2);
+                const barAmp = bar.low > 0 ? (((bar.high - bar.low) / bar.low) * 100).toFixed(2) : "0.00";
+                const latestBar = cache.length ? cache[cache.length - 1] : null;
+                const liveClose = latestBar && latestBar.close > 0 ? latestBar.close : bar.close;
+                const distLiveHtml = (latestBar && bar.time !== latestBar.time && liveClose > 0)
+                    ? (() => {
+                        const dPct = ((bar.close - liveClose) / liveClose) * 100;
+                        const dCol = dPct >= 0 ? "#38bdf8" : "#f59e0b";
+                        return `<span style="margin-left:8px; font-size:11px; color:${dCol}; font-weight:700;">距现 ${dPct >= 0 ? '+' : ''}${dPct.toFixed(2)}%</span>`;
+                    })()
+                    : "";
                 const barCol = bar.close >= bar.open ? "#0ecb81" : "#f6465d";
                 const lblStyle = `opacity:0.65; font-weight:600; font-size:11.5px; margin-right:2px;`;
                 const numStyle = `font-weight:800; margin-right:10px;`;
@@ -6229,7 +6247,9 @@ export default {
                     `<span style="${lblStyle}">开</span><span style="${numStyle}">${bar.open.toFixed(dec)}</span>` +
                     `<span style="${lblStyle}">高</span><span style="${numStyle}">${bar.high.toFixed(dec)}</span>` +
                     `<span style="${lblStyle}">低</span><span style="${numStyle}">${bar.low.toFixed(dec)}</span>` +
-                    `<span style="${lblStyle}">收</span><span style="color:${barCol}; font-weight:800;">${bar.close.toFixed(dec)} (${barChg >= 0 ? '+' : ''}${barChg}%)</span>`;
+                    `<span style="${lblStyle}">收</span><span style="color:${barCol}; font-weight:800;">${bar.close.toFixed(dec)} (${barChgNum >= 0 ? '+' : ''}${barChg}%)</span>` +
+                    `<span style="margin-left:8px; font-size:11px; opacity:0.8; font-weight:700;">振 ${barAmp}%</span>` +
+                    distLiveHtml;
             }
             if (maEl) {
                 maEl.innerHTML = `<span style="color:${p.ema10}; font-weight:700;">EMA10: ${bar.ema10 ? bar.ema10.toFixed(dec) : '--'}</span>` +
@@ -16643,6 +16663,7 @@ export default {
             updateGlobalSessionClocks();
             updatePriceCountdownBadge();
             setInterval(() => {
+                if (document.visibilityState !== "visible") return;
                 updateGlobalSessionClocks();
                 updatePriceCountdownBadge();
                 if (typeof updateMacroClockUI === "function") updateMacroClockUI();
@@ -16675,15 +16696,15 @@ export default {
 
             fetchMarketPublicHolidays();
             fetchFearAndGreedIndex(false);
-            setInterval(() => fetchFearAndGreedIndex(false), 600000);
+            setInterval(() => { if (document.visibilityState === "visible") fetchFearAndGreedIndex(false); }, 600000);
             fetchLiveFxRate();
-            setInterval(fetchLiveFxRate, 60000);
+            setInterval(() => { if (document.visibilityState === "visible") fetchLiveFxRate(); }, 60000);
 
             evaluateFourRedlines(false);
             fetchLiveMarketData();
-            setInterval(fetchLiveMarketData, 3500);
+            setInterval(() => { if (document.visibilityState === "visible") fetchLiveMarketData(); }, 3500);
 
-            // 启动跨端云同步轮询（打开网页立即同步 + 每 5 秒静默检查 + 手机切回前台秒同步）
+            // 启动跨端云同步轮询（打开网页立即同步 + 每 5 秒静默检查 + 切回前台秒同步）
             if (getCloudSyncRoom()) {
                 pullCloudSyncState(!hasUrlSyncParam);
             }
@@ -16693,8 +16714,12 @@ export default {
                 }
             }, 5000);
             document.addEventListener("visibilitychange", () => {
-                if (document.visibilityState === "visible" && getCloudSyncRoom()) {
-                    pullCloudSyncState(true);
+                if (document.visibilityState === "visible") {
+                    updateGlobalSessionClocks();
+                    updatePriceCountdownBadge();
+                    if (typeof updateMacroClockUI === "function") updateMacroClockUI();
+                    fetchLiveMarketData();
+                    if (getCloudSyncRoom()) pullCloudSyncState(true);
                 }
             });
 

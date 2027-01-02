@@ -9,24 +9,38 @@
     // 内置经官方/发行商日历核验的高影响事件 (UTC+8)
     // 注：OKX 映射 ETF 合约在 symObj 中属于 OKX 市场，故 ETF 除息与财报统一设为 market: "BOTH" 以精确命中 EWY/KORU/QQQ/SOXX/SMH
     const BUILTIN_MACRO_EVENTS = [
-        // ===== 1. ETF 除息 / 分配日红灯 =====
-        { id: "ewy_exdiv_20261215", category: "EX_DIV", title: "EWY 年度除息/分配日 (预计 $3.50–$3.86/股)", market: "BOTH", symbols: "EWY,KORU", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2026-12-15T22:30:00+08:00", riskNote: EX_DIV_RISK_NOTE },
-        { id: "soxx_exdiv_20261215", category: "EX_DIV", title: "SOXX 季度除息日 (官方排期)", market: "BOTH", symbols: "SOXX", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2026-12-15T22:30:00+08:00", riskNote: EX_DIV_RISK_NOTE },
-        { id: "qqq_exdiv_20261221", category: "EX_DIV", title: "QQQ 季度除息日 (官方排期)", market: "BOTH", symbols: "QQQ", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2026-12-21T22:30:00+08:00", riskNote: EX_DIV_RISK_NOTE },
-        { id: "smh_exdiv_20261221", category: "EX_DIV", title: "SMH 年度除息日 (预计 $1.10/股)", market: "BOTH", symbols: "SMH", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2026-12-21T22:30:00+08:00", riskNote: EX_DIV_RISK_NOTE },
-        { id: "koru_exdiv_20261222", category: "EX_DIV", title: "KORU 年底除息窗口 (Direxion 历史 12/21–23 · 核对公告)", market: "BOTH", symbols: "KORU,EWY", stance: "VOLATILE", preWarnDays: 3, windowDays: 1.5, impact: "HIGH", iso: "2026-12-22T22:30:00+08:00", riskNote: "事件日定价调整 · 防跳空与费率畸变（3X 杠杆 ETF 年底分配窗口，提前核对 Direxion 官方公告）" },
-
-        // ===== 2. 宏观数据 & 央行决议 =====
-        { id: "ppi_202612", category: "MACRO", title: "美国 11 月 PPI 生产者物价", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "MED", iso: "2026-12-15T21:30:00+08:00", riskNote: "通胀数据落地前收紧单笔试探仓位与杠杆预期，不追第一根针" },
-        { id: "boj_202612", category: "MACRO", title: "日本央行 BOJ 利率决议 (12/17–18)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2026-12-18T11:00:00+08:00", riskNote: "日元套息与韩股/美股/BTC 联动窗口，决议落地前收紧试探仓位与杠杆预期" },
+        // ===== 1. 2027 Q1-Q2 宏观数据 & 央行决议（Fed / BLS / BOJ 官方排期，UTC+8） =====
         { id: "nfp_202701", category: "MACRO", title: "美国 12 月非农就业报告 (NFP)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-01-08T21:30:00+08:00", riskNote: "非农夜高波动，落地前收紧试探仓位，等收盘结构稳住再动" },
         { id: "cpi_202701", category: "MACRO", title: "美国 12 月 CPI 通胀数据", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-01-13T21:30:00+08:00", riskNote: "CPI 窗口期严禁重仓博弈，提前收紧试探仓位与杠杆" },
         { id: "ppi_202701", category: "MACRO", title: "美国 12 月 PPI 生产者物价", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "MED", iso: "2027-01-14T21:30:00+08:00", riskNote: DEFAULT_RISK_NOTE },
         { id: "boj_202701", category: "MACRO", title: "日本央行 BOJ 利率决议 (1/21–22)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-01-22T11:00:00+08:00", riskNote: "日本央行决议窗口，提前收紧试探仓位与杠杆，防日元波动外溢" },
         { id: "fomc_202701", category: "MACRO", title: "美联储 FOMC 利率决议 (1/26–27)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-01-28T03:00:00+08:00", riskNote: "议息前后 24H 易上下扫流动性，提前收紧试探仓位与杠杆预期" },
 
-        // ===== 3. 芯片 / AI 龙头重磅财报 =====
-        { id: "tsmc_q4_20270121", category: "EARNINGS", title: "台积电 TSMC Q4 财报与指引 (芯片/AI 龙头)", market: "BOTH", symbols: "AI,SOXX,SMH,NVDA,QQQ,EWY,KORU", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-01-21T14:00:00+08:00", riskNote: "芯片/AI 龙头财报窗口，落地前收紧试探仓位与杠杆预期，防业绩缺口" }
+        { id: "nfp_202702", category: "MACRO", title: "美国 1 月非农就业报告 (NFP)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-02-05T21:30:00+08:00", riskNote: "非农夜高波动，落地前收紧试探仓位，等收盘结构稳住再动" },
+        { id: "cpi_202702", category: "MACRO", title: "美国 1 月 CPI 通胀数据", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-02-11T21:30:00+08:00", riskNote: "CPI 窗口期严禁重仓博弈，提前收紧试探仓位与杠杆" },
+
+        { id: "nfp_202703", category: "MACRO", title: "美国 2 月非农就业报告 (NFP)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-03-05T21:30:00+08:00", riskNote: "非农夜高波动，落地前收紧试探仓位，等收盘结构稳住再动" },
+        { id: "cpi_202703", category: "MACRO", title: "美国 2 月 CPI 通胀数据", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-03-10T21:30:00+08:00", riskNote: "CPI 窗口期严禁重仓博弈，提前收紧试探仓位与杠杆" },
+        { id: "fomc_202703", category: "MACRO", title: "美联储 FOMC 利率决议 + 点阵图 (3/16–17)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-03-18T02:00:00+08:00", riskNote: "含季度经济预测与点阵图，且同日叠加日本央行决议，极易双边扫针" },
+        { id: "boj_202703", category: "MACRO", title: "日本央行 BOJ 利率决议 (3/17–18)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-03-18T11:00:00+08:00", riskNote: "紧接美联储议息后数小时公布，防日元与美股/BTC 联动剧震" },
+
+        { id: "nfp_202704", category: "MACRO", title: "美国 3 月非农就业报告 (NFP · 夏令时)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-04-02T20:30:00+08:00", riskNote: "美股夏令时 20:30 公布，落地前收紧试探仓位" },
+        { id: "cpi_202704", category: "MACRO", title: "美国 3 月 CPI 通胀数据", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-04-13T20:30:00+08:00", riskNote: "CPI 窗口期严禁重仓博弈，提前收紧试探仓位与杠杆" },
+        { id: "boj_202704", category: "MACRO", title: "日本央行 BOJ 利率决议 + 展望报告 (4/27–28)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-04-28T11:00:00+08:00", riskNote: "含季度经济展望报告，防日元套息波动外溢" },
+        { id: "fomc_202704", category: "MACRO", title: "美联储 FOMC 利率决议 (4/27–28)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-04-29T02:00:00+08:00", riskNote: "议息前后 24H 易上下扫流动性，提前收紧试探仓位与杠杆预期" },
+
+        { id: "nfp_202705", category: "MACRO", title: "美国 4 月非农就业报告 (NFP)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-05-07T20:30:00+08:00", riskNote: "非农夜高波动，落地前收紧试探仓位，等收盘结构稳住再动" },
+        { id: "cpi_202705", category: "MACRO", title: "美国 4 月 CPI 通胀数据", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-05-12T20:30:00+08:00", riskNote: "CPI 窗口期严禁重仓博弈，提前收紧试探仓位与杠杆" },
+
+        { id: "nfp_202706", category: "MACRO", title: "美国 5 月非农就业报告 (NFP)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-06-04T20:30:00+08:00", riskNote: "非农夜高波动，落地前收紧试探仓位，等收盘结构稳住再动" },
+        { id: "fomc_202706", category: "MACRO", title: "美联储 FOMC 利率决议 + 点阵图 (6/8–9)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-06-10T02:00:00+08:00", riskNote: "含季度点阵图，且当晚 20:30 紧接公布 5 月 CPI，严控杠杆防连环扫针" },
+        { id: "cpi_202706", category: "MACRO", title: "美国 5 月 CPI 通胀数据 (紧接 FOMC)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-06-10T20:30:00+08:00", riskNote: "议息次晚叠加 CPI 双重催化，落地前维持轻仓" },
+        { id: "boj_202706", category: "MACRO", title: "日本央行 BOJ 利率决议 (6/10–11)", market: "BOTH", symbols: "ALL", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-06-11T11:00:00+08:00", riskNote: "超级央行周收官，防日元与亚太科技股波动外溢" },
+
+        // ===== 2. 芯片 / AI 龙头财报 & ETF 季度除息窗口 =====
+        { id: "tsmc_q4_20270121", category: "EARNINGS", title: "台积电 TSMC Q4 财报与指引 (芯片/AI 龙头)", market: "BOTH", symbols: "AI,SOXX,SMH,NVDA,QQQ,EWY,KORU", stance: "VOLATILE", preWarnDays: 3, windowDays: 1, impact: "HIGH", iso: "2027-01-21T14:00:00+08:00", riskNote: "芯片/AI 龙头财报窗口，落地前收紧试探仓位与杠杆预期，防业绩缺口" },
+        { id: "etf_q1_exdiv_202703", category: "EX_DIV", title: "QQQ / SOXX Q1 季度除息窗口 (核对发行商公告)", market: "BOTH", symbols: "QQQ,SOXX", stance: "VOLATILE", preWarnDays: 3, windowDays: 1.5, impact: "MED", iso: "2027-03-22T21:30:00+08:00", riskNote: EX_DIV_RISK_NOTE },
+        { id: "etf_q2_exdiv_202706", category: "EX_DIV", title: "EWY / QQQ / SOXX 半年及季度除息窗口 (核对公告)", market: "BOTH", symbols: "EWY,KORU,QQQ,SOXX", stance: "VOLATILE", preWarnDays: 3, windowDays: 1.5, impact: "HIGH", iso: "2027-06-21T21:30:00+08:00", riskNote: EX_DIV_RISK_NOTE }
     ];
 
     function esc(str) {

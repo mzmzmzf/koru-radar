@@ -468,7 +468,9 @@
             <button type="button" class="lw-ctx-item" data-act="copy">📋 复制价格 ${pStr}</button>
             <button type="button" class="lw-ctx-item" data-act="magnet">🧲 磁铁吸附 OHLC：${magnetEnabled ? "开 ✓" : "关"}</button>
             <button type="button" class="lw-ctx-item" data-act="clean">👁️ 切换纯净看盘 (3MA / 裸K / 复原)</button>
-            <button type="button" class="lw-ctx-item" data-act="reset">↺ 复位图表缩放</button>
+            <button type="button" class="lw-ctx-item" data-act="reset">↺ 复位图表缩放 (Alt+R)</button>
+            <div class="lw-ctx-sep"></div>
+            <div style="padding:4px 10px; font-size:10px; color:var(--text-muted); line-height:1.4;">⌨️ 1-6切周期 · Alt+H水平线 · Alt+M磁铁 · Alt+R复位 · Esc退出</div>
         `;
 
         menu.querySelectorAll(".lw-ctx-item").forEach(btn => {
@@ -544,23 +546,68 @@
                 if (tag === "input" || tag === "textarea" || tag === "select") return;
                 const mod = e.metaKey || e.ctrlKey;
                 const key = (e.key || "").toLowerCase();
+                const vc = document.getElementById("view-chart");
+                const inChartView = !!(vc && vc.classList.contains("active"));
                 // Cmd+Z / Ctrl+Z 撤销画线；Cmd+Shift+Z / Ctrl+Y 重做
                 if (mod && key === "z" && !e.altKey) {
-                    const vc = document.getElementById("view-chart");
-                    if (vc && vc.classList.contains("active")) {
+                    if (inChartView) {
                         e.preventDefault();
                         if (e.shiftKey) window.redoLastDrawingAction();
                         else window.undoLastDrawingAction();
                     }
                 } else if (mod && key === "y" && !e.altKey) {
-                    const vc = document.getElementById("view-chart");
-                    if (vc && vc.classList.contains("active")) {
+                    if (inChartView) {
                         e.preventDefault();
                         window.redoLastDrawingAction();
                     }
                 } else if (e.altKey && !mod && key === "m") {
                     e.preventDefault();
                     window.toggleDrawMagnet();
+                } else if (e.altKey && !mod && key === "h" && inChartView) {
+                    e.preventDefault();
+                    let targetPx = window.__lwLastHoverPt && isFinite(window.__lwLastHoverPt.price) ? window.__lwLastHoverPt.price : 0;
+                    if (!(targetPx > 0) && typeof lwLastDataCache !== "undefined" && Array.isArray(lwLastDataCache) && lwLastDataCache.length) {
+                        targetPx = Number(lwLastDataCache[lwLastDataCache.length - 1].close) || 0;
+                    }
+                    if (targetPx > 0 && typeof addCustomHLineValue === "function") {
+                        pushUndoSnapshot();
+                        addCustomHLineValue(targetPx, true);
+                        const dec = typeof getActiveSymbolDecimals === "function" ? getActiveSymbolDecimals(targetPx) : 2;
+                        if (typeof showToast === "function") showToast(`📏 已在 ${targetPx.toFixed(dec)} 落水平线 (Alt+H)`);
+                    }
+                } else if (e.altKey && !mod && key === "r" && inChartView) {
+                    e.preventDefault();
+                    if (typeof resetChartViewport === "function") {
+                        resetChartViewport();
+                        if (typeof showToast === "function") showToast("↺ 已复位图表缩放 (Alt+R)");
+                    }
+                } else if (!mod && !e.altKey && !e.shiftKey && inChartView && /^[1-6]$/.test(key)) {
+                    const tfMap = { "1": "1", "2": "5", "3": "15", "4": "60", "5": "240", "6": "D" };
+                    const tfLabelMap = { "1": "1m", "2": "5m", "3": "15m", "4": "1h", "5": "4h", "6": "1d" };
+                    const nextTf = tfMap[key];
+                    if (nextTf && typeof switchTvInterval === "function") {
+                        e.preventDefault();
+                        const btn = document.querySelector(`.tv-tf-btn[data-tf="${nextTf}"]`);
+                        switchTvInterval(nextTf, btn);
+                        if (typeof showToast === "function") showToast(`⏱️ 快捷键切换周期：${tfLabelMap[key]}`);
+                    }
+                } else if (key === "escape" && inChartView) {
+                    let handled = false;
+                    if (typeof activeDrawTool !== "undefined" && activeDrawTool !== "none" && typeof selectDrawTool === "function") {
+                        selectDrawTool("none");
+                        handled = true;
+                    }
+                    if (typeof selectedDrawingId !== "undefined" && selectedDrawingId) {
+                        selectedDrawingId = null;
+                        if (typeof renderDrawingToolbarState === "function") renderDrawingToolbarState();
+                        if (typeof renderAllLwPriceLines === "function") renderAllLwPriceLines();
+                        if (typeof renderDrawOverlay === "function") renderDrawOverlay();
+                        handled = true;
+                    }
+                    if (typeof closeAllTopDrawers === "function") {
+                        closeAllTopDrawers();
+                    }
+                    if (handled && typeof showToast === "function") showToast("已退出画线/取消选中 (Esc)");
                 }
             });
         }
