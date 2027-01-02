@@ -156,6 +156,10 @@
             ? window.liveVixValue
             : (Number.isFinite(Number(intel.vixPrice)) && Number(intel.vixPrice) > 0 ? Number(intel.vixPrice) : null);
         const vixChgPct = Number.isFinite(Number(intel.vixChgPct)) ? Number(intel.vixChgPct) : null;
+        const brentPrice = Number.isFinite(Number(intel.brentPrice)) && Number(intel.brentPrice) > 0 ? Number(intel.brentPrice) : null;
+        const brentChgPct = Number.isFinite(Number(intel.brentChgPct)) ? Number(intel.brentChgPct) : null;
+        const wtiPrice = Number.isFinite(Number(intel.wtiPrice)) && Number(intel.wtiPrice) > 0 ? Number(intel.wtiPrice) : null;
+        const wtiChgPct = Number.isFinite(Number(intel.wtiChgPct)) ? Number(intel.wtiChgPct) : null;
         const usdJpy = (typeof latestUsdJpy !== "undefined" && Number.isFinite(latestUsdJpy)) ? latestUsdJpy : null;
         const usdKrw = (typeof latestUsdKrw !== "undefined" && Number.isFinite(latestUsdKrw)) ? latestUsdKrw : null;
 
@@ -201,7 +205,7 @@
             dateStr: getTodayDateStr(),
             btcQ, ethQ, zecQ, ewyQ, koruQ, qqqQ, nvdaQ, soxxQ, smhQ,
             intel, micro, etf, flash, onchain, newsDoc,
-            longPct, fundingPct, cbPrem, vix, vixChgPct, usdJpy, usdKrw,
+            longPct, fundingPct, cbPrem, vix, vixChgPct, brentPrice, brentChgPct, wtiPrice, wtiChgPct, usdJpy, usdKrw,
             usTop3, macroEvents,
             autoLine1, autoLine2, regimeTag, regimeColor
         };
@@ -659,6 +663,9 @@
         drawKv(c3X, cy + 124, "美元指数 DXY", Number.isFinite(data.intel.dxyPrice) ? data.intel.dxyPrice.toFixed(2) : "--", PALETTE.ink);
         drawKv(c3X, cy + 148, "美债 10Y 收益率", Number.isFinite(data.intel.us10yYield) ? `${data.intel.us10yYield.toFixed(2)}%` : "--", PALETTE.ink);
         drawKv(c3X, cy + 172, "恐慌指数 VIX", data.vix !== null ? data.vix.toFixed(2) : "--", data.vix !== null && data.vix >= 20 ? PALETTE.red : PALETTE.ink);
+        const brentHot = (data.brentPrice !== null && data.brentPrice >= 95) || (data.brentChgPct !== null && data.brentChgPct >= 4);
+        const brentKvTxt = data.brentPrice !== null ? `$${data.brentPrice.toFixed(2)}${data.brentChgPct !== null ? ` ${fmtPct(data.brentChgPct, 1)}` : ""}` : "--";
+        drawKv(c3X, cy + 196, "布伦特原油", brentKvTxt, brentHot ? PALETTE.red : PALETTE.ink);
 
         y = colBot + 16;
         drawLine(ctx, PAD, y, W - PAD, y, PALETTE.rule, 1);
@@ -679,7 +686,7 @@
             { label: "DXY", val: Number.isFinite(data.intel.dxyPrice) ? data.intel.dxyPrice.toFixed(2) : "--", chg: data.intel.dxyChgPct },
             { label: "US10Y", val: Number.isFinite(data.intel.us10yYield) ? `${data.intel.us10yYield.toFixed(2)}%` : "--", chg: data.intel.us10yChgPct },
             { label: "VIX", val: data.vix !== null ? data.vix.toFixed(2) : "--", chg: data.vixChgPct },
-            { label: "USD/JPY", val: data.usdJpy !== null ? data.usdJpy.toFixed(2) : "--", chg: null }
+            { label: "Brent 原油", val: data.brentPrice !== null ? fmtUsdPrice(data.brentPrice, 2) : "--", chg: data.brentChgPct }
         ];
 
         const cellW = CONTENT_W / 6;
@@ -936,9 +943,9 @@
             );
         }
 
-        // 3. 若 VIX 尚未拉取或强制刷新，统一通过宏观情报通道补拉（与 DXY/US10Y 同源中继）
+        // 3. 若 VIX 或原油尚未拉取或强制刷新，统一通过宏观情报通道补拉（与 DXY/US10Y 同源中继）
         const intelNow = typeof window.getMacroIntelSnapshot === "function" ? (window.getMacroIntelSnapshot() || {}) : {};
-        const needMacroRefresh = force || !Number.isFinite(window.liveVixValue) || !Number.isFinite(Number(intelNow.vixPrice));
+        const needMacroRefresh = force || !Number.isFinite(window.liveVixValue) || !Number.isFinite(Number(intelNow.vixPrice)) || !Number.isFinite(Number(intelNow.brentPrice));
         if (needMacroRefresh && typeof window.refreshAutomatedMacroIntel === "function") {
             tasks.push(
                 window.refreshAutomatedMacroIntel(false).then(() => {

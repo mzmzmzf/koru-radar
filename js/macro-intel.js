@@ -24,6 +24,10 @@
         us10yChgPct: null,
         vixPrice: null,
         vixChgPct: null,
+        brentPrice: null,
+        brentChgPct: null,
+        wtiPrice: null,
+        wtiChgPct: null,
         btcDomPct: null,
         ethDomPct: null,
         usdtDomPct: null,
@@ -250,10 +254,12 @@
     }
 
     async function fetchDxyAndUs10yIntel() {
-        const [dxy, tnx, vix] = await Promise.all([
+        const [dxy, tnx, vix, brent, wti] = await Promise.all([
             fetchYahooSnapshot("DX-Y.NYB"),
             fetchYahooSnapshot("^TNX"),
-            fetchYahooSnapshot("^VIX")
+            fetchYahooSnapshot("^VIX"),
+            fetchYahooSnapshot("BZ=F"),
+            fetchYahooSnapshot("CL=F")
         ]);
         if (dxy) {
             intelState.dxyPrice = dxy.price;
@@ -267,6 +273,14 @@
             intelState.vixPrice = vix.price;
             intelState.vixChgPct = vix.chgPct;
             window.liveVixValue = vix.price;
+        }
+        if (brent && Number.isFinite(brent.price) && brent.price > 0) {
+            intelState.brentPrice = brent.price;
+            intelState.brentChgPct = brent.chgPct;
+        }
+        if (wti && Number.isFinite(wti.price) && wti.price > 0) {
+            intelState.wtiPrice = wti.price;
+            intelState.wtiChgPct = wti.chgPct;
         }
     }
 
@@ -412,7 +426,7 @@
             if (typeof renderMacroOverviewPanel === "function") renderMacroOverviewPanel();
             window.dispatchEvent(new CustomEvent("macro-intel-updated"));
             if (showMsg && typeof showToast === "function") {
-                showToast("🧭 已同步 MSTR / BTC OI / Coinbase 溢价 / DXY / VIX / BTC.D × USDT.D");
+                showToast("🧭 已同步 MSTR / BTC OI / CB溢价 / DXY / VIX / 原油 Brent·WTI / BTC.D");
             }
         } finally {
             isFetchingIntel = false;
@@ -464,6 +478,20 @@
         const us10yTxt = s.us10yYield ? `${s.us10yYield.toFixed(2)}%` : "--";
         const macroPressure = (s.dxyPrice && s.dxyPrice >= 106) || (s.us10yYield && s.us10yYield >= 4.5);
 
+        // 4.5 原油地缘风向标（Brent BZ=F / WTI CL=F）
+        const brentPx = Number.isFinite(Number(s.brentPrice)) && Number(s.brentPrice) > 0 ? Number(s.brentPrice) : null;
+        const brentChg = Number.isFinite(Number(s.brentChgPct)) ? Number(s.brentChgPct) : null;
+        const wtiPx = Number.isFinite(Number(s.wtiPrice)) && Number(s.wtiPrice) > 0 ? Number(s.wtiPrice) : null;
+        const wtiChg = Number.isFinite(Number(s.wtiChgPct)) ? Number(s.wtiChgPct) : null;
+        const oilDanger = (brentPx !== null && brentPx >= 100) || (brentChg !== null && brentChg >= 6) || (wtiPx !== null && wtiPx >= 95) || (wtiChg !== null && wtiChg >= 6);
+        const oilWarn = !oilDanger && ((brentPx !== null && brentPx >= 95) || (brentChg !== null && brentChg >= 4) || (wtiPx !== null && wtiPx >= 90) || (wtiChg !== null && wtiChg >= 4));
+        const oilCol = oilDanger ? "var(--neon-red)" : (oilWarn ? "var(--neon-amber)" : (brentPx !== null ? "var(--neon-emerald)" : "var(--neon-cyan)"));
+        const brentTxt = brentPx !== null ? `布 $${brentPx.toFixed(2)}${brentChg !== null ? ` (${brentChg >= 0 ? "+" : ""}${brentChg.toFixed(1)}%)` : ""}` : "--";
+        const wtiPart = wtiPx !== null ? `WTI $${wtiPx.toFixed(2)}${wtiChg !== null ? ` (${wtiChg >= 0 ? "+" : ""}${wtiChg.toFixed(1)}%)` : ""}` : "WTI --";
+        const oilTip = oilDanger
+            ? "🚨 地缘/滞胀红灯 · KORU与美股承压、BTC防插针"
+            : (oilWarn ? "⚠️ 能源冲击黄灯 · 警惕二次通胀与韩元走弱" : "🟢 地缘能源冲击温和");
+
         // 5. BTC.D × USDT.D 双市占率雷达 & 加密总市值
         const domQ = evaluateDominanceQuad(s);
         const btcArr = domQ.btcDir === "up" ? "↑" : (domQ.btcDir === "down" ? "↓" : "");
@@ -496,6 +524,11 @@
                 <div class="kpi-mini-label">💧 美元指数 DXY / 美债 10Y</div>
                 <div class="kpi-mini-val" style="color:${macroPressure ? 'var(--neon-amber)' : 'var(--neon-cyan)'};">${dxyTxt} / ${us10yTxt}</div>
                 <div class="kpi-mini-sub">${macroPressure ? '⚠️ 流动性收紧 · 压制 BTC 与 KORU' : '🟢 全球美元流动性温和'}</div>
+            </div>
+            <div class="kpi-mini-box" style="border-top:2px solid ${oilCol};">
+                <div class="kpi-mini-label">🛢️ 原油地缘风向标 (Brent / WTI)</div>
+                <div class="kpi-mini-val" style="color:${oilCol}; font-size:14px;">${brentTxt}</div>
+                <div class="kpi-mini-sub">${wtiPart} · ${oilTip}</div>
             </div>
             <div class="kpi-mini-box" style="border-top:2px solid ${domCol}; cursor:pointer;" onclick="toggleDomPlaybookModal(true)" title="点击查看 BTC.D × USDT.D 四象限实战打法对照表">
                 <div class="kpi-mini-label" style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
@@ -1684,6 +1717,13 @@
             }
             if (vix !== null) {
                 parts.push(`<span>VIX <b>${vix.toFixed(2)}</b></span>`);
+            }
+            const brentVal = Number.isFinite(Number(intelState.brentPrice)) && Number(intelState.brentPrice) > 0 ? Number(intelState.brentPrice) : null;
+            const brentPct = Number.isFinite(Number(intelState.brentChgPct)) ? Number(intelState.brentChgPct) : null;
+            if (brentVal !== null) {
+                const bCol = (brentVal >= 100 || (brentPct !== null && brentPct >= 6)) ? "var(--neon-red)" : ((brentVal >= 95 || (brentPct !== null && brentPct >= 4)) ? "var(--neon-amber)" : "var(--text-main)");
+                const bChg = brentPct !== null ? ` (${brentPct >= 0 ? "+" : ""}${brentPct.toFixed(1)}%)` : "";
+                parts.push(`<span>布油 <b style="color:${bCol};">$${brentVal.toFixed(1)}${bChg}</b></span>`);
             }
             if (btcEtf) {
                 const c = btcEtf.latestM >= 0 ? "var(--neon-emerald)" : "var(--neon-red)";

@@ -30,6 +30,10 @@
         const vix = (typeof window.liveVixValue !== "undefined" && Number.isFinite(Number(window.liveVixValue)) && Number(window.liveVixValue) > 0)
             ? Number(window.liveVixValue)
             : (Number.isFinite(Number(intel.vixPrice)) && Number(intel.vixPrice) > 0 ? Number(intel.vixPrice) : null);
+        const brent = Number.isFinite(Number(intel.brentPrice)) && Number(intel.brentPrice) > 0 ? Number(intel.brentPrice) : null;
+        const brentChg = Number.isFinite(Number(intel.brentChgPct)) ? Number(intel.brentChgPct) : null;
+        const wti = Number.isFinite(Number(intel.wtiPrice)) && Number(intel.wtiPrice) > 0 ? Number(intel.wtiPrice) : null;
+        const wtiChg = Number.isFinite(Number(intel.wtiChgPct)) ? Number(intel.wtiChgPct) : null;
         const usdJpy = (typeof latestUsdJpy !== "undefined" && Number.isFinite(Number(latestUsdJpy)) && Number(latestUsdJpy) > 0) ? Number(latestUsdJpy) : null;
         const usdKrw = (typeof latestUsdKrw !== "undefined" && Number.isFinite(Number(latestUsdKrw)) && Number(latestUsdKrw) > 0) ? Number(latestUsdKrw) : null;
         const cbPrem = (typeof window.coinbasePremiumPct === "number" && Number.isFinite(window.coinbasePremiumPct))
@@ -67,6 +71,17 @@
             } else {
                 score += 1;
             }
+        }
+        const oilDanger = (brent !== null && brent >= 100) || (brentChg !== null && brentChg >= 6) || (wti !== null && wti >= 95) || (wtiChg !== null && wtiChg >= 6);
+        const oilWarn = !oilDanger && ((brent !== null && brent >= 95) || (brentChg !== null && brentChg >= 4) || (wti !== null && wti >= 90) || (wtiChg !== null && wtiChg >= 4));
+        if (oilDanger) {
+            score -= 2;
+            const oilDesc = brent !== null ? `布油 $${brent.toFixed(1)}${brentChg !== null ? ` (${brentChg >= 0 ? "+" : ""}${brentChg.toFixed(1)}%)` : ""}` : `WTI $${wti.toFixed(1)}`;
+            risks.push({ prio: 91, txt: `原油地缘飙升红灯（${oilDesc}），通胀与能源冲击压制 KORU/美股，BTC 防插针` });
+        } else if (oilWarn) {
+            score -= 1;
+            const oilDesc = brent !== null ? `布油 $${brent.toFixed(1)}${brentChg !== null ? ` (${brentChg >= 0 ? "+" : ""}${brentChg.toFixed(1)}%)` : ""}` : `WTI $${wti.toFixed(1)}`;
+            risks.push({ prio: 66, txt: `原油异动预警（${oilDesc}），警惕二次通胀与韩元/KORU 逆风` });
         }
         if (usdJpy !== null && usdJpy >= 158) {
             score -= 1;
@@ -187,8 +202,12 @@
         risks.sort((a, b) => b.prio - a.prio);
         const topRisk = risks[0] || { txt: "暂无显著宏观或链上红灯；严守“无利润回撤全平”与止损纪律", isNews: false };
 
-        const macroPill = vix !== null
-            ? { txt: `VIX ${vix.toFixed(1)}${longPct !== null ? ` · 多头 ${longPct.toFixed(0)}%` : ""}`, col: (vix >= 22 || (longPct !== null && longPct >= 68)) ? "var(--neon-red)" : (vix >= 18 || (longPct !== null && longPct >= 63) ? "var(--neon-amber)" : "var(--neon-emerald)") }
+        const macroParts = [];
+        if (vix !== null) macroParts.push(`VIX ${vix.toFixed(1)}`);
+        if (brent !== null) macroParts.push(`布油 $${brent.toFixed(1)}`);
+        if (longPct !== null) macroParts.push(`多头 ${longPct.toFixed(0)}%`);
+        const macroPill = macroParts.length
+            ? { txt: macroParts.join(" · "), col: ((vix !== null && vix >= 22) || oilDanger || (longPct !== null && longPct >= 68)) ? "var(--neon-red)" : ((vix !== null && vix >= 18) || oilWarn || (longPct !== null && longPct >= 63) ? "var(--neon-amber)" : "var(--neon-emerald)") }
             : { txt: "宏观：同步中", col: "var(--text-muted)" };
 
         const flashPill = lamps.length
